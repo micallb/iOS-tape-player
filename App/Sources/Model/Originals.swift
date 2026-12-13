@@ -14,7 +14,7 @@ struct OriginalRelease: Codable, Hashable {
     var images: [OriginalImage]
     /// Song titles per side as printed on the original ("A1", "A2", … "B1").
     var sideTitles: [[String]]?
-    /// Imagined by Gemini (no real cassette edition was found or used).
+    /// Imagined (made in ChatGPT from a Spindle prompt), not a real edition.
     var imagined: Bool?
     /// Short notes to read alongside the J-card: the scene, this pressing, its legacy…
     var cards: [ReleaseCard]?

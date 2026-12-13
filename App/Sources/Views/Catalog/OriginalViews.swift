@@ -30,10 +30,10 @@ struct OriginalPicker: View {
             }
             Section {
                 Button { imagining = true } label: {
-                    Label(draft.original?.imagined == true ? "Imagine it again" : "Imagine the original with Gemini", systemImage: "wand.and.stars")
+                    Label(draft.original?.imagined == true ? "Imagine it again" : "Imagine the original with ChatGPT", systemImage: "wand.and.stars")
                 }
             } footer: {
-                Text("No edition here, or none you like? Gemini can design the original cassette this album would have come out as: J-card, inside spread, label and notes.")
+                Text("No edition here, or none you like? Your ChatGPT can design the original cassette this album would have come out as: J-card, inside spread, label and notes.")
             }
             if !results.isEmpty {
                 Section("Cassette editions") {
@@ -245,7 +245,7 @@ struct ReleaseCardView: View {
                     .foregroundStyle(Color(white: 0.12))
                     .lineSpacing(5)
                 if imagined {
-                    Text("Imagined by Gemini")
+                    Text("Imagined")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color(white: 0.4))
                         .padding(.top, 6)

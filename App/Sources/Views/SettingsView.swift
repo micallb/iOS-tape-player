@@ -59,16 +59,6 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    NavigationLink {
-                        GeminiSettings()
-                    } label: {
-                        LabeledContent("Imagined originals", value: Gemini.apiKey == nil ? "ChatGPT" : "ChatGPT · Gemini")
-                    }
-                } footer: {
-                    Text("When no real cassette edition can be found, Spindle can have the original that would have been designed: J-card, inside spread, label and notes. Free through your own ChatGPT (copy a prompt, bring back the pictures), or automatic with a Gemini API key. Start it from a tape's menu: Imagine the original.")
-                }
-
-                Section {
                     labeled("Tape hiss & motor hum", value: $s.hiss)
                     labeled("Wow & flutter", value: $s.wowFlutter)
                     Toggle("Tape EQ (formulation colour)", isOn: $s.tapeEQ)
@@ -218,66 +208,3 @@ struct PlayerSwatch: View {
     }
 }
 
-
-/// The Gemini key and options for imagined originals.
-struct GeminiSettings: View {
-    @State private var key = Gemini.apiKey ?? ""
-    @AppStorage("imagineInsert") private var insert = false
-    @AppStorage("imagineAuto") private var auto = false
-    @AppStorage("geminiTextModel") private var textModel = ""
-    @AppStorage("geminiImageModel") private var imageModel = ""
-    @State private var found: String?
-    @State private var checking = false
-
-    var body: some View {
-        Form {
-            Section {
-                SecureField("Gemini API key", text: $key)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .onChange(of: key) { _, v in Keychain.set(Gemini.keyAccount, v.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                Link("Get a key at Google AI Studio", destination: URL(string: "https://aistudio.google.com/apikey")!)
-                Button {
-                    Task { await check() }
-                } label: {
-                    if checking { ProgressView() } else { Text("Check key and models") }
-                }
-                .disabled(key.isEmpty || checking)
-                if let found { Text(found).font(.footnote).foregroundStyle(.secondary) }
-            } header: {
-                Text("Key")
-            } footer: {
-                Text("Kept in this phone's Keychain. The album's title, songs and artwork are sent to Google to make the pictures.")
-            }
-            Section {
-                Toggle("Add an insert (4th picture)", isOn: $insert)
-                Toggle("Imagine automatically for new album tapes", isOn: $auto)
-            } footer: {
-                Text("Each tape takes one short text request and \(insert ? 4 : 3) pictures. Google charges for image generation per picture (a few cents each, depending on the model; see your AI Studio billing). The text part normally fits in the free tier. \"Automatically\" only runs when no real cassette edition is found.")
-            }
-            Section {
-                TextField("Text model (automatic)", text: $textModel)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                TextField("Image model (automatic)", text: $imageModel)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-            } header: {
-                Text("Models")
-            } footer: {
-                Text("Leave empty to use the newest fast text model and the newest non-Pro image model your key can use.")
-            }
-        }
-        .navigationTitle("Imagined originals")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func check() async {
-        checking = true
-        defer { checking = false }
-        do {
-            let m = try await Gemini.models()
-            found = "Text: \(m.text)\nImages: \(m.image)"
-        } catch {
-            found = error.localizedDescription
-        }
-    }
-}

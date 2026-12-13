@@ -2,134 +2,12 @@ import SwiftUI
 import UIKit
 
 /// "Imagine the original": when no real cassette edition can be found (or you'd rather
-/// see one), Gemini writes up the most plausible original cassette release of the album
-/// (label, catalogue number, year, side split, shell, period art direction, and
-/// what the record became), then paints its J-card, inside spread and printed label.
+/// see one), the user's own ChatGPT writes up the most plausible original cassette release
+/// of the album (label, catalogue number, year, side split, shell, period art direction,
+/// and what the record became) and paints its J-card, inside spread and printed label.
+/// Spindle writes the prompt and reads the results back in.
 @MainActor
 enum Imagine {
-    struct Step {
-        var text: String
-        var fraction: Double
-    }
-
-    static var imageCount: Int { UserDefaults.standard.bool(forKey: "imagineInsert") ? 4 : 3 }
-
-    static func run(_ tape: Tape, library: TapeLibrary, progress: @escaping (Step) -> Void) async throws -> Tape {
-        guard Gemini.apiKey != nil else { throw Gemini.Failure.noKey }
-        let withInsert = UserDefaults.standard.bool(forKey: "imagineInsert")
-        let total = Double(1 + (withInsert ? 4 : 3))
-        var done = 0.0
-        func step(_ s: String) { progress(Step(text: s, fraction: done / total)) }
-
-        step("Finding the right models…")
-        _ = try await Gemini.models()
-
-        let art = library.artwork(for: tape).flatMap { jpeg($0, maxSide: 768) }
-        let artAttachment = art.map { Gemini.Attachment(data: $0, mime: "image/jpeg") }
-        let title = Originals.cleanTitle(tape.original?.title ?? tape.title)
-        let artist = tape.original?.artist ?? tape.artist
-
-        // 1. The write-up.
-        step("Researching the release…")
-        let d = try await Gemini.json(dossierPrompt(tape, title: title, artist: artist), attachments: artAttachment.map { [$0] } ?? [])
-        done += 1
-
-        func str(_ k: String) -> String? {
-            let v = (d[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (v?.isEmpty ?? true) ? nil : v
-        }
-        let year = str("year")
-        let country = str("country")
-        let label = str("label")
-        let catalog = str("catalog")
-        let sides = d["sides"] as? [String: Any]
-        let sideA = sides?["A"] as? [String] ?? tape.sideA.map(\.title)
-        let sideB = sides?["B"] as? [String] ?? tape.sideB.map(\.title)
-        let facts = [
-            "Album: \"\(title)\" by \(artist).",
-            "Release: \(year ?? "original year") \(country ?? "") cassette on \(label ?? "the original label")\(catalog.map { ", catalogue number \($0)" } ?? "").",
-            str("design").map { "Art direction: \($0)" },
-            str("typography").map { "Typography: \($0)" },
-            str("palette").map { "Palette and printing: \($0)" },
-        ].compactMap { $0 }.joined(separator: "\n")
-        let realism = """
-        It must look like a genuine printed item from that time, scanned flat at high resolution: \
-        offset-print rosette texture, slight ink misregistration, real paper or card fibre, crisp trimmed \
-        edges, faint age. Straight-on, no perspective, no mock-up, no hands, no table, no shadow. The printed \
-        piece fills the entire frame edge to edge. Spell every word exactly as given here.
-        """
-        let artNote = art == nil ? "" : "\nThe first attached image is the album's artwork: reproduce it faithfully wherever the cover art appears, cropped or adapted the way cassette editions of that era did."
-
-        var images: [OriginalImage] = []
-        let stamp = Int(Date().timeIntervalSince1970)
-        func keep(_ img: UIImage, _ types: [String], _ comment: String) {
-            if let file = library.saveImage(img, name: "imag_\(tape.id.uuidString.prefix(8))_\(stamp)_\(images.count).jpg") {
-                images.append(OriginalImage(file: file, types: types, comment: comment))
-            }
-        }
-
-        // 2. The J-card front.
-        step("Printing the J-card front…")
-        let front = try await Gemini.image("""
-        The FRONT PANEL of the cassette J-card (the insert seen through the case), portrait.
-        \(facts)
-        Front panel design: \(str("front") ?? "the album cover adapted for cassette, with the artist and title as printed on period tapes").\(artNote)
-        \(realism)
-        """, attachments: artAttachment.map { [$0] } ?? [], aspect: "2:3")
-        keep(front, ["Front"], "Imagined J-card front")
-        done += 1
-
-        // 3. The inside spread with the tracklist and credits.
-        step("Printing the inside of the J-card…")
-        let tracklist = "Side A: " + sideA.enumerated().map { "\($0 + 1). \($1)" }.joined(separator: "  ")
-            + "\nSide B: " + sideB.enumerated().map { "\($0 + 1). \($1)" }.joined(separator: "  ")
-        let inside = try await Gemini.image("""
-        The J-card of this cassette unfolded flat, showing the panels that aren't the front: the back flap, \
-        the spine and the inside fold-out, side by side, landscape. Fold lines visible.
-        \(facts)
-        Contents: the spine with artist, title and catalogue number; the tracklist exactly as below with side \
-        headings; production credits, label logo area, catalogue number, ℗ and © lines, Dolby/noise-reduction \
-        and tape-type marks typical of the release. \(str("inside") ?? "")
-        \(tracklist)\(artNote)
-        \(realism)
-        """, attachments: artAttachment.map { [$0] } ?? [], aspect: "16:9")
-        keep(inside, ["Liner", "Spine", "Back"], "Imagined J-card, unfolded")
-        done += 1
-
-        // 4. The label printed on the shell (cropped to the label's shape, window cut by the app).
-        step("Printing the cassette label…")
-        var labelAttachments = artAttachment.map { [$0] } ?? []
-        if let t = labelTemplate() { labelAttachments.append(Gemini.Attachment(data: t, mime: "image/png")) }
-        let labelImg = try await Gemini.image("""
-        The paper LABEL stuck on the cassette shell itself, printed flat, landscape, nothing but the label.
-        \(facts)
-        Label design: \(str("label") ?? "the label's period house style for cassette labels").
-        The last attached image is the label's die-cut template: the dark rounded shape in the middle is where \
-        the cassette's window is punched through, so keep that area plain (no text or art there). Put the artist, \
-        title and label logo above the window and small print below it. Do not print a side letter (A/B); it's \
-        added later. Do not draw the cassette shell, screws or reels.\(artNote)
-        \(realism)
-        """, attachments: labelAttachments, aspect: "16:9")
-        if let cropped = cropToLabel(labelImg) { keep(cropped, ["Label"], "Imagined cassette label") }
-        done += 1
-
-        // 5. Optional insert: a lyric sheet, poster fold-out or catalogue slip of the era.
-        if withInsert {
-            step("Adding an insert…")
-            if let insert = try? await Gemini.image("""
-            An extra paper insert that came inside this cassette case: \(str("insert") ?? "a fold-out lyric and credits sheet or a label catalogue slip typical of the era and scene"). Portrait.
-            \(facts)\(artNote)
-            \(realism)
-            """, attachments: artAttachment.map { [$0] } ?? [], aspect: "3:4") {
-                keep(insert, ["Booklet"], "Imagined insert")
-            }
-            done += 1
-        }
-        step("Done")
-
-        return assemble(tape, details: d, images: images, library: library)
-    }
-
     /// Dress a tape with an imagined release: the details (JSON as described in the
     /// prompts) and pictures already saved in the library.
     static func assemble(_ tape: Tape, details d: [String: Any], images: [OriginalImage], library: TapeLibrary) -> Tape {
@@ -290,37 +168,6 @@ enum Imagine {
     }
 
     // MARK: images
-
-    private static func jpeg(_ img: UIImage, maxSide: CGFloat) -> Data? {
-        let k = min(1, maxSide / max(img.size.width, img.size.height, 1))
-        let size = CGSize(width: (img.size.width * k).rounded(), height: (img.size.height * k).rounded())
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format)
-            .image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
-            .jpegData(compressionQuality: 0.85)
-    }
-
-    /// A 16:9 card showing where the cassette's window is punched through the label.
-    private static func labelTemplate() -> Data? {
-        let size = CGSize(width: 1600, height: 900)
-        let lr = CassettePaths.labelRect()
-        let k = size.width / lr.width
-        let top = (size.height - lr.height * k) / 2
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let img = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
-            UIColor(white: 0.96, alpha: 1).setFill()
-            ctx.fill(CGRect(origin: .zero, size: size))
-            var t = CGAffineTransform(translationX: -lr.minX * k, y: top - lr.minY * k).scaledBy(x: k, y: k)
-            if let window = CassettePaths.window().cgPath.copy(using: &t) {
-                ctx.cgContext.addPath(window)
-                ctx.cgContext.setFillColor(UIColor(white: 0.18, alpha: 1).cgColor)
-                ctx.cgContext.fillPath()
-            }
-        }
-        return img.pngData()
-    }
 
     /// Crop a 16:9 label image to the label's real proportions (about 2:1), keeping the middle.
     private static func cropToLabel(_ img: UIImage) -> UIImage? {
