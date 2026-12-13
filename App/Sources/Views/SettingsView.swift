@@ -50,6 +50,15 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Tape on the Lock Screen", isOn: $s.liveActivity)
+                    Toggle("Pocket mode", isOn: $s.pocketMode)
+                } header: {
+                    Text("Lock Screen")
+                } footer: {
+                    Text("Tape on the Lock Screen shows the cassette, song and side on the Lock Screen and in the Dynamic Island, with working keys (play, skip, turn over). Pocket mode keeps the phone from locking while a tape plays: after 20 seconds it fades to black, and a tap brings the player right back. It uses more battery.")
+                }
+
+                Section {
                     labeled("Tape hiss", value: $s.hiss)
                     labeled("Wow & flutter", value: $s.wowFlutter)
                     Toggle("Tape EQ (formulation colour)", isOn: $s.tapeEQ)
@@ -79,6 +88,8 @@ struct SettingsView: View {
         .onChange(of: settings.tapeEQ) { _, _ in deck.applySettings() }
         .onChange(of: settings.mechanicalSounds) { _, _ in deck.applySettings() }
         .onChange(of: settings.haptics) { _, _ in deck.applySettings() }
+        .onChange(of: settings.liveActivity) { _, _ in deck.applySettings() }
+        .onChange(of: settings.pocketMode) { _, _ in deck.applySettings() }
     }
 
     private func labeled(_ title: String, value: Binding<Double>) -> some View {

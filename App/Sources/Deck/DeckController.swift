@@ -35,6 +35,7 @@ final class DeckController {
     let settings: AppSettings
     let fx = SoundFX()
     let haptics = Haptics()
+    @ObservationIgnored private let live = LiveTape()
 
     private(set) var tape: Tape?
     private(set) var faceUp: Side = .a
@@ -84,6 +85,22 @@ final class DeckController {
         self.link = link
         setupRemoteCommands()
         observeSystem()
+        MainActor.assumeIsolated {
+            TapeRemote.handler = { [weak self] action in self?.remote(action) }
+        }
+    }
+
+    /// A key pressed on the Lock Screen or in the Dynamic Island.
+    func remote(_ action: String) {
+        switch action {
+        case "toggle":
+            if transport == .playing { togglePause() } else { pressPlay() }
+        case "next": skip(1)
+        case "prev": skip(-1)
+        case "flip": flip()
+        case "stop": if transport != .stopped { pressStop() }
+        default: break
+        }
     }
 
     // MARK: derived
@@ -129,6 +146,7 @@ final class DeckController {
         if let tape { backend?.applyTone(tape.tapeType, enabled: settings.tapeEQ) }
         if isRunning { backend?.setHiss(hissAmplitude) }
         updateIdleTimer()
+        updateNowPlaying()
     }
 
     private var hissAmplitude: Float {
@@ -747,7 +765,7 @@ final class DeckController {
     }
 
     private func updateIdleTimer() {
-        UIApplication.shared.isIdleTimerDisabled = settings.keepAwake && isRunning
+        UIApplication.shared.isIdleTimerDisabled = (settings.keepAwake || settings.pocketMode) && isRunning
     }
 
     private func observeSystem() {
@@ -806,9 +824,18 @@ final class DeckController {
             self?.skip(-1)
             return .success
         }
+        // Dragging the Lock Screen scrubber winds the tape to that point in the song.
+        c.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let self, let e = event as? MPChangePlaybackPositionCommandEvent,
+                  let i = self.currentTrack, i < self.sideDurations.count else { return .commandFailed }
+            let target = self.trackStarts[i] + min(max(0, e.positionTime), self.sideDurations[i] - 0.5)
+            self.seek(to: target, play: self.isRunning)
+            return .success
+        }
     }
 
     private func updateNowPlaying() {
+        live.update(deck: self, settings: settings, library: library)
         guard let tape, tape.source == .files else {
             if tape == nil { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
             return

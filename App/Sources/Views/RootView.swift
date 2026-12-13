@@ -24,6 +24,7 @@ struct RootView: View {
                         .dropDestination(for: String.self) { items, _ in drop(items) }
                         .transition(.opacity)
                 }
+                PocketDimmer()
                 if let toast {
                     VStack {
                         Text(toast)
