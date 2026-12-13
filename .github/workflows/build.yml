@@ -5,7 +5,6 @@ name: Build IPA
 # Pushes to the default branch, main or the working branch also publish a GitHub
 # Release with the IPA and a SideStore / AltStore source:
 #   https://github.com/<owner>/<repo>/releases/latest/download/source.json
-# A second job screenshots the app on the iPhone Duo simulator (release "ci-screens").
 
 on:
   push:
@@ -104,31 +103,3 @@ jobs:
           gh release delete ci-log -y --cleanup-tag || true
           gh release create ci-log errors.txt --prerelease --target "$GITHUB_SHA" \
             --title "CI log (last failed build)" --notes "Build failed at ${GITHUB_SHA}. See errors.txt."
-
-  screens:
-    runs-on: xcode-27
-    timeout-minutes: 20
-    if: github.event_name != 'pull_request'
-    steps:
-      - uses: actions/checkout@v4
-      - name: Select newest Xcode 27
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
-      - name: Build for simulator
-        run: |
-          brew install xcodegen
-          xcodegen generate
-          set -o pipefail
-          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath simbuild \
-            CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -n 5
-      - name: Screenshot on simulators
-        run: bash scripts/ci_screens.sh simbuild/Build/Products/Debug-iphonesimulator/Spindle.app shots
-      - name: Publish screenshots
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ls -la shots || true
-          gh release delete ci-screens -y --cleanup-tag || true
-          gh release create ci-screens shots/* --prerelease --target "$GITHUB_SHA" \
-            --title "CI simulator screenshots" --notes "Screenshots of ${GITHUB_SHA}" || true
