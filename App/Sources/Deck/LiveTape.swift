@@ -58,7 +58,7 @@ final class LiveTape {
         // New activity (first play, or a different player was chosen).
         if let old = activity { Task { await old.end(nil, dismissalPolicy: .immediate) } }
         let attributes = TapeActivityAttributes(
-            playerName: m.name, bodyHex: m.body.hex, bandHex: m.band.hex,
+            playerName: m.code, bodyHex: m.body.hex, bandHex: m.band.hex,
             accentHex: m.accent.hex, keyHex: m.keyColor.hex, darkBody: m.isDark)
         do {
             activity = try Activity.request(attributes: attributes, content: ActivityContent(state: state, staleDate: nil))

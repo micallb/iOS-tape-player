@@ -90,6 +90,7 @@ struct SettingsView: View {
         .onChange(of: settings.haptics) { _, _ in deck.applySettings() }
         .onChange(of: settings.liveActivity) { _, _ in deck.applySettings() }
         .onChange(of: settings.pocketMode) { _, _ in deck.applySettings() }
+        .onChange(of: settings.playerID) { _, _ in deck.applySettings() }
     }
 
     private func labeled(_ title: String, value: Binding<Double>) -> some View {
@@ -165,8 +166,18 @@ struct PlayerSwatch: View {
     let model: PlayerModel
 
     var body: some View {
+        if let plate = Skin.image("face_\(model.id)") {
+            // The photographed machine itself.
+            Image(uiImage: plate).resizable().scaledToFit()
+                .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
+        } else {
+            drawn
+        }
+    }
+
+    private var drawn: some View {
         let m = model
-        ZStack {
+        return ZStack {
             BodySurface(material: m.material, color: m.body, skin: m.bodySkinName)
             VStack(spacing: 3) {
                 if m.family == .boombox {

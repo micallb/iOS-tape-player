@@ -182,7 +182,99 @@ Square 1024×1024
 
 ---
 
-## Players (one body surface per model)
+## Faceplates: the real machines, photographed (replaces the drawn players)
+
+Each model gets **two images**, made from the real machine:
+
+* `face_<id>.png`: the machine's front, as a studio product photo, with its cassette window
+  (and, on decks and boomboxes, its row of transport keys) painted magenta. The app keys the
+  magenta out and puts the live, spinning cassette and working keys **behind** the holes, so
+  the real bezel overlaps them the way it does on the machine.
+* `keys_<id>.png`: the machine's five transport keys on their own. The app cuts them apart
+  and makes each one press down, and stay down when it latches.
+
+The best results come from **attaching one or two real photos of the machine** to each request
+(an eBay or museum photo taken straight on). Without a reference ChatGPT invents details.
+
+Brand names and logos are removed. Spindle copies each machine's shape, materials, colours and
+layout but not its badges. Functional markings (arrows, PLAY, VOLUME numbers, tape-type
+labels) stay.
+
+### Paste this first (once, in a fresh chat)
+
+> I'm making a cassette-player app that shows real vintage machines, photographed. For each
+> machine I name, make two images, one per message, and wait for me to say "next" before
+> moving on.
+>
+> **Image 1, the face (`face_<id>.png`).** A museum-quality studio product photograph of a mint
+> original of the machine, as it was sold. Use my attached photo as the reference for shape,
+> proportions, layout, colours, materials and every control. Match it 1:1 rather than
+> reinterpreting it.
+> * **Perfectly orthographic straight-on front view** of the side with the cassette window:
+>   no perspective, no tilt, no visible sides or top. The tape window is level.
+> * The whole machine is in frame, filling about 90% of it: landscape 1536×1024 if it's wider
+>   than tall, portrait 1024×1536 if taller.
+> * Real materials, not CGI: true brushed-aluminium grain, anodising, ABS-plastic texture, real
+>   screws, printed legends slightly raised, a speck of dust. Soft, even studio light from the
+>   upper left. No props, no hands, no reflections of a room.
+> * **Background: flat, uniform pure magenta #FF00FF** right up to the machine's outline, with
+>   no shadow, gradient or floor.
+> * **Cassette window: empty, no cassette and no glass reflections.** Fill everything you'd see
+>   through the window glass with the same flat #FF00FF, keeping the real window frame or bezel
+>   around it.
+> * **If the transport keys (play, stop and so on) are on this front face**, remove them and fill
+>   their whole row with one flat #FF00FF rectangle, keeping the slot edge around it. If the keys
+>   are on the top edge, as on most Walkmans, don't do this.
+> * **Remove every brand name, logo, model number and trademark** (e.g. WALKMAN, SONY, Dolby's
+>   double-D). Show plain surface where they were and don't replace them with other text. Keep
+>   functional markings: arrows, PLAY/STOP legends, VOLUME and TONE scales, NORMAL/CrO2/METAL,
+>   counter digits, jack labels.
+> * Magenta appears nowhere else on the machine.
+>
+> **Image 2, the keys (`keys_<id>.png`).** The same machine's transport keys, photographed straight
+> on at the face you press, unpressed, in their real shape, colour, material and symbol style.
+> Exactly **five keys in one row, left to right: STOP/EJECT (■), REWIND (◀◀), PLAY (▶),
+> FAST-FORWARD (▶▶), PAUSE (❚❚)**. If the real machine has different keys, restyle the closest ones
+> with these symbols in its own lettering. Each key stands alone with a clear **#FF00FF gap**
+> between neighbours. Pure #FF00FF background, no shadows, landscape 1536×1024, and the row fills
+> the width.
+>
+> Say which machine you're on, and after each image tell me anything you weren't sure about.
+
+### Then, one machine at a time
+
+Send `<machine> — attach photo — id <id>` and save the two results under the names shown:
+
+| id | Real machine | Notes for ChatGPT |
+|---|---|---|
+| `hotline79` | Sony Walkman TPS-L2 (1979) | blue-and-silver metal body, orange hotline button; keys on the top edge |
+| `pocket81` | Sony Walkman WM-2 (1981) | the silver version; tape window fills most of the front |
+| `ten83` | Sony Walkman WM-10 (1983) | cassette-case size, shown closed |
+| `gold83` | Sony Walkman WM-DD (1983) | as originally sold |
+| `sports84` | Sony Sports Walkman WM-F5 (1984) | yellow, rubber-sealed door and keys |
+| `fieldpro84` | Sony Walkman Professional WM-D6C (1984) | black, level meter; keys on the front |
+| `mirror85` | Aiwa HS-P02 (1985) | as originally sold |
+| `reporter80` | Sony TC-D5M (1980) | silver, VU meter and controls on the top face (show the top face as the "front") |
+| `titanium89` | Sony Walkman WM-DD9 (1989) | titanium-and-gold finish |
+| `slim91` | Panasonic RQ-S series (1991) | ultra-slim silver |
+| `clear98` | Sony Walkman WM-EX series (1998) | translucent blue version |
+| `first87` | My First Sony cassette player (1987) | red, blue and yellow chunky plastic |
+| `playroom80` | Fisher-Price 826 tape recorder (1980) | as originally sold, big chunky keys on the front |
+| `chrome80` | JVC RC-M90 (1980) | chrome boombox, both speakers in frame |
+| `giant83` | Sharp GF-777 (1983) | twin-speaker giant boombox, whole front in frame |
+| `street85` | Lasonic TRC-931 (1985) | whole front in frame |
+| `bass93` | Aiwa CA-series boombox (1993) | dark grey, whole front in frame |
+| `dragon82` | Nakamichi Dragon (1982) | hi-fi deck, full front panel |
+| `silver79` | Technics RS-M85 (1979) | silver hi-fi deck, full front panel with meters |
+| `es88` | Sony TC-K ES-series deck (1988) | black hi-fi deck, full front panel |
+
+When a few are done, zip the `face_*.png` and `keys_*.png` files and send them over. The import
+measures the window and key slot itself, so they don't need to line up with anything. Any
+model without a faceplate keeps the drawn version.
+
+---
+
+## Players (one body surface per model): older, only used without a faceplate
 
 Each player's body is drawn by the app (outline, keys, window, meters and speakers stay live).
 These images only replace the **surface material** of each model's body, so they're easy for

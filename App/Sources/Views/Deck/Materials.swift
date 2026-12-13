@@ -102,12 +102,6 @@ private struct CircuitHint: View {
                 let r = CGRect(x: rnd() * size.width, y: rnd() * size.height, width: 16 + rnd() * 30, height: 8 + rnd() * 14)
                 ctx.fill(Path(roundedRect: r, cornerRadius: 1.5), with: .color(.black.opacity(0.7)))
             }
-            for _ in 0..<10 {
-                let c = CGPoint(x: rnd() * size.width, y: rnd() * size.height)
-                let r = 6 + rnd() * 8
-                ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
-                         with: .color(Color(red: 0.2, green: 0.3, blue: 0.7).opacity(0.6)))
-            }
         }
         .drawingGroup()
     }

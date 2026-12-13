@@ -11,9 +11,10 @@ struct CassetteWindow: View {
             let vertical = allowVertical && geo.size.height > geo.size.width * 1.08
             let availLong = vertical ? geo.size.height : geo.size.width
             let availShort = vertical ? geo.size.width : geo.size.height
-            let tapeLong = max(40, min(availLong - 26, (availShort - 26) * ratio))
+            let band = CassetteBay.markerBand
+            let tapeLong = max(40, min(availLong - 26, (availShort - 26 - band) * ratio))
             let doorLong = tapeLong + 26
-            let doorShort = tapeLong / ratio + 26
+            let doorShort = tapeLong / ratio + 26 + band
             CassetteBay(onEmptyTap: onEmptyTap)
                 .frame(width: doorLong, height: doorShort)
                 .rotationEffect(.degrees(vertical ? -90 : 0))
@@ -27,18 +28,26 @@ struct CassetteWindow: View {
 /// pinch roller and drive spindles behind it. The door swings open on EJECT.
 struct CassetteBay: View {
     var onEmptyTap: () -> Void = {}
+    /// Behind a photographed faceplate: the plate supplies the window frame and markings,
+    /// so draw only the tape, the mechanism and the glass.
+    var bare = false
     @Environment(DeckController.self) var deck
     @Environment(MotionLight.self) var light
     @State var shownSide: Side = .a
     @State var flipAngle: Double = 0
+    /// Strip of door frame above the tape that carries the SIDE and FWD markings,
+    /// so they never sit over the cassette's screws.
+    static let markerBand: CGFloat = 14
 
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            let cassetteW = min(w - 26, (h - 26) * CassetteGeometry.width / CassetteGeometry.height)
+            let band = bare ? 0 : Self.markerBand
+            let inset: CGFloat = bare ? 8 : 26
+            let cassetteW = min(w - inset, (h - inset - band) * CassetteGeometry.width / CassetteGeometry.height)
             let cassetteH = cassetteW * CassetteGeometry.height / CassetteGeometry.width
             ZStack {
-                BayInterior(cassetteSize: CGSize(width: cassetteW, height: cassetteH))
+                BayInterior(cassetteSize: CGSize(width: cassetteW, height: cassetteH), band: band)
                     .drawingGroup()
                 door(w: w, h: h, cassetteW: cassetteW, cassetteH: cassetteH)
             }
@@ -52,11 +61,14 @@ struct CassetteBay: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return ZStack {
             // Door frame.
-            shape.fill(Color(white: 0.07))
-            shape.inset(by: 6).fill(Color(white: 0.02).opacity(0.25))
+            if !bare {
+                shape.fill(Color(white: 0.07))
+                shape.inset(by: 6).fill(Color(white: 0.02).opacity(0.25))
+            }
             if let tape = deck.tape {
                 CassetteView(tape: tape, side: shownSide, onSpindles: !deck.doorOpen, live: true)
                     .frame(width: cassetteW, height: cassetteH)
+                    .offset(y: bare ? 0 : Self.markerBand / 2)
                     .rotation3DEffect(.degrees(flipAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.35)
                     .scaleEffect(deck.doorOpen ? 1.03 : 1)
                     .shadow(color: .black.opacity(0.7), radius: deck.doorOpen ? 14 : 4, y: deck.doorOpen ? 10 : 2)
@@ -88,11 +100,13 @@ struct CassetteBay: View {
                 ], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .blendMode(.screen)
                 .allowsHitTesting(false)
-            shape.inset(by: 6).strokeBorder(.white.opacity(0.18), lineWidth: 1).allowsHitTesting(false)
-            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.3), .black.opacity(0.8)], startPoint: .top, endPoint: .bottom), lineWidth: 2)
-                .allowsHitTesting(false)
+            if !bare {
+                shape.inset(by: 6).strokeBorder(.white.opacity(0.18), lineWidth: 1).allowsHitTesting(false)
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.3), .black.opacity(0.8)], startPoint: .top, endPoint: .bottom), lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
             // Little printed side marker on the door, like real players.
-            VStack {
+            if !bare { VStack {
                 HStack {
                     Button { deck.flip() } label: {
                         HStack(spacing: 4) {
@@ -100,7 +114,7 @@ struct CassetteBay: View {
                             Text("SIDE \(shownSide.letter)").font(.system(size: 9, weight: .heavy)).tracking(1.2)
                         }
                         .foregroundStyle(.white.opacity(deck.tape == nil ? 0.25 : 0.75))
-                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .padding(.horizontal, 7).padding(.vertical, 2.5)
                         .background(Capsule().fill(.white.opacity(0.08)))
                         .overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 0.8))
                     }
@@ -113,15 +127,16 @@ struct CassetteBay: View {
                         .tracking(1.2)
                         .foregroundStyle(.white.opacity(deck.tape == nil ? 0.2 : 0.55))
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
+                .padding(.horizontal, 14)
+                .padding(.top, 5)
                 Spacer()
-            }
+            } }
         }
         .frame(width: w, height: h)
-        .rotation3DEffect(.degrees(deck.doorOpen ? 24 : 0), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.55)
-        .offset(y: deck.doorOpen ? h * 0.05 : 0)
-        .shadow(color: .black.opacity(deck.doorOpen ? 0.6 : 0), radius: 20, y: 18)
+        // A photographed plate's door can't swing, so behind one the tape just lifts.
+        .rotation3DEffect(.degrees(deck.doorOpen && !bare ? 24 : 0), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.55)
+        .offset(y: deck.doorOpen && !bare ? h * 0.05 : 0)
+        .shadow(color: .black.opacity(deck.doorOpen && !bare ? 0.6 : 0), radius: 20, y: 18)
     }
 
     /// Turn the cassette about its long axis; the side swaps when it is edge-on.
@@ -140,12 +155,13 @@ struct CassetteBay: View {
 /// What you see behind the door: the transport mechanism.
 private struct BayInterior: View {
     let cassetteSize: CGSize
+    var band: CGFloat = 0
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         GeometryReader { geo in
             let s = cassetteSize.width / CassetteGeometry.width
-            let origin = CGPoint(x: (geo.size.width - cassetteSize.width) / 2, y: (geo.size.height - cassetteSize.height) / 2)
+            let origin = CGPoint(x: (geo.size.width - cassetteSize.width) / 2, y: (geo.size.height - cassetteSize.height) / 2 + band / 2)
             // Static: with a tape in, the spindles hide behind its hubs, so they needn't turn.
             let la = 0.3, ra = 1.1
             ZStack {

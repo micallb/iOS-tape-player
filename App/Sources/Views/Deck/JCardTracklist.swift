@@ -9,7 +9,6 @@ struct JCardTracklist: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
         ZStack {
-            paper
             if let tape = deck.tape {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -34,6 +33,10 @@ struct JCardTracklist: View {
                     .multilineTextAlignment(.center)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The paper is a background, so a photo larger than the panel can't widen it
+        // (in 1.2.0 that pushed the song list off both sides).
+        .background(paper)
         .clipShape(shape)
         .shadow(color: .black.opacity(0.55), radius: 10, y: 6)
     }
@@ -41,7 +44,7 @@ struct JCardTracklist: View {
     private var paper: some View {
         ZStack {
             if let skin = Skin.image("jcard_paper") {
-                Image(uiImage: skin).resizable().scaledToFill()
+                Color.clear.overlay(Image(uiImage: skin).resizable().scaledToFill()).clipped()
             } else {
                 Color(red: 0.96, green: 0.94, blue: 0.88)
                 Canvas { ctx, size in

@@ -118,9 +118,8 @@ private struct Backdrop: View {
                 if let skin = Skin.image("backdrop") {
                     Image(uiImage: skin).resizable().scaledToFill()
                 } else {
-                    RadialGradient(colors: [Color(red: 0.16, green: 0.15, blue: 0.17), Color(red: 0.04, green: 0.04, blue: 0.05)],
-                                   center: .top, startRadius: 0, endRadius: 900)
-                        .grain(0.2)
+                    // Same surface as the tape browser, so the opened Duo reads as one table.
+                    CatalogBackground()
                 }
             }
             .clipped()

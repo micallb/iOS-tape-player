@@ -98,20 +98,32 @@ enum Originals {
     // MARK: networking
 
     private static func fetch(_ url: URL, throttled: Bool = true) async throws -> Data {
-        if throttled {
-            let wait = 1.1 - Date().timeIntervalSince(lastRequest)
-            if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
-            lastRequest = Date()
-        }
-        var req = URLRequest(url: url)
-        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
-        req.timeoutInterval = 25
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+        var attempt = 0
+        while true {
+            if throttled {
+                // Book the next free slot before sleeping, so two lookups started together
+                // (the background backfill and the picker) don't both fire at once and get a 503.
+                let slot = max(Date(), lastRequest.addingTimeInterval(1.1))
+                lastRequest = slot
+                let wait = slot.timeIntervalSinceNow
+                if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            }
+            var req = URLRequest(url: url)
+            req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            req.setValue("application/json", forHTTPHeaderField: "Accept")
+            req.timeoutInterval = 25
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if (200..<300).contains(status) { return data }
+            // MusicBrainz answers 503 when it is busy or we were too quick: wait and try again.
+            if (status == 503 || status == 429) && attempt < 3 {
+                attempt += 1
+                let after = Double((resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 0
+                try await Task.sleep(nanoseconds: UInt64(max(after, 1.5 * Double(attempt)) * 1_000_000_000))
+                continue
+            }
             throw URLError(.badServerResponse)
         }
-        return data
     }
 
     private static func json(_ url: URL, throttled: Bool = true) async throws -> [String: Any] {
@@ -157,9 +169,30 @@ enum Originals {
     static func search(title: String, artist: String) async throws -> [OriginalCandidate] {
         let t = cleanTitle(title)
         guard !t.isEmpty else { return [] }
+        // Exact title and artist first.
         var q = "release:\"\(lucene(t))\" AND format:Cassette"
         if !artist.isEmpty { q += " AND artist:\"\(lucene(artist))\"" }
-        guard let url = URL(string: "https://musicbrainz.org/ws/2/release/?query=\(encode(q))&fmt=json&limit=40") else { return [] }
+        var found = try await query(q, fallbackTitle: t, artist: artist)
+        if found.isEmpty {
+            // Then looser: the title's words in any order, any artist credit, keeping only
+            // releases whose credit matches (catches "Can" vs "The Can", "&" vs "and", etc.).
+            let words = t.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map { lucene(String($0).lowercased()) }
+            if !words.isEmpty {
+                let loose = "release:(\(words.joined(separator: " AND "))) AND format:Cassette"
+                let a = norm(artist)
+                found = try await query(loose, fallbackTitle: t, artist: artist).filter { c in
+                    a.isEmpty || norm(c.artist).contains(a) || a.contains(norm(c.artist))
+                }
+            }
+        }
+        return found.sorted { a, b in
+            if (a.score >= 90) != (b.score >= 90) { return a.score >= 90 }
+            return (a.date ?? "9999") < (b.date ?? "9999")
+        }
+    }
+
+    private static func query(_ q: String, fallbackTitle t: String, artist: String) async throws -> [OriginalCandidate] {
+        guard let url = URL(string: "https://musicbrainz.org/ws/2/release/?query=\(encode(q))&fmt=json&limit=50") else { return [] }
         let root = try await json(url)
         let releases = root["releases"] as? [[String: Any]] ?? []
         let found: [OriginalCandidate] = releases.compactMap { r in
@@ -178,10 +211,7 @@ enum Originals {
                                      label: label, catalog: info?["catalog-number"] as? String,
                                      score: score, trackCount: count)
         }
-        return found.filter { $0.score >= 60 }.sorted { a, b in
-            if (a.score >= 90) != (b.score >= 90) { return a.score >= 90 }
-            return (a.date ?? "9999") < (b.date ?? "9999")
-        }
+        return found.filter { $0.score >= 60 }
     }
 
     // MARK: details

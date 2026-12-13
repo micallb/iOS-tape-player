@@ -157,7 +157,7 @@ struct JCardUnfolded: View {
             pal.background
             VStack(spacing: 0) {
                 if let scan = library.originalImage(for: tape, "Front") {
-                    Image(uiImage: scan).resizable().scaledToFill()
+                    Color.clear.overlay(Image(uiImage: scan).resizable().scaledToFill()).clipped()
                 } else if let art = library.artwork(for: tape) {
                     Image(uiImage: art).resizable().scaledToFill()
                         .frame(maxHeight: .infinity)

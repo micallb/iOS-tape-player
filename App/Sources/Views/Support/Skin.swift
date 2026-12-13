@@ -14,6 +14,7 @@ enum Skin {
         if missing.contains(name) { return nil }
         let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Skin")
             ?? Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "Skin")
+            ?? Bundle.main.url(forResource: name, withExtension: "webp", subdirectory: "Skin")
         guard let url, let img = UIImage(contentsOfFile: url.path) else {
             missing.insert(name)
             return nil
@@ -23,6 +24,13 @@ enum Skin {
     }
 
     static func has(_ name: String) -> Bool { image(name) != nil }
+
+    /// The layout file written next to a faceplate or key strip by scripts/import_skin.py.
+    static func decode<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "Skin"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
 }
 
 /// Generated textures used when no photographic skin is supplied.

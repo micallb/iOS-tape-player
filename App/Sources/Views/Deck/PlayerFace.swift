@@ -11,10 +11,14 @@ struct PlayerFace: View {
 
     var body: some View {
         Group {
-            switch settings.player.family {
-            case .portable: PortableFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
-            case .boombox: BoomboxFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
-            case .homeDeck: HomeDeckFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+            if let plate = PlateAssets.find(settings.player) {
+                PhotoFace(assets: plate, fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+            } else {
+                switch settings.player.family {
+                case .portable: PortableFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                case .boombox: BoomboxFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                case .homeDeck: HomeDeckFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                }
             }
         }
         .id(settings.player.id)
