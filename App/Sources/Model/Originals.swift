@@ -18,12 +18,38 @@ struct OriginalRelease: Codable, Hashable {
     var imagined: Bool?
     /// Short notes to read alongside the J-card: the scene, this pressing, its legacy…
     var cards: [ReleaseCard]?
+    /// How it was made (imagined releases): studio, dates, people, gear and the story.
+    var recording: RecordingNotes?
+    /// A short note per song, keyed by title.
+    var songNotes: [String: String]?
+    /// The credits as printed inside.
+    var credits: String?
+
+    /// The note for a song, matching titles loosely.
+    func note(for title: String) -> String? {
+        guard let notes = songNotes else { return nil }
+        if let n = notes[title] { return n }
+        func norm(_ s: String) -> String {
+            s.lowercased().folding(options: [.diacriticInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber }
+        }
+        let key = norm(title)
+        return notes.first { norm($0.key) == key }?.value
+    }
 
     var year: String? { date.flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil } }
     var summary: String {
         [year, label, catalog, country].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
     var pageURL: URL? { imagined == true ? nil : URL(string: "https://musicbrainz.org/release/\(mbid)") }
+}
+
+struct RecordingNotes: Codable, Hashable {
+    var studio: String?
+    var dates: String?
+    var producer: String?
+    var engineer: String?
+    var gear: String?
+    var story: String?
 }
 
 struct ReleaseCard: Codable, Hashable {

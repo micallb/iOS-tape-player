@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum BrowserMode: String, CaseIterable, Identifiable {
-    case rack, cases, list, now
+    case rack, cases, list, now, booklet
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -9,6 +9,7 @@ enum BrowserMode: String, CaseIterable, Identifiable {
         case .cases: "square.stack.3d.down.right"
         case .list: "list.bullet"
         case .now: "music.note.list"
+        case .booklet: "book.pages"
         }
     }
     var name: String {
@@ -17,6 +18,7 @@ enum BrowserMode: String, CaseIterable, Identifiable {
         case .cases: "Crate"
         case .list: "List"
         case .now: "Songs on the tape in the deck"
+        case .booklet: "Booklet of the tape in the deck"
         }
     }
 }
@@ -66,6 +68,18 @@ struct CatalogView: View {
                 TapeList(tapes: filtered, actions: actions)
             case .now:
                 JCardTracklist().padding(.horizontal, 4)
+            case .booklet:
+                if let t = deck.tape {
+                    Booklet(tape: library.tape(t.id) ?? t)
+                } else {
+                    VStack(spacing: 10) {
+                        Image(systemName: "book.pages").font(.system(size: 34, weight: .light))
+                        Text("No tape in the deck").font(.headline)
+                        Text("Put a tape in to read its booklet while it plays.").font(.subheadline)
+                    }
+                    .foregroundStyle(.white.opacity(0.55))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         }
         .padding(.top, 14)
@@ -146,7 +160,7 @@ struct CatalogView: View {
                 }
             }
             .pickerStyle(.segmented)
-            .frame(width: 168)
+            .frame(width: 210)
             Button { showNew = true } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .bold))

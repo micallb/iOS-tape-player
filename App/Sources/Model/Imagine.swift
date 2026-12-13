@@ -33,6 +33,17 @@ enum Imagine {
                                      artist: tape.original?.artist ?? tape.artist,
                                      date: str("year"), country: str("country"), label: str("label"), catalog: str("catalog"),
                                      images: images, sideTitles: [sideA, sideB], imagined: true, cards: cards)
+        if let r = d["recording"] as? [String: Any] {
+            func f(_ k: String) -> String? { (r[k] as? String).flatMap { $0.isEmpty ? nil : $0 } }
+            t.original?.recording = RecordingNotes(studio: f("studio"), dates: f("dates"), producer: f("producer"),
+                                                   engineer: f("engineer"), gear: f("gear"), story: f("story"))
+        }
+        var notes: [String: String] = [:]
+        for s in d["songs"] as? [[String: Any]] ?? [] {
+            if let title = s["title"] as? String, let note = s["note"] as? String, !note.isEmpty { notes[title] = note }
+        }
+        if !notes.isEmpty { t.original?.songNotes = notes }
+        t.original?.credits = str("credits")
         t.originalChecked = true
         Originals.resplit(&t, sides: [sideA, sideB])
         t.label = .original
@@ -76,10 +87,21 @@ enum Imagine {
           "inside": "what the inside fold-out and back flap show (photos, credits, thanks, notes)",
           "label": "how the shell's paper label is designed",
           "insert": "an extra insert a fan might have found in the case",
-          "cards": [ {"title": "short heading", "body": "60-110 words"} ]  (5 cards: the scene and \
-        moment it came out of; this cassette edition and how it was made; the sessions and the people on it; \
-        what it became and how it's remembered; one thing to look closely for in the artwork)
+          "credits": "the credits as printed inside, one per line: musicians and instruments, producer, \
+        engineer, studio, mastering, design, photography",
+          "recording": {"studio": "where", "dates": "when", "producer": "who", "engineer": "who", \
+        "gear": "desk, tape machines, instruments and techniques that shaped the sound", \
+        "story": "150-220 words on how the album was written and recorded"},
+          "songs": [ {"title": "exact title as listed above", "note": "40-80 words: how this song came \
+        together in the studio and what it's about"} ]  (every song),
+          "cards": [ {"title": "short heading", "body": "60-110 words"} ]  (6 cards: the scene and \
+        moment it came out of; this cassette edition and how it was made; the people on it; the sound and \
+        how it was got; what it became and how it's remembered; one thing to look closely for in the artwork)
         }
+
+        Real people and events: use only well-documented facts. Where the record is thin, say what was \
+        typical of the time and hedge ("probably", "reportedly"). Never invent quotes. Do not reproduce \
+        any song lyrics anywhere, in the text or in the pictures.
         """
     }
 
@@ -91,7 +113,7 @@ enum Imagine {
         let title = Originals.cleanTitle(tape.original?.title ?? tape.title)
         let artist = tape.original?.artist ?? tape.artist
         let zip = packageName(tape)
-        let pictures = insert ? "front.png, inside.png, label.png and insert.png" : "front.png, inside.png and label.png"
+        let pictures = "front.png, inside.png, label.png, photo.png, studio.png" + (insert ? " and insert.png" : "")
         return """
         \(dossierPrompt(tape, title: title, artist: artist))
 
@@ -115,7 +137,14 @@ enum Imagine {
         background above and below. Keep a plain dark rounded band across its middle (about the middle 60% of \
         the width and 35% of the height) where the cassette's window is punched; artist, title and label logo \
         above it, small print below. No side letter, no shell, no screws, no reels.
-        \(insert ? "insert.png: INSERT, portrait 1024×1536. An extra paper insert from the case (lyric sheet, fold-out poster or label catalogue slip of the era), filling the frame." : "")
+        photo.png: BAND PHOTO, landscape 1536×1024. A photograph as printed on the original's insert, in the \
+        photographic style of its year (film stock, grain, light, fashion, setting): the band together in their \
+        era. If you can't depict the real members, photograph their world instead: their instruments and amps \
+        set up on a small stage or in a rehearsal room, no people.
+        studio.png: IN THE STUDIO, landscape 1536×1024. A candid period snapshot from the sessions as described \
+        in your "recording": the control room or live room, the desk, the tape machine, the instruments, \
+        cables, coffee cups, handwritten track sheets taped up. No identifiable faces.
+        \(insert ? "insert.png: INSERT, portrait 1024×1536. An extra paper insert from the case (fold-out poster, fan-club slip or label catalogue of the era; no lyrics), filling the frame." : "")
 
         STEP 3, the package: with Python, put details.json (the JSON from step 1) and \(pictures) (the \
         pictures from step 2, full resolution, exactly those file names) into ONE zip file named \(zip), and \
@@ -216,7 +245,7 @@ enum Imagine {
     /// Dress `tape` from ChatGPT's files: pictures sorted by name (front, inside, label,
     /// insert), any unnamed ones by shape. Nil when there's nothing usable.
     static func apply(_ files: [String: Data], to tape: Tape, library: TapeLibrary) -> Tape? {
-        var front: UIImage?, inside: UIImage?, label: UIImage?, insert: UIImage?
+        var front: UIImage?, inside: UIImage?, label: UIImage?, insert: UIImage?, photo: UIImage?, studio: UIImage?
         var loose: [UIImage] = []
         for (name, data) in files.sorted(by: { $0.key < $1.key }) {
             let n = (name as NSString).lastPathComponent.lowercased()
@@ -224,18 +253,23 @@ enum Imagine {
             if n.contains("front") || n.contains("cover") { front = img }
             else if n.contains("inside") || n.contains("unfold") || n.contains("liner") || n.contains("spread") { inside = img }
             else if n.contains("label") || n.contains("shell") { label = img }
+            else if n.contains("studio") || n.contains("session") { studio = img }
+            else if n.contains("photo") || n.contains("band") { photo = img }
             else if n.contains("insert") || n.contains("lyric") || n.contains("poster") || n.contains("booklet") { insert = img }
             else { loose.append(img) }
         }
         for img in loose {
             let aspect = img.size.width / max(img.size.height, 1)
             if aspect < 0.85 { if front == nil { front = img } else if insert == nil { insert = img } }
-            else if aspect > 1.2 { if inside == nil { inside = img } }
+            else if aspect > 1.2 {
+                if inside == nil { inside = img } else if photo == nil { photo = img } else if studio == nil { studio = img }
+            }
             else if label == nil { label = img }
         }
         let d = details(in: files)
         guard d != nil || front != nil || inside != nil || label != nil else { return nil }
-        let images = saveImported(tape, front: front, inside: inside, label: label, insert: insert, library: library)
+        let images = saveImported(tape, front: front, inside: inside, label: label, insert: insert,
+                                  photo: photo, studio: studio, library: library)
         if pendingTape == tape.id { pendingTape = nil }
         return assemble(tape, details: d ?? [:], images: images, library: library)
     }
@@ -249,7 +283,7 @@ enum Imagine {
 
     /// Save pictures made elsewhere (ChatGPT) as an imagined release's images.
     static func saveImported(_ tape: Tape, front: UIImage?, inside: UIImage?, label: UIImage?, insert: UIImage?,
-                             library: TapeLibrary) -> [OriginalImage] {
+                             photo: UIImage? = nil, studio: UIImage? = nil, library: TapeLibrary) -> [OriginalImage] {
         var out: [OriginalImage] = []
         let stamp = Int(Date().timeIntervalSince1970)
         func keep(_ img: UIImage?, _ types: [String], _ comment: String) {
@@ -262,6 +296,8 @@ enum Imagine {
         keep(inside, ["Liner", "Spine", "Back"], "Imagined J-card, unfolded")
         keep(label.flatMap { cropToLabel(trimMagenta($0) ?? $0) }, ["Label"], "Imagined cassette label")
         keep(insert, ["Booklet"], "Imagined insert")
+        keep(photo, ["Photo"], "The band, as on the insert")
+        keep(studio, ["Studio"], "At the sessions")
         return out
     }
 

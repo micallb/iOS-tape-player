@@ -100,26 +100,8 @@ struct LinerNotesView: View {
 
     var body: some View {
         NavigationStack {
-            TabView {
-                ForEach(tape.original?.images ?? [], id: \.file) { img in
-                    if let ui = library.image(named: img.file) {
-                        VStack(spacing: 10) {
-                            Image(uiImage: ui).resizable().scaledToFit()
-                                .shadow(color: .black.opacity(0.6), radius: 12, y: 8)
-                            Text(([img.types.joined(separator: " · ")] + [img.comment ?? ""]).filter { !$0.isEmpty }.joined(separator: " — "))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        .padding(20)
-                    }
-                }
-                ForEach(tape.original?.cards ?? [], id: \.title) { card in
-                    ReleaseCardView(card: card, imagined: tape.original?.imagined == true)
-                        .padding(24)
-                }
-                JCardUnfolded(tape: tape)
-                    .padding(20)
-            }
-            .tabViewStyle(.page(indexDisplayMode: .always))
+            Booklet(tape: library.tape(tape.id) ?? tape)
+                .padding(.top, 8)
             .background(CatalogBackground())
             .navigationTitle(tape.title)
             .navigationBarTitleDisplayMode(.inline)

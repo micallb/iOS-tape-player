@@ -31,7 +31,7 @@ struct ImagineView: View {
                             Text(tape.artist).foregroundStyle(.secondary)
                         }
                     }
-                    Toggle("Include an insert (4th picture)", isOn: $withInsert)
+                    Toggle("Include a poster insert too", isOn: $withInsert)
                 } footer: {
                     Text("The original cassette release of this album as it was, or would have been: label, catalogue number, year, side split, the shell and the look of its time, and what the record went on to mean. Its J-card, inside spread and shell label are printed for you to explore in Liner notes.")
                 }
@@ -77,7 +77,7 @@ private struct ChatGPTImagine: View {
         } header: {
             Text("1 · Send to ChatGPT")
         } footer: {
-            Text("Copies the album art and the prompt together and opens ChatGPT. Start a new chat and paste: it writes the details, paints \(withInsert ? 4 : 3) pictures and gives you \(Imagine.packageName(tape)) to download. Your tape is saved first, so nothing is lost while you're away.")
+            Text("Copies the album art and the prompt together and opens ChatGPT. Start a new chat and paste: it writes the details, the recording story and a note on every song, paints \(withInsert ? 6 : 5) pictures (J-card, inside, label, a band photo, the studio) and gives you \(Imagine.packageName(tape)) to download. Your tape is saved first, so nothing is lost while you're away.")
         }
 
         Section {
