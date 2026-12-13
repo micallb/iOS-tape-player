@@ -46,18 +46,27 @@ struct CassetteBay: View {
             let inset: CGFloat = bare ? 8 : 26
             let cassetteW = min(w - inset, (h - inset - band) * CassetteGeometry.width / CassetteGeometry.height)
             let cassetteH = cassetteW * CassetteGeometry.height / CassetteGeometry.width
+            // Behind a photographed plate the tape is full size and the window shows part
+            // of it (a slot shows the reels, a tall window means the tape stands upright).
+            let ratio = CassetteGeometry.width / CassetteGeometry.height
+            let upright = bare && h > w
+            let long = max(upright ? h : w, (upright ? w : h) * ratio) * 1.02
             ZStack {
                 BayInterior(cassetteSize: CGSize(width: cassetteW, height: cassetteH), band: band)
                     .drawingGroup()
-                door(w: w, h: h, cassetteW: cassetteW, cassetteH: cassetteH)
+                door(w: w, h: h,
+                     cassetteW: bare ? long : cassetteW, cassetteH: bare ? long / ratio : cassetteH,
+                     upright: upright)
             }
+            // Only behind a plate: a free-standing door swings out past its frame.
+            .clipShape(Rectangle().inset(by: bare ? 0 : -2000))
         }
         .onAppear { shownSide = deck.faceUp }
         .onChange(of: deck.flipCount) { _, _ in animateFlip() }
         .onChange(of: deck.tape?.id) { _, _ in shownSide = deck.faceUp }
     }
 
-    private func door(w: CGFloat, h: CGFloat, cassetteW: CGFloat, cassetteH: CGFloat) -> some View {
+    private func door(w: CGFloat, h: CGFloat, cassetteW: CGFloat, cassetteH: CGFloat, upright: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return ZStack {
             // Door frame.
@@ -68,6 +77,7 @@ struct CassetteBay: View {
             if let tape = deck.tape {
                 CassetteView(tape: tape, side: shownSide, onSpindles: !deck.doorOpen, live: true)
                     .frame(width: cassetteW, height: cassetteH)
+                    .rotationEffect(.degrees(upright ? -90 : 0))
                     .offset(y: bare ? 0 : Self.markerBand / 2)
                     .rotation3DEffect(.degrees(flipAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.35)
                     .scaleEffect(deck.doorOpen ? 1.03 : 1)

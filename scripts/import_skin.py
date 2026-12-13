@@ -134,25 +134,51 @@ def process_plate(img, longest):
     keys behind them. Returns (rgba, layout dict)."""
     rgba = _fit_long(crop_to_content(key_magenta(img)), longest)
     a = np.asarray(rgba.getchannel("A"))
-    holes = [c for c in _components(a < 128) if not c["touches"]]
-    total = rgba.width * rgba.height
-    holes = [c for c in holes if c["area"] > total * 0.01]
-    holes.sort(key=lambda c: -c["area"])
+    from scipy import ndimage
+    lab, _ = ndimage.label(a < 128)
     W, H = rgba.size
+    total = W * H
+    holes = []
+    for c, i in zip(_components(a < 128), range(1, lab.max() + 1)):
+        if c["touches"]:
+            continue
+        c["id"] = i
+        c["aspect"] = c["w"] / max(c["h"], 1)
+        # The gap under a carrying handle is enclosed too, but it is background: keep it.
+        c["handle"] = c["y"] < H * 0.13
+        holes.append(c)
 
     def norm(c):
         return [round(c["x"] / W, 5), round(c["y"] / H, 5), round(c["w"] / W, 5), round(c["h"] / H, 5)]
 
-    window = None
-    keys = None
-    for c in holes:
-        aspect = c["w"] / max(c["h"], 1)
-        if keys is None and aspect > 2.8 and c["area"] < total * 0.25:
-            keys = c
-        elif window is None and 0.45 < aspect < 2.8:
-            window = c
-    if window is None:
+    usable = [c for c in holes if not c["handle"] and c["area"] > total * 0.004]
+    if not usable:
         raise ValueError("no cassette window found: paint the window magenta (#FF00FF)")
+    # The window: the most cassette-shaped opening (on twin decks, the first deck); slot
+    # windows like the WM-DD9's are simply the biggest opening.
+    shaped = [c for c in usable if c["aspect"] < 3.5] or usable
+    biggest = max(c["area"] for c in shaped)
+    window = sorted((c for c in shaped if c["area"] >= biggest * 0.8),
+                    key=lambda c: (round(c["y"] / H, 1), c["x"]))[0]
+    rest = [c for c in usable if c is not window]
+    def twin(c):  # a second deck the same size and shape as the first
+        return abs(c["area"] / window["area"] - 1) < 0.25 and abs(c["aspect"] / window["aspect"] - 1) < 0.25
+    slots = [c for c in rest if c["aspect"] > 2.2 and not twin(c)]
+    keys = max(slots, key=lambda c: c["area"]) if slots else None
+
+    # Any other opening (a second deck, stray specks) becomes an empty dark compartment.
+    px = np.asarray(rgba).copy()
+    for c in holes:
+        if c is window or c is keys or c["handle"]:
+            continue
+        m = lab == c["id"]
+        m = ndimage.binary_dilation(m, iterations=2) & (px[..., 3] < 250)
+        ys = np.nonzero(m)[0]
+        shade = 14 + 10 * (ys - c["y"]) / max(c["h"], 1)
+        px[m, 0] = px[m, 1] = px[m, 2] = shade.astype(np.uint8)
+        px[m, 3] = 255
+    rgba = Image.fromarray(px, "RGBA")
+
     layout = {"size": [W, H], "window": norm(window)}
     if keys is not None:
         layout["keys"] = norm(keys)

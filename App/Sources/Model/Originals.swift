@@ -91,7 +91,7 @@ struct OriginalCandidate: Identifiable, Hashable {
 /// an honest User-Agent, both of which are kept here.
 @MainActor
 enum Originals {
-    static let userAgent = "Spindle/1.2 ( https://github.com/micallb/iOS-tape-player )"
+    static let userAgent = "Spindle/1.3 ( https://github.com/micallb/iOS-tape-player )"
     private static var lastRequest = Date.distantPast
     private static var running = false
 
