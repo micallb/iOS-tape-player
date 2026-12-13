@@ -138,11 +138,14 @@ private struct StudioLayout: View {
     var body: some View {
         let wide = size.width >= size.height * 0.95
         let family = settings.player.family
+        let plate = PlateAssets.find(settings.player)
         // Boomboxes and home decks are landscape machines: give them more width.
         let faceShare: CGFloat = family == .portable ? 0.5 : 0.6
         Group {
             if wide {
-                let faceW = family == .portable ? min(size.width * faceShare, size.height * 0.78) : size.width * faceShare
+                // A photographed machine gets the width its shape needs at full height.
+                let drawnW = family == .portable ? min(size.width * faceShare, size.height * 0.78) : size.width * faceShare
+                let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height), size.width * 0.36), size.width * 0.64) } ?? drawnW
                 HStack(spacing: 0) {
                     CatalogView()
                         .frame(width: size.width - faceW, height: size.height)
@@ -151,12 +154,14 @@ private struct StudioLayout: View {
                         .frame(width: faceW, height: size.height)
                 }
             } else {
+                // …and the height its shape needs at full width.
+                let faceH = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: false, across: size.width), size.height * 0.34), size.height * 0.66) } ?? size.height * 0.56
                 VStack(spacing: 0) {
                     CatalogView()
-                        .frame(width: size.width, height: size.height * 0.44)
+                        .frame(width: size.width, height: size.height - faceH)
                     face
                         .padding(12)
-                        .frame(width: size.width, height: size.height * 0.56)
+                        .frame(width: size.width, height: faceH)
                 }
             }
         }

@@ -56,53 +56,146 @@ struct PhotoFace: View {
 
     var body: some View {
         let m = settings.player
+        GeometryReader { geo in
+            let inner = CGSize(width: geo.size.width - FaceMetrics.hPad(fullBleed) * 2,
+                               height: geo.size.height - FaceMetrics.header - FaceMetrics.vPad(fullBleed))
+            let plan = FacePlan.best(for: assets, portable: m.family == .portable, in: inner)
+            VStack(spacing: FaceMetrics.gap) {
+                header(m).frame(height: FaceMetrics.header - FaceMetrics.gap)
+                Group {
+                    if plan.keysBeside, let img = assets.keys, let layout = assets.keyLayout {
+                        HStack(alignment: .center, spacing: FaceMetrics.gap + 4) {
+                            VStack(spacing: FaceMetrics.gap) {
+                                plate(plan)
+                                TrackStrip(style: m.display).frame(width: plan.plate.width, height: FaceMetrics.strip)
+                            }
+                            PhotoKeyColumn(image: img, layout: layout)
+                                .frame(width: FaceMetrics.column, height: min(inner.height, FaceMetrics.columnHeight(layout)))
+                        }
+                    } else {
+                        VStack(spacing: FaceMetrics.gap) {
+                            plate(plan)
+                            TrackStrip(style: m.display).frame(height: FaceMetrics.strip)
+                            if plan.keysBelow {
+                                if let img = assets.keys, let layout = assets.keyLayout {
+                                    PhotoKeys(image: img, layout: layout)
+                                        .aspectRatio(layout.aspect, contentMode: .fit)
+                                        .frame(height: FaceMetrics.keyRow)
+                                } else {
+                                    TransportKeys().frame(height: 70)
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .padding(.horizontal, FaceMetrics.hPad(fullBleed))
+            .padding(.top, fullBleed ? 8 : 4)
+            .padding(.bottom, fullBleed ? 10 : 4)
+        }
+    }
+
+    private func header(_ m: PlayerModel) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("SPINDLE \(m.code)")
+                    .font(.system(size: 12, weight: .black)).tracking(3)
+                    .foregroundStyle(.white.opacity(0.75))
+                Text(m.name.uppercased() + " · \(String(m.year))")
+                    .font(.system(size: 9, weight: .semibold)).tracking(1.5)
+                    .foregroundStyle(.white.opacity(0.4))
+            }
+            Spacer()
+            if let showTapes { RoundIcon(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
+            RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
+        }
+        .padding(.horizontal, 4)
+    }
+
+    /// The plate at the planned size, turned on its side when that suits the screen.
+    @ViewBuilder private func plate(_ plan: FacePlan) -> some View {
+        let upright = plan.rotated ? CGSize(width: plan.plate.height, height: plan.plate.width) : plan.plate
+        PhotoPlate(assets: assets, onEmptyTap: showTapes ?? {})
+            .frame(width: upright.width, height: upright.height)
+            .rotationEffect(.degrees(plan.rotated ? -90 : 0))
+            .frame(width: plan.plate.width, height: plan.plate.height)
+            .shadow(color: .black.opacity(0.6), radius: 18, y: 12)
+    }
+}
+
+/// Fixed sizes of the parts around a photographed plate.
+enum FaceMetrics {
+    static let header: CGFloat = 50
+    static let gap: CGFloat = 10
+    static let strip: CGFloat = 40
+    static let keyRow: CGFloat = 88
+    static let column: CGFloat = 70
+    static func hPad(_ fullBleed: Bool) -> CGFloat { fullBleed ? 14 : 8 }
+    static func vPad(_ fullBleed: Bool) -> CGFloat { fullBleed ? 18 : 8 }
+
+    /// Height of the five keys stacked at column width.
+    static func columnHeight(_ layout: KeyStripLayout) -> CGFloat {
+        let widest = layout.keys.prefix(5).map { $0[2] * layout.size[0] }.max() ?? 1
+        let k = column / CGFloat(widest)
+        let total = layout.keys.prefix(5).map { CGFloat($0[3] * layout.size[1]) * k }.reduce(0, +)
+        return total + 4 * 10
+    }
+}
+
+/// Where the plate and its keys go in a given space: the arrangement that shows the
+/// machine biggest wins. Keys go below on tall screens and beside on wide ones; a
+/// handheld player may lie on its side if that makes it much bigger (a boombox or a
+/// hi-fi deck always stays upright).
+struct FacePlan {
+    var plate: CGSize
+    var rotated: Bool
+    var keysBeside: Bool
+    var keysBelow: Bool
+
+    static func best(for assets: PlateAssets, portable: Bool, in space: CGSize) -> FacePlan {
         let keysOnPlate = assets.layout.keys != nil
-        VStack(spacing: 14) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("SPINDLE \(m.code)")
-                        .font(.system(size: 12, weight: .black)).tracking(3)
-                        .foregroundStyle(.white.opacity(0.75))
-                    Text(m.name.uppercased() + " · \(String(m.year))")
-                        .font(.system(size: 9, weight: .semibold)).tracking(1.5)
-                        .foregroundStyle(.white.opacity(0.4))
-                }
-                Spacer()
-                if let showTapes { RoundIcon(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
-                RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
-            }
-            .padding(.horizontal, 4)
-            Spacer(minLength: 0)
-            // Walkmans whose keys are on their side edge (the blue TPS-L2, the gold WM-DD…)
-            // get the keys in a column beside the machine, where your thumb would find them.
-            let sideKeys = !keysOnPlate && assets.layout.aspect < 0.85 && assets.keyLayout != nil
-            HStack(alignment: .center, spacing: 14) {
-                PhotoPlate(assets: assets, onEmptyTap: showTapes ?? {})
-                    .aspectRatio(assets.layout.aspect, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                if sideKeys, let img = assets.keys, let layout = assets.keyLayout {
-                    PhotoKeyColumn(image: img, layout: layout)
-                        .frame(width: 66)
-                }
-            }
-            .layoutPriority(1)
-            Spacer(minLength: 0)
-            TrackStrip(style: m.display)
-            if !keysOnPlate && !sideKeys {
-                // A fixed height, so the plate can never squeeze the keys away.
-                if let img = assets.keys, let layout = assets.keyLayout {
-                    PhotoKeys(image: img, layout: layout)
-                        .aspectRatio(layout.aspect, contentMode: .fit)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 88)
-                } else {
-                    TransportKeys().frame(height: 70)
+        let canBeside = !keysOnPlate && assets.keyLayout != nil
+            && space.height >= min(FaceMetrics.columnHeight(assets.keyLayout!), 300)
+        var best: (score: CGFloat, plan: FacePlan)?
+        for rotated in portable ? [false, true] : [false] {
+            for beside in canBeside ? [false, true] : [false] {
+                let aspect = rotated ? 1 / assets.layout.aspect : assets.layout.aspect
+                let below = !keysOnPlate && !beside
+                let w = space.width - (beside ? FaceMetrics.column + FaceMetrics.gap + 4 : 0)
+                let h = space.height - FaceMetrics.strip - FaceMetrics.gap
+                    - (below ? (assets.keyLayout != nil ? FaceMetrics.keyRow : 70) + FaceMetrics.gap : 0)
+                guard w > 40, h > 40 else { continue }
+                let pw = min(w, h * aspect)
+                let size = CGSize(width: pw, height: pw / aspect)
+                // Upright and keys-below read most naturally: the others must earn it.
+                let score = size.width * size.height * (rotated ? 0.7 : 1) * (beside ? 0.92 : 1)
+                if best == nil || score > best!.score {
+                    best = (score, FacePlan(plate: size, rotated: rotated, keysBeside: beside, keysBelow: below))
                 }
             }
         }
-        .padding(.horizontal, fullBleed ? 14 : 8)
-        .padding(.top, fullBleed ? 8 : 4)
-        .padding(.bottom, fullBleed ? 10 : 4)
+        return best?.plan ?? FacePlan(plate: CGSize(width: max(40, space.width), height: max(40, space.width) / assets.layout.aspect),
+                                      rotated: false, keysBeside: false, keysBelow: !keysOnPlate)
+    }
+
+    /// How much of a screen a studio layout should give the player so the plate fills it
+    /// (used to split the opened Duo between the tapes and the machine).
+    static func idealExtent(for assets: PlateAssets, wide: Bool, across: CGFloat) -> CGFloat {
+        let keysOnPlate = assets.layout.keys != nil
+        let a = assets.layout.aspect
+        let chrome = FaceMetrics.header + FaceMetrics.vPad(false) + FaceMetrics.strip + FaceMetrics.gap
+        if wide {
+            // `across` is the height: the plate takes the height, keys go beside if tall.
+            let beside = !keysOnPlate && a < 1.2
+            let below = !keysOnPlate && !beside
+            let plateH = across - chrome - (below ? FaceMetrics.keyRow + FaceMetrics.gap : 0)
+            return plateH * a + FaceMetrics.hPad(false) * 2 + (beside ? FaceMetrics.column + FaceMetrics.gap + 4 : 0) + 24
+        } else {
+            // `across` is the width: the plate takes the width, keys go below.
+            let plateH = (across - FaceMetrics.hPad(false) * 2 - 24) / a
+            return plateH + chrome + (keysOnPlate ? 0 : FaceMetrics.keyRow + FaceMetrics.gap) + 24
+        }
     }
 }
 
@@ -163,7 +256,6 @@ struct PhotoPlate: View {
             }
             .frame(width: s.width, height: s.height, alignment: .topLeading)
         }
-        .shadow(color: .black.opacity(0.6), radius: 18, y: 12)
     }
 }
 
