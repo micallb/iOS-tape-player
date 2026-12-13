@@ -72,7 +72,7 @@ jobs:
           path: dist/Spindle.ipa
 
       - name: Publish release + SideStore source
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'main' || github.ref_name == 'claude/sharp-ptolemy-miu2v8'))
+        if: "!contains(github.event.head_commit.message, '[no release]') && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'main' || github.ref_name == 'claude/sharp-ptolemy-miu2v8')))"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
