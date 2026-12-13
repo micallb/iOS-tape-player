@@ -181,7 +181,7 @@ private struct JCardInside: View {
         HStack(alignment: .firstTextBaseline) {
             Text(tape.tapeType.bias)
             Spacer(minLength: 8)
-            Text(tape.original?.summary ?? (tape.source == .musicLibrary ? "FROM YOUR LIBRARY" : "FROM YOUR FILES"))
+            Text((tape.original?.summary ?? "").uppercased())
                 .lineLimit(1)
         }
         .font(.system(size: 8, weight: .bold))

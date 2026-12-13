@@ -35,7 +35,6 @@ final class DeckController {
     let settings: AppSettings
     let fx = SoundFX()
     let haptics = Haptics()
-    @ObservationIgnored private let live = LiveTape()
 
     private(set) var tape: Tape?
     private(set) var faceUp: Side = .a
@@ -85,9 +84,6 @@ final class DeckController {
         self.link = link
         setupRemoteCommands()
         observeSystem()
-        MainActor.assumeIsolated {
-            TapeRemote.handler = { [weak self] action in self?.remote(action) }
-        }
     }
 
     /// A key pressed on the Lock Screen or in the Dynamic Island.
@@ -836,7 +832,6 @@ final class DeckController {
     }
 
     private func updateNowPlaying() {
-        live.update(deck: self, settings: settings, library: library)
         guard let tape, tape.source == .files else {
             if tape == nil { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
             return

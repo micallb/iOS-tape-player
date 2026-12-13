@@ -100,7 +100,7 @@ struct LinerNotesView: View {
 
     var body: some View {
         NavigationStack {
-            Booklet(tape: library.tape(tape.id) ?? tape)
+            TapeObjectViewer(tape: library.tape(tape.id) ?? tape)
                 .padding(.top, 8)
             .background(CatalogBackground())
             .navigationTitle(tape.title)
@@ -197,7 +197,7 @@ struct JCardUnfolded: View {
         ZStack {
             pal.background.mix(.black, 0.12)
             VStack(spacing: 6) {
-                Text(tape.original?.label?.uppercased() ?? "SPINDLE")
+                Text(tape.original?.label?.uppercased() ?? tape.lengthName)
                 Text(tape.original?.catalog ?? tape.lengthName)
                 Text("TYPE IV")
             }
@@ -207,43 +207,5 @@ struct JCardUnfolded: View {
             .fixedSize()
         }
         .clipped()
-    }
-}
-
-
-/// One of an imagined release's notes, typed on an index card.
-struct ReleaseCardView: View {
-    let card: ReleaseCard
-    var imagined = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(card.title.uppercased())
-                    .font(.system(size: 13, weight: .black))
-                    .tracking(2)
-                    .foregroundStyle(Color(red: 0.7, green: 0.12, blue: 0.1))
-                Rectangle().fill(Color(red: 0.75, green: 0.2, blue: 0.2).opacity(0.5)).frame(height: 1)
-                Text(card.body)
-                    .font(.system(size: 16, weight: .regular, design: .serif))
-                    .foregroundStyle(Color(white: 0.12))
-                    .lineSpacing(5)
-                if imagined {
-                    Text("Imagined")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color(white: 0.4))
-                        .padding(.top, 6)
-                }
-            }
-            .padding(22)
-            .frame(maxWidth: 520, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Color(red: 0.98, green: 0.96, blue: 0.9))
-                    .shadow(color: .black.opacity(0.5), radius: 10, y: 6)
-            )
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 30)
-        }
     }
 }

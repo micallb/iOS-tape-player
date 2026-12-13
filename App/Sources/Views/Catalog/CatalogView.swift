@@ -18,7 +18,7 @@ enum BrowserMode: String, CaseIterable, Identifiable {
         case .cases: "Crate"
         case .list: "List"
         case .now: "Songs on the tape in the deck"
-        case .booklet: "Booklet of the tape in the deck"
+        case .booklet: "Cassette, J-card and booklet of the tape in the deck"
         }
     }
 }
@@ -70,12 +70,12 @@ struct CatalogView: View {
                 JCardTracklist().padding(.horizontal, 4)
             case .booklet:
                 if let t = deck.tape {
-                    Booklet(tape: library.tape(t.id) ?? t)
+                    TapeObjectViewer(tape: library.tape(t.id) ?? t)
                 } else {
                     VStack(spacing: 10) {
                         Image(systemName: "book.pages").font(.system(size: 34, weight: .light))
                         Text("No tape in the deck").font(.headline)
-                        Text("Put a tape in to read its booklet while it plays.").font(.subheadline)
+                        Text("Put a tape in to look through its case while it plays.").font(.subheadline)
                     }
                     .foregroundStyle(.white.opacity(0.55))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -617,7 +617,7 @@ private struct CaseCardText: View {
             HStack {
                 Text("\(tape.lengthName) · TYPE IV")
                 Spacer()
-                Text(tape.original?.label?.uppercased() ?? (tape.source == .musicLibrary ? "LIBRARY" : "FILES"))
+                Text(tape.original?.label?.uppercased() ?? "")
                     .lineLimit(1)
             }
             .font(.system(size: max(7, w * 0.035), weight: .heavy))

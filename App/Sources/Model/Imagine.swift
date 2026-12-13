@@ -96,12 +96,15 @@ enum Imagine {
         together in the studio and what it's about"} ]  (every song),
           "cards": [ {"title": "short heading", "body": "60-110 words"} ]  (6 cards: the scene and \
         moment it came out of; this cassette edition and how it was made; the people on it; the sound and \
-        how it was got; what it became and how it's remembered; one thing to look closely for in the artwork)
+        how it was got; what it became and how it's remembered; a story from around its release)
         }
 
-        Real people and events: use only well-documented facts. Where the record is thin, say what was \
-        typical of the time and hedge ("probably", "reportedly"). Never invent quotes. Do not reproduce \
-        any song lyrics anywhere, in the text or in the pictures.
+        Everything you write is the printed text of the real package and its liner notes, read by a fan \
+        holding the cassette: never mention ChatGPT, AI, Spindle, this request, "imagined" or "would have", \
+        never describe the pictures or tell the reader to look at something, and no disclaimers or captions. \
+        Real people and events: use only well-documented facts. Where the record is thin, write what was \
+        typical of the time rather than inventing specifics. Never invent quotes. Do not reproduce any song \
+        lyrics anywhere, in the text or in the pictures.
         """
     }
 

@@ -56,12 +56,11 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Tape on the Lock Screen", isOn: $s.liveActivity)
                     Toggle("Pocket mode", isOn: $s.pocketMode)
                 } header: {
                     Text("Lock Screen")
                 } footer: {
-                    Text("Tape on the Lock Screen shows the cassette, song and side on the Lock Screen and in the Dynamic Island, with working keys (play, skip, turn over). Pocket mode keeps the phone from locking while a tape plays: after 20 seconds it fades to black, and a tap brings the player right back. It uses more battery.")
+                    Text("The song playing and its play, pause and skip controls are on the Lock Screen and in the Dynamic Island, as for any music app. Pocket mode keeps the phone from locking while a tape plays: after 20 seconds it fades to black, and a tap brings the player right back. It uses more battery.")
                 }
 
                 Section {
@@ -94,7 +93,6 @@ struct SettingsView: View {
         .onChange(of: settings.tapeEQ) { _, _ in deck.applySettings() }
         .onChange(of: settings.mechanicalSounds) { _, _ in deck.applySettings() }
         .onChange(of: settings.haptics) { _, _ in deck.applySettings() }
-        .onChange(of: settings.liveActivity) { _, _ in deck.applySettings() }
         .onChange(of: settings.pocketMode) { _, _ in deck.applySettings() }
         .onChange(of: settings.playerID) { _, _ in deck.applySettings() }
     }

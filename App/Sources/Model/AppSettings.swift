@@ -43,7 +43,6 @@ final class AppSettings {
     var motionLighting = true
     var keepAwake = false
     /// Show the tape on the Lock Screen and in the Dynamic Island, with working keys.
-    var liveActivity = true
     /// While playing, never lock: dim to black instead, and wake to the player on a tap.
     var pocketMode = false
     var playerID: String = PlayerModel.defaultID
@@ -65,7 +64,6 @@ final class AppSettings {
         if d.object(forKey: "haptics") != nil { haptics = d.bool(forKey: "haptics") }
         if d.object(forKey: "motionLighting") != nil { motionLighting = d.bool(forKey: "motionLighting") }
         if d.object(forKey: "keepAwake") != nil { keepAwake = d.bool(forKey: "keepAwake") }
-        if d.object(forKey: "liveActivity") != nil { liveActivity = d.bool(forKey: "liveActivity") }
         if d.object(forKey: "pocketMode") != nil { pocketMode = d.bool(forKey: "pocketMode") }
         if d.object(forKey: "volume") != nil { volume = d.double(forKey: "volume") }
         // 1.2: hiss and wow & flutter became opt-in. Reset the old non-zero defaults once.
@@ -93,7 +91,6 @@ final class AppSettings {
         d.set(haptics, forKey: "haptics")
         d.set(motionLighting, forKey: "motionLighting")
         d.set(keepAwake, forKey: "keepAwake")
-        d.set(liveActivity, forKey: "liveActivity")
         d.set(pocketMode, forKey: "pocketMode")
         d.set(volume, forKey: "volume")
     }

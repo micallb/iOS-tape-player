@@ -1,40 +1,23 @@
 import SwiftUI
 import UIKit
 
-/// One page of a tape's booklet.
+/// One page of a tape's booklet (the J-card's front and inside are handled as a card
+/// you flip, not as pages).
 enum BookletPage: Hashable {
     case image(OriginalImage)
-    case drawnJCard
+    case tracklist
     case recording(RecordingNotes)
     case song(Side, Int, TrackRef)
     case credits(String)
     case card(ReleaseCard)
 
-    var caption: String {
-        switch self {
-        case .image(let i):
-            let t = Set(i.types)
-            if t.contains("Front") { return "Front" }
-            if t.contains("Photo") { return "The band" }
-            if t.contains("Studio") { return "In the studio" }
-            if t.contains("Label") { return "Shell label" }
-            if t.contains("Booklet") { return "Insert" }
-            if !t.isDisjoint(with: ["Liner", "Back", "Spine", "Tray"]) { return "Inside" }
-            return i.types.first ?? "Scan"
-        case .drawnJCard: return "J-card"
-        case .recording: return "The recording"
-        case .song(let side, let n, let t): return "\(side.letter)\(n) · \(t.title)"
-        case .credits: return "Credits"
-        case .card(let c): return c.title
-        }
-    }
-
-    /// Front, inside, the band, the recording, the studio, every song in order, credits,
-    /// the notes, then the label, inserts and anything else.
-    static func pages(for tape: Tape) -> [BookletPage] {
+    /// The band, the recording, the studio, the tracklist, a page for each song with
+    /// something to read, credits, the notes, then inserts, the label and anything else.
+    static func pages(for tape: Tape, lyrics: Set<UUID>) -> [BookletPage] {
         let o = tape.original
         let imgs = o?.images ?? []
-        var used = Set<String>()
+        let jcard: Set<String> = ["Front", "Liner", "Back", "Spine", "Tray"]
+        var used = Set(imgs.filter { !Set($0.types).isDisjoint(with: jcard) }.map(\.file))
         var out: [BookletPage] = []
         func add(_ types: [String]?) {
             for i in imgs where !used.contains(i.file) && (types.map { !Set(i.types).isDisjoint(with: $0) } ?? true) {
@@ -42,99 +25,57 @@ enum BookletPage: Hashable {
                 out.append(.image(i))
             }
         }
-        add(["Front"])
-        if out.isEmpty { out.append(.drawnJCard) }
-        add(["Liner", "Back", "Spine", "Tray"])
         add(["Photo"])
         if let r = o?.recording { out.append(.recording(r)) }
         add(["Studio"])
+        out.append(.tracklist)
         for side in [Side.a, .b] {
-            for (i, t) in tape.tracks(side).enumerated() { out.append(.song(side, i + 1, t)) }
+            for (i, t) in tape.tracks(side).enumerated() where o?.note(for: t.title) != nil || lyrics.contains(t.id) {
+                out.append(.song(side, i + 1, t))
+            }
         }
         if let c = o?.credits, !c.isEmpty { out.append(.credits(c)) }
         for c in o?.cards ?? [] { out.append(.card(c)) }
         add(["Booklet"])
         add(["Label"])
         add(nil)
-        if !out.contains(.drawnJCard) && o?.imagined != true { out.append(.drawnJCard) }
         return out
     }
 }
 
-/// The tape's booklet, turned page by page like paper. Lives in the liner-notes sheet
-/// and, on the opened Duo, beside the player so it can be read while the tape plays.
+/// The tape's booklet, turned page by page like paper.
 struct Booklet: View {
     let tape: Tape
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
     @Environment(MotionLight.self) var light
     @State private var index = 0
+    @State private var withLyrics: Set<UUID> = []
 
     var body: some View {
-        let pages = BookletPage.pages(for: tape)
-        let i = min(index, max(0, pages.count - 1))
-        let playingPage = nowPlayingPage(in: pages)
-        VStack(spacing: 10) {
-            GeometryReader { geo in
-                let w = max(220, min(geo.size.width - 28, 640))
-                let h = max(300, geo.size.height - 6)
-                PageCurlBook(count: pages.count, index: $index) { n in
-                    AnyView(
-                        BookletPageView(page: pages[n], tape: tape)
-                            .environment(library)
-                            .environment(deck)
-                            .environment(light)
-                    )
-                }
-                .frame(width: w, height: h)
-                .shadow(color: .black.opacity(0.55), radius: 16, y: 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .id(tape.id)
+        let pages = BookletPage.pages(for: tape, lyrics: withLyrics)
+        GeometryReader { geo in
+            let w = max(220, min(geo.size.width - 28, 640))
+            let h = max(300, geo.size.height - 16)
+            PageCurlBook(count: pages.count, index: $index) { n in
+                AnyView(
+                    BookletPageView(page: pages[min(n, pages.count - 1)], tape: tape)
+                        .environment(library)
+                        .environment(deck)
+                        .environment(light)
+                )
             }
-            HStack(spacing: 14) {
-                Button { turn(to: i - 1) } label: { Image(systemName: "chevron.left") }
-                    .disabled(i == 0)
-                    .accessibilityLabel("Previous page")
-                Spacer(minLength: 0)
-                VStack(spacing: 1) {
-                    Text(pages.indices.contains(i) ? pages[i].caption : "")
-                        .font(.footnote.weight(.semibold))
-                        .lineLimit(1)
-                    Text("\(i + 1) of \(pages.count)")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-                if let p = playingPage, p != i {
-                    Button { turn(to: p) } label: {
-                        Label("Now playing", systemImage: "waveform").font(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(Color(red: 0.91, green: 0.42, blue: 0.18))
-                }
-                Button { turn(to: i + 1) } label: { Image(systemName: "chevron.right") }
-                    .disabled(i >= pages.count - 1)
-                    .accessibilityLabel("Next page")
-            }
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.85))
-            .padding(.horizontal, 22)
-            .padding(.bottom, 6)
+            .frame(width: w, height: h)
+            .shadow(color: .black.opacity(0.55), radius: 16, y: 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .id(tape.id)
         }
-    }
-
-    private func turn(to n: Int) {
-        let pages = BookletPage.pages(for: tape)
-        guard pages.indices.contains(n) else { return }
-        deck.fx.play(.click)
-        index = n
-    }
-
-    private func nowPlayingPage(in pages: [BookletPage]) -> Int? {
-        guard deck.tape?.id == tape.id, let track = deck.currentTrack else { return nil }
-        return pages.firstIndex { p in
-            if case .song(let side, let n, _) = p { return side == deck.playingSide && n == track + 1 }
-            return false
+        .task(id: tape.id) {
+            var found = Set<UUID>()
+            for t in tape.allTracks {
+                if await Lyrics.text(for: t, library: library) != nil { found.insert(t.id) }
+            }
+            withLyrics = found
         }
     }
 }
@@ -182,11 +123,11 @@ struct BookletPageView: View {
     @ViewBuilder private func content(_ pal: TapePalette) -> some View {
         switch page {
         case .image(let img):
-            ImagePage(img: img, isFront: img.types.contains("Front"))
-        case .drawnJCard:
-            JCardUnfolded(tape: tape).padding(18)
+            ImagePage(img: img)
+        case .tracklist:
+            TracklistPage(tape: tape, pal: pal)
         case .recording(let r):
-            TextPage(kicker: "THE RECORDING", title: tape.original?.title ?? tape.title, pal: pal, imagined: tape.original?.imagined == true) {
+            TextPage(kicker: "THE RECORDING", title: tape.original?.title ?? tape.title, pal: pal) {
                 VStack(alignment: .leading, spacing: 6) {
                     fact("Studio", r.studio)
                     fact("Recorded", r.dates)
@@ -204,13 +145,13 @@ struct BookletPageView: View {
         case .song(let side, let n, let track):
             SongPage(tape: tape, side: side, number: n, track: track, pal: pal)
         case .credits(let text):
-            TextPage(kicker: "CREDITS", title: tape.artist, pal: pal, imagined: tape.original?.imagined == true) {
+            TextPage(kicker: "CREDITS", title: tape.artist, pal: pal) {
                 Text(text)
                     .font(.system(size: 14, design: .serif))
                     .lineSpacing(5)
             }
         case .card(let c):
-            TextPage(kicker: "NOTES", title: c.title, pal: pal, imagined: tape.original?.imagined == true) {
+            TextPage(kicker: tape.artist.uppercased(), title: c.title, pal: pal) {
                 Text(c.body)
                     .font(.system(size: 16, design: .serif))
                     .lineSpacing(5)
@@ -234,25 +175,50 @@ struct BookletPageView: View {
 
 private struct ImagePage: View {
     let img: OriginalImage
-    let isFront: Bool
     @Environment(TapeLibrary.self) var library
 
     var body: some View {
         if let ui = library.image(named: img.file) {
-            VStack(spacing: 10) {
-                Image(uiImage: ui).resizable().scaledToFit()
-                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
-                if let c = img.comment, !isFront {
-                    Text(c)
-                        .font(.system(size: 12, design: .serif))
-                        .italic()
-                        .foregroundStyle(Color(white: 0.35))
+            Image(uiImage: ui).resizable().scaledToFit()
+                .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Both sides' songs, typeset as on the inside of the J-card.
+private struct TracklistPage: View {
+    let tape: Tape
+    let pal: TapePalette
+
+    var body: some View {
+        TextPage(kicker: tape.artist.uppercased(), title: tape.original?.title ?? tape.title, pal: pal) {
+            ForEach([Side.a, .b], id: \.self) { side in
+                let tracks = tape.tracks(side)
+                if !tracks.isEmpty {
+                    Text("SIDE \(side.letter)")
+                        .font(.system(size: 11, weight: .black))
+                        .tracking(2.2)
+                        .padding(.top, side == .a ? 0 : 12)
+                    ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("\(i + 1)").font(.system(size: 12, weight: .bold).monospacedDigit())
+                                .frame(width: 18, alignment: .trailing).opacity(0.55)
+                            Text(t.title).font(.system(size: 16, design: .serif))
+                            Spacer(minLength: 6)
+                            Text(t.duration.mmss).font(.system(size: 12).monospacedDigit()).opacity(0.55)
+                        }
+                    }
                 }
             }
-            .padding(isFront ? 14 : 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            Text("Picture missing").foregroundStyle(.secondary)
+            if let o = tape.original, !o.summary.isEmpty {
+                Text(o.summary.uppercased())
+                    .font(.system(size: 9, weight: .bold))
+                    .tracking(1.2)
+                    .opacity(0.5)
+                    .padding(.top, 16)
+            }
         }
     }
 }
@@ -262,7 +228,6 @@ private struct TextPage<Content: View>: View {
     let kicker: String
     let title: String
     let pal: TapePalette
-    let imagined: Bool
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -277,12 +242,6 @@ private struct TextPage<Content: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Rectangle().fill(Color.black.opacity(0.25)).frame(height: 0.8).padding(.vertical, 4)
                 content()
-                if imagined {
-                    Text("Imagined for this tape: written by ChatGPT from what's known about the record.")
-                        .font(.caption2)
-                        .foregroundStyle(Color(white: 0.45))
-                        .padding(.top, 10)
-                }
             }
             .foregroundStyle(Color(white: 0.1))
             .frame(maxWidth: 560, alignment: .leading)
@@ -302,35 +261,15 @@ private struct SongPage: View {
     let track: TrackRef
     let pal: TapePalette
     @Environment(TapeLibrary.self) var library
-    @Environment(DeckController.self) var deck
     @State private var lyrics: String?
-    @State private var looked = false
 
     var body: some View {
-        let loaded = deck.tape?.id == tape.id
-        let playing = loaded && deck.playingSide == side && deck.currentTrack == number - 1
-        TextPage(kicker: "SIDE \(side.letter) · \(number)", title: track.title, pal: pal, imagined: false) {
+        TextPage(kicker: "\(side.letter)\(number)", title: track.title, pal: pal) {
             HStack(spacing: 8) {
                 if !track.artist.isEmpty && track.artist != tape.artist {
                     Text(track.artist).font(.system(size: 14, weight: .semibold, design: .serif))
                 }
                 Text(track.duration.mmss).font(.system(size: 13).monospacedDigit()).foregroundStyle(Color(white: 0.4))
-                Spacer()
-                if playing {
-                    HStack(spacing: 6) {
-                        Circle().fill(Color(red: 1, green: 0.38, blue: 0.14)).frame(width: 7, height: 7)
-                            .shadow(color: .orange, radius: deck.isRunning ? 4 : 1)
-                        Text("PLAYING").font(.system(size: 10, weight: .heavy)).tracking(1.4)
-                    }
-                } else if loaded {
-                    Button {
-                        deck.select(side: side, track: number - 1)
-                    } label: {
-                        Label("Play this song", systemImage: "play.fill").font(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(Color(white: 0.25))
-                }
             }
             if let note = tape.original?.note(for: track.title) {
                 Text(note)
@@ -344,18 +283,9 @@ private struct SongPage: View {
                     .font(.system(size: 15, design: .serif))
                     .lineSpacing(5)
                     .padding(.top, 10)
-                    .textSelection(.enabled)
-            } else if looked {
-                Text("No lyrics in this song's file. Lyrics embedded in your own song files, or stored with songs synced to your music library, are printed here.")
-                    .font(.footnote)
-                    .foregroundStyle(Color(white: 0.45))
-                    .padding(.top, 10)
             }
         }
-        .task(id: track.id) {
-            lyrics = await Lyrics.text(for: track, library: library)
-            looked = true
-        }
+        .task(id: track.id) { lyrics = await Lyrics.text(for: track, library: library) }
     }
 }
 
