@@ -10,7 +10,7 @@ xcrun simctl list devicetypes > "$OUT/devicetypes.txt" 2>&1
 xcrun simctl list runtimes > "$OUT/runtimes.txt" 2>&1
 xcrun simctl help > "$OUT/simctl_help.txt" 2>&1
 xcrun simctl io help >> "$OUT/simctl_help.txt" 2>&1
-for c in fold posture hinge display device; do xcrun simctl help $c >> "$OUT/simctl_help.txt" 2>&1; done
+for c in ui fold posture hinge display device; do xcrun simctl help $c >> "$OUT/simctl_help.txt" 2>&1; done
 
 RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
 import json,sys
@@ -31,8 +31,16 @@ print(ts[-1]["identifier"] if ts else "")' "$1"
 shoot() { # name devicetype modes...
   local name="$1" type="$2"; shift 2
   [ -z "$type" ] && { echo "skip $name: no device type" | tee -a "$OUT/log.txt"; return; }
-  local udid
-  udid=$(xcrun simctl create "shot-$name" "$type" "$RUNTIME") || { echo "create failed $name" | tee -a "$OUT/log.txt"; return; }
+  local udid rt
+  rt=$(xcrun simctl list runtimes -j | python3 -c '
+import json,sys
+t=sys.argv[1]
+rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("platform")=="iOS" and r.get("isAvailable")
+    and any(d.get("identifier")==t for d in r.get("supportedDeviceTypes",[]))]
+rs.sort(key=lambda r:([int(x) for x in r["version"].split(".")], len(r["identifier"])))
+print(rs[-1]["identifier"] if rs else "")' "$type")
+  echo "$name: $type on $rt" | tee -a "$OUT/log.txt"
+  udid=$(xcrun simctl create "shot-$name" "$type" "$rt") || { echo "create failed $name" | tee -a "$OUT/log.txt"; return; }
   xcrun simctl boot "$udid"
   xcrun simctl bootstatus "$udid" -b > /dev/null 2>&1
   xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 2>/dev/null || true
@@ -54,14 +62,10 @@ shoot() { # name devicetype modes...
 DUO=$(pick 'Duo|Fold')
 PHONE=$(xcrun simctl list devicetypes -j | python3 -c '
 import json,sys
-ts=[t for t in json.load(sys.stdin)["devicetypes"] if t["name"].startswith("iPhone") and "Duo" not in t["name"] and "Pro Max" not in t["name"] and "Plus" not in t["name"] and "Air" not in t["name"]]
-print("\n".join(t["identifier"] for t in ts))' | tail -4)
+ts=[t["identifier"] for t in json.load(sys.stdin)["devicetypes"] if t["name"] in ("iPhone 18 Pro","iPhone 17 Pro","iPhone 17","iPhone 16 Pro")]
+print(ts[0] if ts else "")')
 echo "duo: $DUO phone: $PHONE" | tee -a "$OUT/log.txt"
 shoot duo "$DUO" auto portable
-for t in $PHONE; do
-  if xcrun simctl create probe "$t" "$RUNTIME" > /tmp/probe 2>/dev/null; then
-    xcrun simctl delete "$(cat /tmp/probe)"; shoot phone "$t" auto studio; break
-  fi
-done
+shoot phone "$PHONE" auto studio
 ls -la "$OUT" | tee -a "$OUT/log.txt"
 exit 0
