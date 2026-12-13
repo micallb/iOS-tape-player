@@ -1,0 +1,204 @@
+import SwiftUI
+import MediaPlayer
+
+/// "Record" a new tape: pick songs from Files, from songs already imported, or from
+/// the music library, then label it in the editor.
+struct NewTapeFlow: View {
+    @Environment(\.dismiss) var dismiss
+    @Environment(TapeLibrary.self) var library
+    @State var importing = false
+    @State var busy = false
+    @State var draft: Tape?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button { importing = true } label: {
+                        row("doc.badge.plus", "Import audio files", "MP3, M4A, WAV, AIFF, FLAC from Files, iCloud Drive, a USB drive…")
+                    }
+                    NavigationLink {
+                        LooseTrackPicker { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                    } label: {
+                        row("music.note.list", "Mixtape from imported songs", "\(library.looseTracks.count) songs already in Spindle")
+                    }
+                    .disabled(library.looseTracks.isEmpty)
+                    NavigationLink {
+                        MusicLibraryPicker { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                    } label: {
+                        row("music.note.house", "From your music library", "Albums and playlists synced or downloaded to this phone")
+                    }
+                } footer: {
+                    Text("Tip: in the Files app you can also drop songs into On My iPhone › Spindle, or use Share › Spindle. They show up under imported songs.")
+                }
+            }
+            .navigationTitle("Record a tape")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .navigationDestination(item: $draft) { t in
+                TapeEditor(draft: t, isNew: true) { dismiss() }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: AudioImporter.audioTypes, allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result, !urls.isEmpty else { return }
+                busy = true
+                Task {
+                    let src = await AudioImporter.importFiles(urls, into: library)
+                    busy = false
+                    if !src.tracks.isEmpty { draft = NewTapeFlow.makeTape(src, library: library) }
+                }
+            }
+            .overlay {
+                if busy {
+                    ProgressView("Copying songs…")
+                        .padding(24)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
+        }
+    }
+
+    private func row(_ icon: String, _ title: String, _ subtitle: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(.title2).frame(width: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    static func makeTape(_ src: TapeDraftSource, library: TapeLibrary) -> Tape {
+        let split = Tape.balancedSplit(src.tracks)
+        let a = Array(src.tracks.prefix(split)), b = Array(src.tracks.dropFirst(split))
+        let longest = max(a.reduce(0) { $0 + $1.duration }, b.reduce(0) { $0 + $1.duration })
+        var t = Tape(title: src.title, artist: src.artist, source: src.source, sideA: a, sideB: b,
+                     minutesPerSide: Tape.standardMinutes(fitting: longest))
+        t.shell = [.smoke, .clear, .black, .white, .red, .cobalt].randomElement() ?? .smoke
+        t.label = src.artwork != nil ? .artwork : ([.classic, .stripes, .kraft].randomElement() ?? .classic)
+        t.ink = [.ballpoint, .marker, .felt].randomElement() ?? .ballpoint
+        t.tapeType = [.normal, .chrome, .chrome, .metal].randomElement() ?? .chrome
+        if let art = src.artwork { t.artworkFile = library.saveArtwork(art) }
+        return t
+    }
+}
+
+struct LooseTrackPicker: View {
+    let onPick: (TapeDraftSource) -> Void
+    @Environment(TapeLibrary.self) var library
+    @State var chosen: [UUID] = []
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(library.looseTracks) { t in
+                    Button {
+                        if let i = chosen.firstIndex(of: t.id) { chosen.remove(at: i) } else { chosen.append(t.id) }
+                    } label: {
+                        HStack {
+                            ZStack {
+                                Circle().strokeBorder(.secondary, lineWidth: 1.5).frame(width: 24, height: 24)
+                                if let n = chosen.firstIndex(of: t.id) {
+                                    Circle().fill(Color.accentColor).frame(width: 24, height: 24)
+                                    Text("\(n + 1)").font(.caption.bold()).foregroundStyle(.white)
+                                }
+                            }
+                            VStack(alignment: .leading) {
+                                Text(t.title).foregroundStyle(.primary)
+                                Text(t.artist).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(t.duration.mmss).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .onDelete { idx in
+                    let ids = idx.map { library.looseTracks[$0].id }
+                    for id in ids { library.removeLoose(id) }
+                }
+            } footer: {
+                Text("Tap songs in the order you want them on the tape.")
+            }
+        }
+        .navigationTitle("Pick songs")
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Next") {
+                    let tracks = chosen.compactMap { id in library.looseTracks.first { $0.id == id } }
+                    let artists = Set(tracks.map(\.artist))
+                    onPick(TapeDraftSource(title: "Mixtape", artist: artists.count == 1 ? (artists.first ?? "") : "Various",
+                                           tracks: tracks.map { var t = $0; t.id = UUID(); return t }, source: .files, artwork: nil))
+                }
+                .disabled(chosen.isEmpty)
+            }
+        }
+    }
+}
+
+struct MusicLibraryPicker: View {
+    let onPick: (TapeDraftSource) -> Void
+    @State var mode = 0
+    @State var state: LoadState = .loading
+    @State var albums: [MusicLibrary.Collection] = []
+    @State var playlists: [MusicLibrary.Collection] = []
+
+    enum LoadState { case loading, denied, ready }
+
+    var body: some View {
+        Group {
+            switch state {
+            case .loading:
+                ProgressView()
+            case .denied:
+                ContentUnavailableView {
+                    Label("No access to your music library", systemImage: "lock")
+                } description: {
+                    Text(MusicLibrary.isUsable
+                         ? "Allow access in Settings › Privacy › Media & Apple Music. Songs that are only streamed (not downloaded) can't be played by other apps."
+                         : "This copy of the app can't ask for library access. Import audio files instead.")
+                }
+            case .ready:
+                List {
+                    Picker("", selection: $mode) {
+                        Text("Albums").tag(0)
+                        Text("Playlists").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    ForEach(mode == 0 ? albums : playlists) { c in
+                        Button { onPick(MusicLibrary.draft(from: c)) } label: {
+                            HStack(spacing: 12) {
+                                Group {
+                                    if let img = c.artwork?.image(at: CGSize(width: 96, height: 96)) {
+                                        Image(uiImage: img).resizable()
+                                    } else {
+                                        Color.gray.opacity(0.3).overlay(Image(systemName: "music.note"))
+                                    }
+                                }
+                                .frame(width: 48, height: 48)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                VStack(alignment: .leading) {
+                                    Text(c.title).foregroundStyle(.primary).lineLimit(1)
+                                    Text(c.artist.isEmpty ? "\(c.count) songs" : "\(c.artist) · \(c.count) songs")
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Music library")
+        .task {
+            if await MusicLibrary.requestAccess() {
+                albums = MusicLibrary.albums()
+                playlists = MusicLibrary.playlists()
+                state = .ready
+            } else {
+                state = .denied
+            }
+        }
+    }
+}

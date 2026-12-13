@@ -1,0 +1,147 @@
+import SwiftUI
+
+/// The cassette compartment: a smoked-glass door holding the tape, with the heads,
+/// pinch roller and drive spindles behind it. The door swings open on EJECT.
+struct CassetteBay: View {
+    var onEmptyTap: () -> Void = {}
+    @Environment(DeckController.self) var deck
+    @Environment(MotionLight.self) var light
+    @State var shownSide: Side = .a
+    @State var flipScale: CGFloat = 1
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let cassetteW = min(w * 0.9, (h * 0.86) * CassetteGeometry.width / CassetteGeometry.height)
+            let cassetteH = cassetteW * CassetteGeometry.height / CassetteGeometry.width
+            ZStack {
+                BayInterior(cassetteSize: CGSize(width: cassetteW, height: cassetteH))
+                door(w: w, h: h, cassetteW: cassetteW, cassetteH: cassetteH)
+            }
+        }
+        .onAppear { shownSide = deck.faceUp }
+        .onChange(of: deck.flipCount) { _, _ in animateFlip() }
+        .onChange(of: deck.tape?.id) { _, _ in shownSide = deck.faceUp }
+    }
+
+    private func door(w: CGFloat, h: CGFloat, cassetteW: CGFloat, cassetteH: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return ZStack {
+            // Door frame.
+            shape.fill(Color(white: 0.07))
+            shape.inset(by: 6).fill(Color(white: 0.02).opacity(0.25))
+            if let tape = deck.tape {
+                CassetteView(tape: tape, side: shownSide, motion: deck.motion, onSpindles: !deck.doorOpen)
+                    .frame(width: cassetteW, height: cassetteH)
+                    .scaleEffect(x: flipScale, y: 1)
+                    .scaleEffect(deck.doorOpen ? 1.03 : 1)
+                    .shadow(color: .black.opacity(0.7), radius: deck.doorOpen ? 14 : 4, y: deck.doorOpen ? 10 : 2)
+                    .onTapGesture { if deck.doorOpen { deck.flip() } else { deck.toggleDoor() } }
+                    .accessibilityLabel("\(tape.title), side \(shownSide.letter)")
+                    .accessibilityHint(deck.doorOpen ? "Turn the tape over" : "Open the door")
+            } else {
+                Color.clear.contentShape(Rectangle())
+                    .onTapGesture { onEmptyTap() }
+                    .accessibilityLabel("Empty cassette compartment")
+                    .accessibilityHint("Choose a tape")
+            }
+            // Smoked glass with a moving reflection.
+            shape.inset(by: 6)
+                .fill(LinearGradient(colors: [Color(red: 0.2, green: 0.17, blue: 0.14).opacity(0.28), .black.opacity(0.18)], startPoint: .top, endPoint: .bottom))
+                .allowsHitTesting(false)
+            shape.inset(by: 6)
+                .fill(LinearGradient(stops: [
+                    .init(color: .white.opacity(0), location: 0.25 + 0.2 * light.tilt.x),
+                    .init(color: .white.opacity(0.16), location: 0.36 + 0.2 * light.tilt.x),
+                    .init(color: .white.opacity(0.03), location: 0.42 + 0.2 * light.tilt.x),
+                    .init(color: .white.opacity(0), location: 0.55 + 0.2 * light.tilt.x),
+                ], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .blendMode(.screen)
+                .allowsHitTesting(false)
+            shape.inset(by: 6).strokeBorder(.white.opacity(0.18), lineWidth: 1).allowsHitTesting(false)
+            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.3), .black.opacity(0.8)], startPoint: .top, endPoint: .bottom), lineWidth: 2)
+                .allowsHitTesting(false)
+            // Little printed side marker on the door, like real players.
+            VStack {
+                HStack {
+                    Text("◀ SIDE \(shownSide.letter)")
+                        .font(.system(size: 9, weight: .heavy))
+                        .tracking(1.2)
+                        .foregroundStyle(.white.opacity(0.55))
+                    Spacer()
+                    Text(deck.direction == .forward ? "▶ FWD" : "◀ REV")
+                        .font(.system(size: 9, weight: .heavy))
+                        .tracking(1.2)
+                        .foregroundStyle(.white.opacity(deck.tape == nil ? 0.2 : 0.55))
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                Spacer()
+            }
+            .allowsHitTesting(false)
+        }
+        .frame(width: w, height: h)
+        .rotation3DEffect(.degrees(deck.doorOpen ? 24 : 0), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.55)
+        .offset(y: deck.doorOpen ? h * 0.05 : 0)
+        .shadow(color: .black.opacity(deck.doorOpen ? 0.6 : 0), radius: 20, y: 18)
+    }
+
+    private func animateFlip() {
+        withAnimation(.easeIn(duration: 0.17)) { flipScale = 0.02 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) {
+            shownSide = deck.faceUp
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { flipScale = 1 }
+        }
+    }
+}
+
+/// What you see behind the door: the transport mechanism.
+private struct BayInterior: View {
+    let cassetteSize: CGSize
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        GeometryReader { geo in
+            let s = cassetteSize.width / CassetteGeometry.width
+            let origin = CGPoint(x: (geo.size.width - cassetteSize.width) / 2, y: (geo.size.height - cassetteSize.height) / 2)
+            let la = deck.motion.leftAngle, ra = deck.motion.rightAngle
+            ZStack {
+                shape.fill(LinearGradient(colors: [Color(white: 0.1), Color(white: 0.03)], startPoint: .top, endPoint: .bottom))
+                    .grain(0.25)
+                Canvas { ctx, _ in
+                    // Drive spindles.
+                    for (hub, angle) in [(CassetteGeometry.leftHub, la), (CassetteGeometry.rightHub, ra)] {
+                        let c = CGPoint(x: origin.x + hub.x * s, y: origin.y + hub.y * s)
+                        let r = 3.4 * s
+                        ctx.fill(Path(ellipseIn: CGRect(x: c.x - r * 2.2, y: c.y - r * 2.2, width: r * 4.4, height: r * 4.4)),
+                                 with: .color(Color(white: 0.13)))
+                        ctx.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
+                                 with: .radialGradient(Gradient(colors: [Color(white: 0.85), Color(white: 0.35)]), center: CGPoint(x: c.x - r * 0.3, y: c.y - r * 0.3), startRadius: 0, endRadius: r * 1.3))
+                        for k in 0..<6 {
+                            var t = ctx
+                            t.translateBy(x: c.x, y: c.y)
+                            t.rotate(by: .radians(angle + Double(k) * .pi / 3))
+                            t.fill(Path(CGRect(x: r * 0.7, y: -r * 0.16, width: r * 0.55, height: r * 0.32)), with: .color(Color(white: 0.6)))
+                        }
+                    }
+                    // Head block, pinch roller and capstan along the bottom.
+                    let baseY = origin.y + 52 * s
+                    let head = CGRect(x: origin.x + 44 * s, y: baseY, width: 12.4 * s, height: 7 * s)
+                    ctx.fill(Path(roundedRect: head, cornerRadius: 1.5 * s), with: .linearGradient(Gradient(colors: [Color(white: 0.92), Color(white: 0.45)]), startPoint: CGPoint(x: head.minX, y: head.minY), endPoint: CGPoint(x: head.maxX, y: head.maxY)))
+                    ctx.fill(Path(CGRect(x: head.midX - 0.3 * s, y: head.minY, width: 0.6 * s, height: head.height)), with: .color(.black.opacity(0.6)))
+                    for x in [30.6, 69.0] {
+                        let c = CGPoint(x: origin.x + x * s, y: baseY + 3.6 * s)
+                        ctx.fill(Path(ellipseIn: CGRect(x: c.x - 3.1 * s, y: c.y - 3.1 * s, width: 6.2 * s, height: 6.2 * s)), with: .color(Color(white: 0.06)))
+                        ctx.fill(Path(ellipseIn: CGRect(x: c.x - 1.1 * s, y: c.y - 1.1 * s, width: 2.2 * s, height: 2.2 * s)), with: .color(Color(white: 0.7)))
+                    }
+                    // Printed loading guide.
+                    let guide = CGRect(x: origin.x, y: origin.y, width: cassetteSize.width, height: cassetteSize.height)
+                    ctx.stroke(Path(roundedRect: guide, cornerRadius: 3 * s), with: .color(.white.opacity(0.07)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                }
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(.black, lineWidth: 2))
+        }
+    }
+}

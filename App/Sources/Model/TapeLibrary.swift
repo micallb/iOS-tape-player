@@ -1,0 +1,152 @@
+import SwiftUI
+import Observation
+import AVFoundation
+
+/// The user's tape collection plus the pool of imported audio files.
+@Observable
+final class TapeLibrary {
+    private(set) var tapes: [Tape] = []
+    /// Every audio file ever imported (mixtape building blocks).
+    private(set) var looseTracks: [TrackRef] = []
+
+    let musicDir: URL
+    let artworkDir: URL
+    private let dataURL: URL
+    @ObservationIgnored private var artCache: [String: UIImage] = [:]
+
+    private struct Stored: Codable {
+        var tapes: [Tape]
+        var looseTracks: [TrackRef]
+    }
+
+    init() {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        musicDir = docs.appendingPathComponent("Music", isDirectory: true)
+        artworkDir = support.appendingPathComponent("Artwork", isDirectory: true)
+        dataURL = support.appendingPathComponent("library.json")
+        for dir in [musicDir, artworkDir, support] {
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        load()
+        if !UserDefaults.standard.bool(forKey: "demoInstalled") {
+            installDemoTape()
+            UserDefaults.standard.set(true, forKey: "demoInstalled")
+        }
+    }
+
+    // MARK: persistence
+
+    private func load() {
+        guard let data = try? Data(contentsOf: dataURL),
+              let stored = try? JSONDecoder().decode(Stored.self, from: data) else { return }
+        tapes = stored.tapes
+        looseTracks = stored.looseTracks
+    }
+
+    func save() {
+        let stored = Stored(tapes: tapes, looseTracks: looseTracks)
+        if let data = try? JSONEncoder().encode(stored) {
+            try? data.write(to: dataURL, options: .atomic)
+        }
+    }
+
+    // MARK: tapes
+
+    func tape(_ id: UUID) -> Tape? { tapes.first { $0.id == id } }
+
+    func add(_ tape: Tape) {
+        tapes.insert(tape, at: 0)
+        save()
+    }
+
+    func update(_ tape: Tape) {
+        guard let i = tapes.firstIndex(where: { $0.id == tape.id }) else { return }
+        tapes[i] = tape
+        save()
+    }
+
+    func delete(_ id: UUID) {
+        tapes.removeAll { $0.id == id }
+        save()
+    }
+
+    func move(from: IndexSet, to: Int) {
+        tapes.move(fromOffsets: from, toOffset: to)
+        save()
+    }
+
+    func addLoose(_ tracks: [TrackRef]) {
+        let known = Set(looseTracks.compactMap(\.fileName))
+        looseTracks.append(contentsOf: tracks.filter { $0.fileName.map { !known.contains($0) } ?? false })
+        save()
+    }
+
+    func removeLoose(_ id: UUID) {
+        guard let t = looseTracks.first(where: { $0.id == id }) else { return }
+        looseTracks.removeAll { $0.id == id }
+        let stillUsed = tapes.contains { $0.allTracks.contains { $0.fileName == t.fileName } }
+        if !stillUsed, let url = fileURL(for: t) { try? FileManager.default.removeItem(at: url) }
+        save()
+    }
+
+    // MARK: files
+
+    func fileURL(for track: TrackRef) -> URL? {
+        guard let name = track.fileName else { return nil }
+        return musicDir.appendingPathComponent(name)
+    }
+
+    func saveArtwork(_ image: UIImage) -> String? {
+        let name = UUID().uuidString + ".jpg"
+        let side: CGFloat = 600
+        let scale = side / max(image.size.width, image.size.height, 1)
+        let size = CGSize(width: image.size.width * min(scale, 1), height: image.size.height * min(scale, 1))
+        let resized = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let data = resized.jpegData(compressionQuality: 0.85) else { return nil }
+        try? data.write(to: artworkDir.appendingPathComponent(name))
+        artCache[name] = resized
+        return name
+    }
+
+    func artwork(for tape: Tape?) -> UIImage? {
+        guard let name = tape?.artworkFile else { return nil }
+        if let img = artCache[name] { return img }
+        let img = UIImage(contentsOfFile: artworkDir.appendingPathComponent(name).path)
+        artCache[name] = img
+        return img
+    }
+
+    // MARK: demo
+
+    private func installDemoTape() {
+        let demo: [(String, String)] = [
+            ("demo_a1_static_bloom", "Static Bloom"),
+            ("demo_a2_window_seat", "Window Seat"),
+            ("demo_b1_night_drive", "Night Drive"),
+        ]
+        var refs: [TrackRef] = []
+        for (file, title) in demo {
+            guard let src = Bundle.main.url(forResource: file, withExtension: "m4a") else { continue }
+            let dest = musicDir.appendingPathComponent(file + ".m4a")
+            if !FileManager.default.fileExists(atPath: dest.path) {
+                try? FileManager.default.copyItem(at: src, to: dest)
+            }
+            var duration = 40.0
+            if let f = try? AVAudioFile(forReading: dest) {
+                duration = Double(f.length) / f.processingFormat.sampleRate
+            }
+            refs.append(TrackRef(title: title, artist: "Spindle", duration: duration, fileName: dest.lastPathComponent))
+        }
+        guard refs.count == 3 else { return }
+        looseTracks = refs
+        let longest = max(refs[0].duration + refs[1].duration, refs[2].duration)
+        let tape = Tape(title: "Demo Tape", artist: "Spindle House Band", source: .files,
+                        sideA: [refs[0], refs[1]], sideB: [refs[2]],
+                        minutesPerSide: ceil((longest + 6) / 6) / 10, // a short "C2.6" so the reels visibly move
+                        shell: .clear, label: .stripes, tapeType: .chrome, ink: .ballpoint)
+        tapes = [tape]
+        save()
+    }
+}

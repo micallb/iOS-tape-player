@@ -1,0 +1,788 @@
+import AVFoundation
+import MediaPlayer
+import Observation
+import QuartzCore
+import SwiftUI
+
+/// Values that change every frame. Kept apart from `DeckController` so only the
+/// views that animate (reels, meters, counter) redraw at 60–120 Hz.
+@Observable
+final class DeckMotion {
+    /// Seconds of tape wound onto the side-A take-up reel (the physical tape position).
+    var x: Double = 0
+    var leftAngle: Double = 0
+    var rightAngle: Double = 0
+    /// Angular speed of the faster reel, rad/s (drives motion blur).
+    var angularSpeed: Double = 0
+    var needleL: Double = 0
+    var needleR: Double = 0
+    var counter: Double = 0
+}
+
+private final class DisplayLinkProxy: NSObject {
+    let handler: (CADisplayLink) -> Void
+    init(_ handler: @escaping (CADisplayLink) -> Void) { self.handler = handler }
+    @objc func step(_ link: CADisplayLink) { handler(link) }
+}
+
+@Observable
+final class DeckController {
+    enum Transport { case stopped, playing, fastForward, rewind }
+    enum Direction { case forward, reverse }
+
+    let motion = DeckMotion()
+    let library: TapeLibrary
+    let settings: AppSettings
+    let fx = SoundFX()
+    let haptics = Haptics()
+
+    private(set) var tape: Tape?
+    private(set) var faceUp: Side = .a
+    private(set) var direction: Direction = .forward
+    private(set) var transport: Transport = .stopped
+    private(set) var isPaused = false
+    /// +1 while FF is held during play (cue), -1 while REW is held (review).
+    private(set) var cue = 0
+    private(set) var doorOpen = false
+    /// Index of the song under the head on the playing side (nil = blank tape).
+    private(set) var currentTrack: Int?
+    private(set) var sideDurations: [Double] = []
+    /// Bumped every time the cassette is turned over, so views can animate it.
+    private(set) var flipCount = 0
+    var counterOffset: Double = 0
+
+    @ObservationIgnored private var backend: TapeBackend?
+    @ObservationIgnored private var backendSide: Side?
+    @ObservationIgnored private var link: CADisplayLink?
+    @ObservationIgnored private var proxy: DisplayLinkProxy?
+    @ObservationIgnored private var bgTimer: Timer?
+    @ObservationIgnored private var lastTick: CFTimeInterval = 0
+    @ObservationIgnored private var clock: Double = 0
+    @ObservationIgnored private var windSpeed: Double = 0
+    @ObservationIgnored private var windTarget: Double?
+    @ObservationIgnored private var windMax: Double = 45
+    @ObservationIgnored private var playAfterWind = false
+    @ObservationIgnored private var spinUpStart: CFTimeInterval = 0
+    @ObservationIgnored private var lastPersist: CFTimeInterval = 0
+    @ObservationIgnored private var idleFrames = 0
+    @ObservationIgnored private var simLevel: Double = 0
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+
+    init(library: TapeLibrary, settings: AppSettings) {
+        self.library = library
+        self.settings = settings
+        applySettings()
+        setSession(exclusive: false)
+        let proxy = DisplayLinkProxy { [weak self] link in self?.tick(link.targetTimestamp) }
+        let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.step(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 60)
+        link.add(to: .main, forMode: .common)
+        self.proxy = proxy
+        self.link = link
+        setupRemoteCommands()
+        observeSystem()
+    }
+
+    // MARK: derived
+
+    var playingSide: Side { direction == .forward ? faceUp : faceUp.flipped }
+    var sideLength: Double { tape?.sideLength ?? 1800 }
+    var musicLength: Double { sideDurations.reduce(0, +) }
+    var isRunning: Bool { transport == .playing && !isPaused }
+    var hasTape: Bool { tape != nil }
+
+    var positionInSide: Double {
+        playingSide == .a ? motion.x : sideLength - motion.x
+    }
+
+    private func setPositionInSide(_ p: Double) {
+        let c = min(sideLength, max(0, p))
+        motion.x = playingSide == .a ? c : sideLength - c
+    }
+
+    var trackStarts: [Double] {
+        var run = 0.0
+        return sideDurations.map { d in defer { run += d }; return run }
+    }
+
+    func trackIndex(at p: Double) -> Int? {
+        let starts = trackStarts
+        for i in sideDurations.indices where p >= starts[i] && p < starts[i] + sideDurations[i] { return i }
+        return nil
+    }
+
+    var currentTrackRef: TrackRef? {
+        guard let tape, let i = currentTrack else { return nil }
+        let list = tape.tracks(playingSide)
+        return i < list.count ? list[i] : nil
+    }
+
+    // MARK: settings
+
+    func applySettings() {
+        fx.volume = Float(settings.mechanicalSounds)
+        haptics.enabled = settings.haptics
+        backend?.setVolume(Float(settings.volume))
+        if let tape { backend?.applyTone(tape.tapeType, enabled: settings.tapeEQ) }
+        if isRunning { backend?.setHiss(hissAmplitude) }
+        updateIdleTimer()
+    }
+
+    private var hissAmplitude: Float {
+        guard let tape else { return 0 }
+        let typeScale: Double = tape.tapeType == .normal ? 1 : (tape.tapeType == .chrome ? 0.7 : 0.55)
+        return Float(settings.hiss * 0.022 * typeScale)
+    }
+
+    func setVolume(_ v: Double) {
+        settings.volume = min(1, max(0, v))
+        backend?.setVolume(Float(settings.volume))
+    }
+
+    // MARK: keys
+
+    func pressPlay() {
+        wake()
+        guard tape != nil else { bounce(); return }
+        if doorOpen { closeDoor() }
+        if transport == .playing {
+            if isPaused { togglePause() }
+            return
+        }
+        if transport == .fastForward || transport == .rewind { endWind() }
+        fx.play(.keyDown)
+        haptics.latch()
+        transport = .playing
+        isPaused = false
+        cue = 0
+        startTape()
+    }
+
+    /// STOP when running; EJECT (open/close the door) when already stopped.
+    func pressStop() {
+        wake()
+        if transport != .stopped {
+            fx.play(.stop)
+            haptics.latch()
+            halt()
+        } else {
+            toggleDoor()
+        }
+    }
+
+    func togglePause() {
+        wake()
+        guard transport == .playing else { fx.play(.click); return }
+        isPaused.toggle()
+        fx.play(.pause)
+        haptics.tap()
+        if isPaused {
+            backend?.pause()
+            backend?.setHiss(0)
+            fx.stopMotor()
+            persist()
+            updateNowPlaying()
+            updateIdleTimer()
+        } else {
+            startTape()
+        }
+    }
+
+    /// FF key. While playing it cues (hold to listen fast); otherwise it latches and winds.
+    func pressFastForward(down: Bool) { windKey(.fastForward, down: down) }
+    func pressRewind(down: Bool) { windKey(.rewind, down: down) }
+
+    private func windKey(_ which: Transport, down: Bool) {
+        wake()
+        if !down {
+            if cue != 0 { endCue() }
+            return
+        }
+        guard tape != nil, !doorOpen else { bounce(); return }
+        if isRunning {
+            beginCue(which == .fastForward ? 1 : -1)
+        } else if transport != which {
+            startWind(which, target: nil, thenPlay: false)
+        }
+    }
+
+    func toggleDoor() { doorOpen ? closeDoor() : openDoor() }
+
+    func openDoor() {
+        wake()
+        if transport != .stopped { halt() }
+        guard !doorOpen else { return }
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.62)) { doorOpen = true }
+        fx.play(.doorOpen)
+        haptics.release()
+    }
+
+    func closeDoor() {
+        guard doorOpen else { return }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { doorOpen = false }
+        fx.play(.doorClose)
+        haptics.latch()
+    }
+
+    func resetCounter() {
+        counterOffset = motion.counter
+        fx.play(.click, gain: 0.7)
+        haptics.tap()
+    }
+
+    // MARK: tapes
+
+    /// Put back whatever tape was in the deck when the app last closed.
+    func restore() {
+        guard tape == nil, let s = UserDefaults.standard.string(forKey: "loadedTape"),
+              let id = UUID(uuidString: s), let t = library.tape(id) else { return }
+        insert(t, silent: true)
+    }
+
+    func insert(_ newTape: Tape, autoplay: Bool = false, silent: Bool = false) {
+        wake()
+        if tape?.id == newTape.id {
+            if doorOpen { closeDoor() }
+            if autoplay { pressPlay() }
+            return
+        }
+        if transport != .stopped { halt() }
+        persist()
+        backend?.unload()
+        backend = nil
+        let t = library.tape(newTape.id) ?? newTape
+        tape = t
+        faceUp = t.faceUp
+        direction = t.reversed ? .reverse : .forward
+        motion.x = min(t.sideLength, max(0, t.wound))
+        let b: TapeBackend = t.source == .files ? FileTapeBackend(library: library) : SystemMusicBackend()
+        b.onMusicFinished = { [weak self] in self?.updateNowPlaying() }
+        b.onExternalPause = { [weak self] in self?.externalStop() }
+        backend = b
+        backendSide = nil
+        applySettings()
+        loadSide()
+        UserDefaults.standard.set(t.id.uuidString, forKey: "loadedTape")
+        if silent {
+            doorOpen = false
+            return
+        }
+        fx.play(.insert)
+        haptics.tap()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { doorOpen = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { [weak self] in
+            self?.closeDoor()
+            if autoplay {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.pressPlay() }
+            }
+        }
+    }
+
+    func eject() {
+        if transport != .stopped { fx.play(.stop); halt() }
+        openDoor()
+    }
+
+    func removeTape() {
+        if transport != .stopped { halt() }
+        persist()
+        backend?.unload()
+        backend = nil
+        tape = nil
+        UserDefaults.standard.removeObject(forKey: "loadedTape")
+        sideDurations = []
+        currentTrack = nil
+        updateNowPlaying()
+    }
+
+    /// Turn the cassette over. If the door is shut it is opened and closed around the flip.
+    func flip() {
+        wake()
+        guard tape != nil else { bounce(); return }
+        if transport != .stopped { fx.play(.stop); halt() }
+        let wasClosed = !doorOpen
+        if wasClosed { openDoor() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (wasClosed ? 0.28 : 0)) { [weak self] in
+            guard let self else { return }
+            self.fx.play(.flip)
+            self.haptics.tap()
+            withAnimation(.easeInOut(duration: 0.5)) {
+                self.faceUp = self.faceUp.flipped
+                self.direction = .forward
+                self.flipCount += 1
+            }
+            self.loadSide()
+            self.persist()
+            if wasClosed {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.closeDoor() }
+            }
+        }
+    }
+
+    /// Called after the tape was edited in the library.
+    func tapeEdited(_ t: Tape) {
+        guard var current = tape, current.id == t.id else { return }
+        let tracksChanged = current.sideA != t.sideA || current.sideB != t.sideB || current.minutesPerSide != t.minutesPerSide
+        current = t
+        current.wound = motion.x
+        current.faceUp = faceUp
+        current.reversed = direction == .reverse
+        tape = current
+        if tracksChanged {
+            if transport != .stopped { halt() }
+            motion.x = min(motion.x, current.sideLength)
+            loadSide()
+        }
+        applySettings()
+    }
+
+    func tapeDeleted(_ id: UUID) {
+        if tape?.id == id { removeTape() }
+    }
+
+    // MARK: track navigation (AMS: the deck winds to the gap, then plays)
+
+    func skip(_ delta: Int) {
+        wake()
+        guard tape != nil, !doorOpen, !sideDurations.isEmpty else { bounce(); return }
+        let p = positionInSide
+        let starts = trackStarts
+        let idx = trackIndex(at: p)
+        var target: Double
+        if delta > 0 {
+            let next = (idx ?? (p < 1 ? -1 : sideDurations.count)) + 1
+            target = next < sideDurations.count ? starts[next] : musicLength
+        } else {
+            if let idx, p - starts[idx] > 3 { target = starts[idx] }
+            else { target = starts[max(0, (idx ?? sideDurations.count) - 1)] }
+        }
+        seek(to: target, play: isRunning || transport == .playing)
+    }
+
+    /// Jump to a song on either side (from the tracklist).
+    func select(side: Side, track: Int) {
+        wake()
+        guard let tape, track < tape.tracks(side).count else { return }
+        if doorOpen { closeDoor() }
+        if playingSide != side {
+            if transport != .stopped { halt() }
+            direction = faceUp == side ? .forward : .reverse
+            fx.play(.reverse)
+            loadSide()
+        }
+        seek(to: trackStarts[track], play: true)
+    }
+
+    private func seek(to target: Double, play: Bool) {
+        let p = positionInSide
+        if abs(target - p) < 0.3 {
+            if play, !isRunning { pressPlay() }
+            return
+        }
+        // Fast enough that any jump takes about a second and a half — a "turbo" deck.
+        let distance = abs(target - p)
+        windMax = max(45, distance / 1.1)
+        startWind(target > p ? .fastForward : .rewind, target: target, thenPlay: play)
+    }
+
+    // MARK: fold
+
+    /// The Duo was folded (`expanded == false`) or unfolded.
+    func foldChanged(expanded: Bool) {
+        if !expanded, settings.foldToPlay, tape != nil, transport == .stopped {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self, self.transport == .stopped else { return }
+                self.pressPlay()
+            }
+        } else if expanded, settings.unfoldToPause, isRunning {
+            togglePause()
+        }
+    }
+
+    // MARK: internals
+
+    private func bounce() {
+        fx.play(.click)
+        haptics.tap()
+    }
+
+    private func loadSide() {
+        guard let tape, let backend else { sideDurations = []; return }
+        let side = playingSide
+        sideDurations = backend.load(tracks: tape.tracks(side))
+        backendSide = side
+        currentTrack = trackIndex(at: positionInSide)
+    }
+
+    private func startTape() {
+        if backendSide != playingSide { loadSide() }
+        setSession(exclusive: tape?.source == .files)
+        spinUpStart = CACurrentMediaTime()
+        let p = positionInSide
+        if p < musicLength - 0.05 { backend?.play(at: p) }
+        backend?.setHiss(hissAmplitude)
+        fx.startMotor()
+        updateNowPlaying()
+        updateIdleTimer()
+    }
+
+    /// Stop every motor and release every key.
+    private func halt() {
+        backend?.pause()
+        backend?.setHiss(0)
+        fx.stopMotor()
+        fx.stopWind()
+        haptics.stopRumble()
+        transport = .stopped
+        isPaused = false
+        cue = 0
+        windTarget = nil
+        windSpeed = 0
+        playAfterWind = false
+        persist()
+        updateNowPlaying()
+        updateIdleTimer()
+    }
+
+    private func externalStop() {
+        guard transport == .playing else { return }
+        fx.play(.stop)
+        halt()
+    }
+
+    private func startWind(_ which: Transport, target: Double?, thenPlay: Bool) {
+        if transport == .playing {
+            backend?.pause()
+            backend?.setHiss(0)
+            fx.stopMotor()
+        }
+        if transport != which { windSpeed = 0 }
+        if target == nil { windMax = 45 }
+        transport = which
+        isPaused = false
+        cue = 0
+        windTarget = target
+        playAfterWind = thenPlay
+        fx.play(target == nil ? .keyDown : .click)
+        fx.startWind(speed: target == nil ? 1 : 1.25)
+        haptics.latch()
+        haptics.startRumble(intensity: 0.22)
+        updateNowPlaying()
+    }
+
+    private func endWind() {
+        fx.stopWind()
+        haptics.stopRumble()
+        windTarget = nil
+        windSpeed = 0
+        transport = .stopped
+    }
+
+    private func beginCue(_ dir: Int) {
+        cue = dir
+        fx.play(.click, gain: 0.8)
+        haptics.tap()
+        if !(dir == 1 && backend?.supportsEffects == true) {
+            backend?.pause()
+            fx.startWind(speed: 0.7)
+        }
+    }
+
+    private func endCue() {
+        let dir = cue
+        cue = 0
+        haptics.tap()
+        guard transport == .playing else { return }
+        if !(dir == 1 && backend?.supportsEffects == true) {
+            fx.stopWind()
+            let p = positionInSide
+            if p < musicLength - 0.05 { backend?.play(at: p) }
+        }
+        updateNowPlaying()
+    }
+
+    private func endOfSide() {
+        backend?.pause()
+        switch settings.autoReverse {
+        case .off:
+            autoStop()
+        case .once:
+            if direction == .forward { reverseHead() } else { autoStop() }
+        case .loop:
+            reverseHead()
+        }
+    }
+
+    private func reverseHead() {
+        direction = direction == .forward ? .reverse : .forward
+        fx.play(.reverse)
+        haptics.tap()
+        loadSide()
+        startTape()
+    }
+
+    private func autoStop() {
+        fx.play(.autostop)
+        haptics.latch()
+        halt()
+    }
+
+    private func arrive() {
+        let play = playAfterWind
+        fx.stopWind()
+        haptics.stopRumble()
+        windTarget = nil
+        windSpeed = 0
+        transport = .stopped
+        if play {
+            transport = .playing
+            fx.play(.click)
+            startTape()
+        } else {
+            fx.play(.click, gain: 0.6)
+            persist()
+            updateNowPlaying()
+        }
+    }
+
+    private func persist() {
+        guard var t = tape.flatMap({ library.tape($0.id) }) else { return }
+        t.wound = motion.x
+        t.faceUp = faceUp
+        t.reversed = direction == .reverse
+        library.update(t)
+        lastPersist = CACurrentMediaTime()
+    }
+
+    // MARK: frame loop
+
+    private func wake() {
+        idleFrames = 0
+        link?.isPaused = false
+        lastTick = CACurrentMediaTime()
+    }
+
+    private func tick(_ now: CFTimeInterval) {
+        var dt = now - lastTick
+        lastTick = now
+        if dt <= 0 || dt > 0.5 { dt = 1.0 / 60 }
+        clock += dt
+        backend?.tick()
+        let before = motion.x
+
+        switch transport {
+        case .playing where !isPaused:
+            if cue == -1 || (cue == 1 && backend?.supportsEffects != true) {
+                setPositionInSide(positionInSide + Double(cue) * 9 * dt)
+                if positionInSide <= 0 { endCue() }
+            } else if let b = backend, b.isPlaying {
+                setPositionInSide(b.position)
+            } else {
+                setPositionInSide(positionInSide + dt * (cue == 1 ? 3 : 1))
+            }
+            if positionInSide >= sideLength - 0.0001 { endOfSide() }
+            applyWowFlutter(now)
+        case .fastForward, .rewind:
+            let sign = transport == .fastForward ? 1.0 : -1.0
+            windSpeed += (windMax - windSpeed) * min(1, dt * (windTarget == nil ? 1.4 : 3.5))
+            let p = positionInSide + sign * windSpeed * dt
+            if let target = windTarget, sign > 0 ? p >= target : p <= target {
+                setPositionInSide(target)
+                arrive()
+            } else if p >= sideLength || p <= 0 {
+                setPositionInSide(p)
+                autoStop()
+            } else {
+                setPositionInSide(p)
+            }
+        default:
+            break
+        }
+
+        updateReels(dx: motion.x - before, dt: dt)
+        updateMeters(dt)
+        let idx = trackIndex(at: positionInSide)
+        if idx != currentTrack {
+            currentTrack = idx
+            updateNowPlaying()
+        }
+        if transport != .stopped, now - lastPersist > 10 { persist() }
+
+        if transport == .stopped, motion.needleL < 0.002, motion.needleR < 0.002 {
+            idleFrames += 1
+            if idleFrames > 45 { link?.isPaused = true; motion.angularSpeed = 0 }
+        } else {
+            idleFrames = 0
+        }
+    }
+
+    private func applyWowFlutter(_ now: CFTimeInterval) {
+        guard let backend, backend.supportsEffects else { return }
+        let w = settings.wowFlutter
+        let t = clock
+        var rate = 1 + w * (0.0024 * sin(2 * .pi * 0.55 * t) + 0.0011 * sin(2 * .pi * 1.37 * t + 1.3) + 0.0005 * sin(2 * .pi * 8.7 * t))
+        let since = now - spinUpStart
+        if since < 0.22 { rate *= 0.86 + 0.14 * (since / 0.22) } // capstan spin-up
+        if cue == 1 { rate = 3 }
+        backend.setRate(Float(rate))
+    }
+
+    private func updateReels(dx: Double, dt: Double) {
+        guard let tape else {
+            // Empty deck: spindles still turn when a motor runs.
+            let spin: Double = transport == .playing && !isPaused ? -3.2 : (transport == .fastForward ? -22 : (transport == .rewind ? 22 : 0))
+            motion.leftAngle += spin * dt
+            motion.rightAngle += spin * dt
+            motion.angularSpeed = abs(spin)
+            return
+        }
+        let L = tape.sideLength
+        // Tape held by the reel on the right as you look at the cassette.
+        let rightAmount = faceUp == .a ? motion.x : L - motion.x
+        let dRight = faceUp == .a ? dx : -dx
+        let rL = Double(CassetteGeometry.packRadius(fraction: (L - rightAmount) / L, minutesPerSide: tape.minutesPerSide))
+        let rR = Double(CassetteGeometry.packRadius(fraction: rightAmount / L, minutesPerSide: tape.minutesPerSide))
+        let mm = dRight * CassetteGeometry.tapeSpeed
+        // Tape moving left → right turns both reels anticlockwise.
+        var dL = -mm / rL, dR = -mm / rR
+        let speed = max(abs(dL), abs(dR)) / max(dt, 1e-4)
+        motion.angularSpeed = speed
+        motion.counter += -dR / (2 * .pi) * 0.5
+        // Cap the drawn rotation so fast winding doesn't strobe backwards; blur covers the rest.
+        let cap = 26.0 * dt
+        if abs(dL) > cap || abs(dR) > cap {
+            let k = cap / max(abs(dL), abs(dR))
+            dL *= k
+            dR *= k
+        }
+        motion.leftAngle += dL
+        motion.rightAngle += dR
+    }
+
+    private func updateMeters(_ dt: Double) {
+        var targetL = 0.0, targetR = 0.0
+        if isRunning && cue != -1 {
+            if let lv = backend?.levels() {
+                targetL = Self.vu(Double(lv.0))
+                targetR = Self.vu(Double(lv.1))
+            } else if backend?.isPlaying == true {
+                // System player can't be metered: animate a believable programme level.
+                simLevel += (Double.random(in: 0.35...0.85) - simLevel) * min(1, dt * 9)
+                let beat = 0.12 * max(0, sin(clock * 2 * .pi * 1.9))
+                targetL = simLevel + beat + Double.random(in: -0.04...0.04)
+                targetR = simLevel * 0.95 + beat + Double.random(in: -0.04...0.04)
+            }
+        }
+        // VU ballistics: ~300 ms rise, slightly slower fall.
+        func ballistic(_ v: Double, _ target: Double) -> Double {
+            let tau = target > v ? 0.075 : 0.11
+            return v + (target - v) * (1 - exp(-dt / tau))
+        }
+        motion.needleL = ballistic(motion.needleL, targetL)
+        motion.needleR = ballistic(motion.needleR, targetR)
+    }
+
+    /// RMS (0...1) → needle position (0...1) on a -20...+3 VU scale, 0 VU = -16 dBFS.
+    static func vu(_ rms: Double) -> Double {
+        guard rms > 1e-5 else { return 0 }
+        let db = 20 * log10(rms) + 16
+        return min(1.08, pow(10, db / 20) / 1.4125)
+    }
+
+    // MARK: system integration
+
+    private func setSession(exclusive: Bool) {
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback, mode: .default, options: exclusive ? [] : [.mixWithOthers])
+        try? s.setActive(true)
+    }
+
+    private func updateIdleTimer() {
+        UIApplication.shared.isIdleTimerDisabled = settings.keepAwake && isRunning
+    }
+
+    private func observeSystem() {
+        let nc = NotificationCenter.default
+        observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self,
+                  let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began, self.isRunning else { return }
+            self.togglePause()
+        })
+        observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self,
+                  let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable, self.isRunning else { return }
+            self.togglePause() // headphones pulled: pause, like a real player's jack switch
+        })
+        observers.append(nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.persist()
+            self.bgTimer?.invalidate()
+            let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+                self?.tick(CACurrentMediaTime())
+            }
+            RunLoop.main.add(t, forMode: .common)
+            self.bgTimer = t
+        })
+        observers.append(nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.bgTimer?.invalidate()
+            self?.bgTimer = nil
+            self?.wake()
+        })
+    }
+
+    private func setupRemoteCommands() {
+        let c = MPRemoteCommandCenter.shared()
+        c.playCommand.addTarget { [weak self] _ in
+            guard let self, self.tape != nil else { return .noActionableNowPlayingItem }
+            if self.isPaused { self.togglePause() } else if !self.isRunning { self.pressPlay() }
+            return .success
+        }
+        c.pauseCommand.addTarget { [weak self] _ in
+            guard let self, self.isRunning else { return .commandFailed }
+            self.togglePause()
+            return .success
+        }
+        c.togglePlayPauseCommand.addTarget { [weak self] _ in
+            guard let self, self.tape != nil else { return .noActionableNowPlayingItem }
+            if self.transport == .playing { self.togglePause() } else { self.pressPlay() }
+            return .success
+        }
+        c.nextTrackCommand.addTarget { [weak self] _ in
+            self?.skip(1)
+            return .success
+        }
+        c.previousTrackCommand.addTarget { [weak self] _ in
+            self?.skip(-1)
+            return .success
+        }
+    }
+
+    private func updateNowPlaying() {
+        guard let tape, tape.source == .files else {
+            if tape == nil { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
+            return
+        }
+        var info: [String: Any] = [:]
+        let p = positionInSide
+        if let ref = currentTrackRef, let i = currentTrack, i < sideDurations.count {
+            info[MPMediaItemPropertyTitle] = ref.title
+            info[MPMediaItemPropertyArtist] = ref.artist
+            info[MPMediaItemPropertyPlaybackDuration] = sideDurations[i]
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = max(0, p - trackStarts[i])
+        } else {
+            info[MPMediaItemPropertyTitle] = "Blank tape"
+            info[MPMediaItemPropertyArtist] = tape.artist
+            info[MPMediaItemPropertyPlaybackDuration] = sideLength
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = p
+        }
+        info[MPMediaItemPropertyAlbumTitle] = "\(tape.title) · Side \(playingSide.letter)"
+        info[MPNowPlayingInfoPropertyPlaybackRate] = isRunning ? 1.0 : 0.0
+        if let art = library.artwork(for: tape) {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: art.size) { _ in art }
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = isRunning ? .playing : (transport == .stopped ? .stopped : .paused)
+    }
+}

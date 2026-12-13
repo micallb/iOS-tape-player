@@ -1,0 +1,445 @@
+import SwiftUI
+
+private typealias G = CassetteGeometry
+
+/// A photoreal-ish Compact Cassette. Drawn in three layers:
+/// 1. internals (tape packs, hubs, tape path) – redrawn every frame while it moves
+/// 2. the shell and label – rasterised once
+/// 3. glass and specular light – follows the phone's tilt
+struct CassetteView: View {
+    let tape: Tape?
+    var side: Side
+    /// Live motion from the deck. When nil the tape's stored position is drawn, still.
+    var motion: DeckMotion?
+    /// Show the deck's drive spindles through the hub holes.
+    var onSpindles = false
+
+    @Environment(TapeLibrary.self) var library
+
+    var body: some View {
+        ZStack {
+            CassetteInternals(tape: tape, side: side, motion: motion, onSpindles: onSpindles)
+            CassetteShell(tape: tape, side: side, artwork: library.artwork(for: tape))
+                .drawingGroup()
+            CassetteGlass(shell: tape?.shell ?? .smoke)
+        }
+        .aspectRatio(G.width / G.height, contentMode: .fit)
+    }
+}
+
+// MARK: - Paths (in millimetres)
+
+enum CassettePaths {
+    static func body() -> Path {
+        Path(roundedRect: CGRect(x: 0, y: 0, width: G.width, height: G.height), cornerRadius: 3.2)
+    }
+
+    static func window() -> Path {
+        var p = Path(roundedRect: CGRect(x: 25, y: 20.6, width: 50.4, height: 14), cornerRadius: 7)
+        let r: CGFloat = 8.4
+        for c in [G.leftHub, G.rightHub] {
+            p = p.union(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)))
+        }
+        return p
+    }
+
+    static func labelRect() -> CGRect { CGRect(x: 9, y: 4.4, width: 82.4, height: 41.4) }
+
+    static func trapezoid() -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 17.5, y: 49.2))
+        p.addLine(to: CGPoint(x: G.width - 17.5, y: 49.2))
+        p.addLine(to: CGPoint(x: G.width - 12.4, y: G.height))
+        p.addLine(to: CGPoint(x: 12.4, y: G.height))
+        p.closeSubpath()
+        return p
+    }
+
+    static let screws: [CGPoint] = [
+        CGPoint(x: 4.5, y: 4.6), CGPoint(x: G.width - 4.5, y: 4.6),
+        CGPoint(x: 4.5, y: G.height - 5.2), CGPoint(x: G.width - 4.5, y: G.height - 5.2),
+        CGPoint(x: G.width / 2, y: G.height - 7.0),
+    ]
+}
+
+private extension GraphicsContext {
+    func mm(_ s: CGFloat) -> GraphicsContext {
+        var c = self
+        c.scaleBy(x: s, y: s)
+        return c
+    }
+}
+
+// MARK: - Internals
+
+private struct CassetteInternals: View {
+    let tape: Tape?
+    let side: Side
+    let motion: DeckMotion?
+    let onSpindles: Bool
+
+    var body: some View {
+        let minutes = tape?.minutesPerSide ?? 30
+        let L = tape?.sideLength ?? 1800
+        let x = motion?.x ?? tape?.wound ?? 0
+        let right = side == .a ? x : L - x
+        let rL = G.packRadius(fraction: (L - right) / L, minutesPerSide: minutes)
+        let rR = G.packRadius(fraction: right / L, minutesPerSide: minutes)
+        let aL = motion?.leftAngle ?? 0.4
+        let aR = motion?.rightAngle ?? 1.3
+        let blur = min(1, max(0, ((motion?.angularSpeed ?? 0) - 16) / 26))
+        let oxide = tape?.tapeType.oxide ?? TapeType.normal.oxide
+        let shellOpacity = tape?.shell.opacity ?? 0.8
+
+        Canvas { ctx, size in
+            let s = size.width / G.width
+            let c = ctx.mm(s)
+
+            // Dark interior seen through the window and translucent plastic.
+            c.fill(CassettePaths.body(), with: .color(.black.opacity(0.35 + 0.4 * shellOpacity)))
+            c.fill(CassettePaths.window(), with: .color(Color(white: 0.05).opacity(0.9)))
+
+            drawTapePath(c, rL: rL, rR: rR, oxide: oxide)
+            for (center, r, angle) in [(G.leftHub, rL, aL), (G.rightHub, rR, aR)] {
+                drawPack(c, center: center, radius: r, oxide: oxide)
+                drawHub(c, center: center, angle: angle, blur: blur, spindle: onSpindles)
+            }
+        }
+    }
+
+    private func drawTapePath(_ c: GraphicsContext, rL: CGFloat, rR: CGFloat, oxide: Color) {
+        let gl = G.leftGuide, gr = G.rightGuide, gR = G.guideRadius
+        let tl = G.tangentPoint(from: CGPoint(x: gl.x - gR, y: gl.y), center: G.leftHub, radius: rL, outerLeft: true)
+        let tr = G.tangentPoint(from: CGPoint(x: gr.x + gR, y: gr.y), center: G.rightHub, radius: rR, outerLeft: false)
+        var p = Path()
+        p.move(to: tl)
+        p.addLine(to: CGPoint(x: gl.x - gR, y: gl.y))
+        p.addArc(center: gl, radius: gR, startAngle: .degrees(180), endAngle: .degrees(90), clockwise: true)
+        p.addLine(to: CGPoint(x: gr.x, y: gr.y + gR))
+        p.addArc(center: gr, radius: gR, startAngle: .degrees(90), endAngle: .degrees(0), clockwise: true)
+        p.addLine(to: tr)
+        c.stroke(p, with: .color(oxide.opacity(0.95)), lineWidth: 0.5)
+        for g in [gl, gr] {
+            let rect = CGRect(x: g.x - gR, y: g.y - gR, width: gR * 2, height: gR * 2)
+            c.fill(Path(ellipseIn: rect), with: .color(Color(white: 0.9)))
+            c.fill(Path(ellipseIn: rect.insetBy(dx: 1.1, dy: 1.1)), with: .color(Color(white: 0.45)))
+        }
+    }
+
+    private func drawPack(_ c: GraphicsContext, center: CGPoint, radius r: CGFloat, oxide: Color) {
+        let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
+        let disc = Path(ellipseIn: rect)
+        c.fill(disc, with: .radialGradient(
+            Gradient(stops: [
+                .init(color: oxide.opacity(1), location: 0),
+                .init(color: oxide.opacity(1), location: 0.7),
+                .init(color: Color.black.opacity(0.9), location: 1),
+            ]),
+            center: center, startRadius: G.hubRadius, endRadius: r))
+        // Wound tape is never perfectly even: faint concentric layers.
+        var ring = G.hubRadius + 0.5
+        var k = 0
+        while ring < r - 0.3 {
+            let rr = CGRect(x: center.x - ring, y: center.y - ring, width: ring * 2, height: ring * 2)
+            c.stroke(Path(ellipseIn: rr), with: .color(.white.opacity(k % 3 == 0 ? 0.05 : 0.025)), lineWidth: 0.12)
+            ring += 0.55 + CGFloat((k * 7) % 5) * 0.12
+            k += 1
+        }
+        // Anisotropic "bow-tie" sheen of wound tape. It doesn't rotate with the reel.
+        var sheen = c
+        sheen.clip(to: disc)
+        sheen.fill(disc, with: .conicGradient(
+            Gradient(stops: [
+                .init(color: .white.opacity(0), location: 0),
+                .init(color: .white.opacity(0.16), location: 0.09),
+                .init(color: .white.opacity(0), location: 0.2),
+                .init(color: .white.opacity(0), location: 0.5),
+                .init(color: .white.opacity(0.1), location: 0.59),
+                .init(color: .white.opacity(0), location: 0.7),
+                .init(color: .white.opacity(0), location: 1),
+            ]),
+            center: center, angle: .degrees(-120)))
+        c.stroke(disc, with: .color(.white.opacity(0.08)), lineWidth: 0.2)
+    }
+
+    private func drawHub(_ c: GraphicsContext, center: CGPoint, angle: Double, blur: Double, spindle: Bool) {
+        let rh = G.hubRadius, hole = G.spindleHoleRadius
+        var h = c
+        h.translateBy(x: center.x, y: center.y)
+        h.rotate(by: .radians(angle))
+        let hubRect = CGRect(x: -rh, y: -rh, width: rh * 2, height: rh * 2)
+        h.fill(Path(ellipseIn: hubRect), with: .radialGradient(
+            Gradient(colors: [Color(white: 0.97), Color(white: 0.86), Color(white: 0.72)]),
+            center: CGPoint(x: -2, y: -2), startRadius: 0, endRadius: rh * 1.2))
+        h.stroke(Path(ellipseIn: hubRect.insetBy(dx: 0.15, dy: 0.15)), with: .color(.black.opacity(0.35)), lineWidth: 0.3)
+
+        let detail = 1 - blur * 0.85
+        // Tape clamp and lightening holes – the things your eye uses to see it turn.
+        let clamp = Path(roundedRect: CGRect(x: rh - 3.2, y: -1.5, width: 3.0, height: 3.0), cornerRadius: 0.4)
+        h.fill(clamp, with: .color(Color(white: 0.62).opacity(detail)))
+        for k in 0..<3 {
+            let a = Double(k) * 2 * .pi / 3 + .pi / 3
+            let p = CGPoint(x: cos(a) * 7.0, y: sin(a) * 7.0)
+            h.fill(Path(ellipseIn: CGRect(x: p.x - 1.3, y: p.y - 1.3, width: 2.6, height: 2.6)),
+                   with: .color(Color(white: 0.25).opacity(0.85 * detail)))
+        }
+        if blur > 0 {
+            h.stroke(Path(ellipseIn: CGRect(x: -7, y: -7, width: 14, height: 14)),
+                     with: .color(Color(white: 0.55).opacity(0.5 * blur)), lineWidth: 2.4)
+        }
+
+        // Spindle hole with six drive teeth.
+        h.fill(Path(ellipseIn: CGRect(x: -hole, y: -hole, width: hole * 2, height: hole * 2)), with: .color(Color(white: 0.08)))
+        if spindle {
+            h.fill(Path(ellipseIn: CGRect(x: -2.7, y: -2.7, width: 5.4, height: 5.4)),
+                   with: .radialGradient(Gradient(colors: [Color(white: 0.75), Color(white: 0.35)]),
+                                         center: CGPoint(x: -0.8, y: -0.8), startRadius: 0, endRadius: 3.2))
+            for k in 0..<3 {
+                var t = h
+                t.rotate(by: .radians(Double(k) * 2 * .pi / 3 + .pi / 6))
+                t.fill(Path(CGRect(x: 2.4, y: -0.45, width: 1.2, height: 0.9)), with: .color(Color(white: 0.55)))
+            }
+        }
+        for k in 0..<6 {
+            var t = h
+            t.rotate(by: .radians(Double(k) * .pi / 3))
+            t.fill(Path(roundedRect: CGRect(x: hole - 1.15, y: -0.55, width: 1.3, height: 1.1), cornerRadius: 0.2),
+                   with: .color(Color(white: 0.9).opacity(0.4 + 0.6 * detail)))
+        }
+    }
+}
+
+// MARK: - Shell & label
+
+struct CassetteShell: View {
+    let tape: Tape?
+    let side: Side
+    let artwork: UIImage?
+
+    var body: some View {
+        let shell = tape?.shell ?? .smoke
+        let labelStyle = tape?.label ?? .classic
+        let shellSkin = Skin.image("shell_\(shell.rawValue)")
+        let labelSkin = Skin.image("label_\(labelStyle.rawValue)")
+        Canvas { ctx, size in
+            let s = size.width / G.width
+            let c = ctx.mm(s)
+            if let shellSkin {
+                ctx.draw(Image(uiImage: shellSkin), in: CGRect(origin: .zero, size: size))
+            } else {
+                drawBody(c, shell: shell)
+            }
+            drawLabel(ctx, c, s: s, style: labelStyle, skin: labelSkin)
+            if shellSkin == nil {
+                drawScrews(c, shell: shell)
+            }
+        }
+    }
+
+    private func drawBody(_ c: GraphicsContext, shell: ShellStyle) {
+        var body = CassettePaths.body()
+        body = body.subtracting(CassettePaths.window())
+        let base = shell.color
+        c.fill(body, with: .linearGradient(
+            Gradient(colors: [base.opacity(shell.opacity), base.opacity(shell.opacity).mix(.black, 0.25)]),
+            startPoint: .zero, endPoint: CGPoint(x: G.width * 0.4, y: G.height)))
+        // Moulded rim and the raised head area.
+        let rim = Path(roundedRect: CGRect(x: 1.1, y: 1.1, width: G.width - 2.2, height: G.height - 2.2), cornerRadius: 2.4)
+        c.stroke(rim, with: .color(.white.opacity(shell.isLight ? 0.35 : 0.14)), lineWidth: 0.35)
+        c.stroke(CassettePaths.body(), with: .color(.black.opacity(0.55)), lineWidth: 0.4)
+        let trap = CassettePaths.trapezoid()
+        c.fill(trap, with: .color(base.opacity(min(1, shell.opacity + 0.12)).mix(.black, 0.12)))
+        c.stroke(trap, with: .color(.white.opacity(shell.isLight ? 0.4 : 0.16)), lineWidth: 0.35)
+        // Openings for pinch roller, head and capstans.
+        let dark = GraphicsContext.Shading.color(Color(white: 0.05).opacity(0.85))
+        for x in [31.0, 69.4] {
+            c.fill(Path(ellipseIn: CGRect(x: x - 1.6, y: 54.7, width: 3.2, height: 3.2)), with: dark)
+        }
+        for x in [38.6, 57.8] {
+            c.fill(Path(roundedRect: CGRect(x: x, y: 53.6, width: 4.0, height: 4.6), cornerRadius: 0.5), with: dark)
+        }
+        // Write-protect tabs.
+        for x in [9.4, G.width - 13.4] {
+            c.fill(Path(CGRect(x: x, y: 0, width: 4, height: 1.4)), with: .color(.black.opacity(0.45)))
+        }
+        // Guide ribs across the top edge.
+        for i in 0..<14 {
+            let x = 30 + CGFloat(i) * 3.1
+            c.fill(Path(CGRect(x: x, y: 1.3, width: 1.1, height: 1.6)), with: .color(.black.opacity(0.12)))
+        }
+    }
+
+    private func drawScrews(_ c: GraphicsContext, shell: ShellStyle) {
+        for p in CassettePaths.screws {
+            let r: CGFloat = 1.55
+            let rect = CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)
+            c.fill(Path(ellipseIn: rect.insetBy(dx: -0.35, dy: -0.35)), with: .color(.black.opacity(0.35)))
+            c.fill(Path(ellipseIn: rect), with: .radialGradient(
+                Gradient(colors: [Color(white: 0.92), Color(white: 0.6), Color(white: 0.38)]),
+                center: CGPoint(x: p.x - 0.5, y: p.y - 0.5), startRadius: 0, endRadius: r * 1.4))
+            var cross = Path()
+            cross.move(to: CGPoint(x: p.x - 0.95, y: p.y)); cross.addLine(to: CGPoint(x: p.x + 0.95, y: p.y))
+            cross.move(to: CGPoint(x: p.x, y: p.y - 0.95)); cross.addLine(to: CGPoint(x: p.x, y: p.y + 0.95))
+            c.stroke(cross, with: .color(Color(white: 0.2)), lineWidth: 0.38)
+        }
+    }
+
+    private func drawLabel(_ ctx: GraphicsContext, _ c: GraphicsContext, s: CGFloat, style: LabelStyle, skin: UIImage?) {
+        let lr = CassettePaths.labelRect()
+        let labelPath = Path(roundedRect: lr, cornerRadius: 2.2).subtracting(CassettePaths.window())
+        let ink = tape?.ink ?? .ballpoint
+        let paper: Color
+        switch style {
+        case .classic, .stripes: paper = Color(red: 0.95, green: 0.92, blue: 0.84)
+        case .kraft: paper = Color(red: 0.74, green: 0.6, blue: 0.43)
+        case .artwork: paper = Color(white: 0.12)
+        case .minimal: paper = Color(white: 0.97)
+        }
+
+        if let skin {
+            var clipped = ctx
+            clipped.clip(to: labelPath.applying(CGAffineTransform(scaleX: s, y: s)))
+            clipped.draw(Image(uiImage: skin), in: CGRect(x: lr.minX * s, y: lr.minY * s, width: lr.width * s, height: lr.height * s))
+        } else {
+            c.fill(labelPath, with: .color(paper))
+            var deco = c
+            deco.clip(to: labelPath)
+            switch style {
+            case .classic:
+                deco.fill(Path(CGRect(x: lr.minX, y: 37.2, width: lr.width, height: 2.4)), with: .color(Color(red: 0.78, green: 0.16, blue: 0.12)))
+                deco.fill(Path(CGRect(x: lr.minX, y: 39.6, width: lr.width, height: 1.0)), with: .color(Color(red: 0.12, green: 0.2, blue: 0.45)))
+                for y in [9.0, 13.6, 18.2] {
+                    deco.stroke(Path { p in p.move(to: CGPoint(x: 12, y: y)); p.addLine(to: CGPoint(x: G.width - 12, y: y)) },
+                                with: .color(Color(red: 0.55, green: 0.62, blue: 0.8).opacity(0.55)), lineWidth: 0.18)
+                }
+            case .stripes:
+                let colors: [Color] = [Color(red: 0.93, green: 0.42, blue: 0.18), Color(red: 0.97, green: 0.66, blue: 0.22),
+                                       Color(red: 0.98, green: 0.84, blue: 0.4)]
+                for (i, col) in colors.enumerated() {
+                    deco.fill(Path(CGRect(x: lr.minX, y: 36.2 + CGFloat(i) * 1.8, width: lr.width, height: 1.8)), with: .color(col))
+                }
+                for y in [9.0, 13.6, 18.2] {
+                    deco.stroke(Path { p in p.move(to: CGPoint(x: 12, y: y)); p.addLine(to: CGPoint(x: G.width - 12, y: y)) },
+                                with: .color(.black.opacity(0.12)), lineWidth: 0.18)
+                }
+            case .kraft:
+                deco.stroke(Path(roundedRect: lr.insetBy(dx: 1.4, dy: 1.4), cornerRadius: 1.4),
+                            with: .color(.black.opacity(0.35)), style: StrokeStyle(lineWidth: 0.25, dash: [1.2, 0.8]))
+            case .artwork:
+                if let artwork {
+                    let img = Image(uiImage: artwork)
+                    var a = ctx
+                    a.clip(to: labelPath.applying(CGAffineTransform(scaleX: s, y: s)))
+                    a.opacity = 0.9
+                    let w = lr.width * s
+                    a.draw(img, in: CGRect(x: lr.minX * s, y: (lr.midY * s) - w / 2, width: w, height: w))
+                    a.opacity = 1
+                    a.fill(Path(CGRect(x: lr.minX * s, y: lr.minY * s, width: lr.width * s, height: 15.4 * s)),
+                           with: .color(Color(white: 0.97).opacity(0.92)))
+                } else {
+                    deco.fill(Path(CGRect(x: lr.minX, y: 19, width: lr.width, height: 27)),
+                              with: .linearGradient(Gradient(colors: [Color(red: 0.2, green: 0.25, blue: 0.5), Color(red: 0.6, green: 0.2, blue: 0.4)]),
+                                                    startPoint: CGPoint(x: lr.minX, y: 19), endPoint: CGPoint(x: lr.maxX, y: 46)))
+                    deco.fill(Path(CGRect(x: lr.minX, y: lr.minY, width: lr.width, height: 15)), with: .color(Color(white: 0.97)))
+                }
+            case .minimal:
+                deco.stroke(Path { p in p.move(to: CGPoint(x: lr.minX, y: 37)); p.addLine(to: CGPoint(x: lr.maxX, y: 37)) },
+                            with: .color(.black.opacity(0.8)), lineWidth: 0.3)
+            }
+            // Printed frame around the window.
+            deco.stroke(CassettePaths.window(), with: .color(.black.opacity(0.35)), lineWidth: 0.3)
+        }
+        // A whisper of paper fibre.
+        var g = c
+        g.clip(to: labelPath)
+        g.opacity = style == .kraft ? 0.16 : 0.07
+        g.blendMode = .multiply
+        g.draw(Image(uiImage: Texture.noise()), in: lr)
+
+        // Printing & handwriting (drawn unscaled for crisp glyphs).
+        let printColor: Color = style == .artwork && artwork == nil ? .black : (style == .kraft ? Color(red: 0.2, green: 0.13, blue: 0.08) : Color(red: 0.12, green: 0.12, blue: 0.14))
+        func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
+        ctx.draw(Text(side.letter).font(.system(size: 8.6 * s, weight: .heavy, design: .rounded)).foregroundColor(printColor.opacity(0.85)),
+                 at: P(15, 27.6))
+        ctx.draw(Text(tape?.lengthName ?? "C60").font(.system(size: 3.6 * s, weight: .heavy, design: .rounded)).foregroundColor(printColor.opacity(0.8)),
+                 at: P(85.6, 24.6))
+        ctx.draw(Text("TYPE \(tape?.tapeType.roman ?? "I")").font(.system(size: 2.0 * s, weight: .bold)).foregroundColor(printColor.opacity(0.7)),
+                 at: P(85.6, 29.4))
+        ctx.draw(Text((tape?.tapeType.bias ?? TapeType.normal.bias)).font(.system(size: 1.55 * s, weight: .semibold)).kerning(0.25 * s)
+                    .foregroundColor(printColor.opacity(0.6)), at: P(G.width / 2, 43.4))
+
+        let title = tape?.title ?? "Blank"
+        var hand = ctx
+        hand.translateBy(x: G.width / 2 * s, y: 12.6 * s)
+        hand.rotate(by: .degrees(-1.2))
+        hand.draw(Text(title).font(ink.font(5.8 * s)).foregroundColor(ink.color.opacity(0.9)),
+                  in: CGRect(x: -36 * s, y: -5 * s, width: 72 * s, height: 8 * s))
+        if let artist = tape?.artist, !artist.isEmpty {
+            var a = ctx
+            a.translateBy(x: G.width / 2 * s, y: 17.2 * s)
+            a.rotate(by: .degrees(-0.6))
+            a.draw(Text(artist).font(ink.font(3.4 * s)).foregroundColor(ink.color.opacity(0.75)), at: .zero)
+        }
+    }
+}
+
+extension Color {
+    /// Blend toward another colour (0 = self, 1 = other).
+    func mix(_ other: Color, _ amount: Double) -> Color {
+        let a = UIColor(self), b = UIColor(other)
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+        a.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        b.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        let t = CGFloat(amount)
+        return Color(.sRGB, red: r1 + (r2 - r1) * t, green: g1 + (g2 - g1) * t, blue: b1 + (b2 - b1) * t,
+                     opacity: a1 + (a2 - a1) * t)
+    }
+}
+
+// MARK: - Glass & light
+
+private struct CassetteGlass: View {
+    let shell: ShellStyle
+    @Environment(MotionLight.self) var light
+
+    var body: some View {
+        let t = light.tilt
+        Canvas { ctx, size in
+            let s = size.width / G.width
+            let c = ctx.mm(s)
+            // Window plastic: faint tint + a moving reflection streak.
+            let win = CassettePaths.window()
+            c.fill(win, with: .color(.white.opacity(0.04)))
+            var w = c
+            w.clip(to: win)
+            let off = CGFloat(t.x) * 30
+            w.fill(win, with: .linearGradient(
+                Gradient(stops: [
+                    .init(color: .white.opacity(0), location: 0.25),
+                    .init(color: .white.opacity(0.22), location: 0.38),
+                    .init(color: .white.opacity(0.05), location: 0.45),
+                    .init(color: .white.opacity(0), location: 0.6),
+                ]),
+                startPoint: CGPoint(x: 20 + off, y: 18), endPoint: CGPoint(x: 60 + off, y: 40)))
+            c.stroke(win, with: .color(.black.opacity(0.4)), lineWidth: 0.25)
+
+            // Broad specular sheen across the whole shell.
+            var all = c
+            all.clip(to: CassettePaths.body())
+            all.blendMode = .screen
+            let cx = G.width * (0.3 + 0.35 * CGFloat(t.x))
+            let cy = G.height * (0.15 + 0.3 * CGFloat(t.y))
+            all.fill(CassettePaths.body(), with: .radialGradient(
+                Gradient(colors: [.white.opacity(shell.isLight ? 0.18 : 0.13), .white.opacity(0)]),
+                center: CGPoint(x: cx, y: cy), startRadius: 0, endRadius: G.width * 0.55))
+            // Crisp highlight along the top edge, darker bottom edge.
+            all.blendMode = .normal
+            all.stroke(Path { p in p.move(to: CGPoint(x: 3, y: 0.5)); p.addLine(to: CGPoint(x: G.width - 3, y: 0.5)) },
+                       with: .color(.white.opacity(0.35 + 0.2 * Double(-t.y))), lineWidth: 0.5)
+            all.stroke(Path { p in p.move(to: CGPoint(x: 3, y: G.height - 0.4)); p.addLine(to: CGPoint(x: G.width - 3, y: G.height - 0.4)) },
+                       with: .color(.black.opacity(0.35)), lineWidth: 0.6)
+        }
+        .allowsHitTesting(false)
+    }
+}

@@ -17,6 +17,10 @@ targets:
     sources:
       - path: App/Sources
       - path: App/Resources
+        excludes: ["Skin/**", "Skin"]
+      - path: App/Resources/Skin
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.micallb.spindle

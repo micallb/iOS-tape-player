@@ -1,0 +1,165 @@
+import SwiftUI
+
+/// Write the label, choose the shell and formulation, and decide where side A ends.
+struct TapeEditor: View {
+    @State var draft: Tape
+    let isNew: Bool
+    var onDone: (() -> Void)?
+
+    @Environment(\.dismiss) var dismiss
+    @Environment(TapeLibrary.self) var library
+    @Environment(DeckController.self) var deck
+    @State var previewSide: Side = .a
+
+    init(draft: Tape, isNew: Bool, onDone: (() -> Void)? = nil) {
+        _draft = State(initialValue: draft)
+        self.isNew = isNew
+        self.onDone = onDone
+    }
+
+    private var allTracks: [TrackRef] { draft.sideA + draft.sideB }
+    private var longestSide: Double { max(draft.musicLength(.a), draft.musicLength(.b)) }
+    private var neededMinutes: Double { Tape.standardMinutes(fitting: longestSide) }
+
+    private var lengthOptions: [Double] {
+        var opts = Set([23.0, 30, 45, 60].filter { $0 >= neededMinutes })
+        opts.insert(neededMinutes)
+        opts.insert(draft.minutesPerSide)
+        return opts.sorted()
+    }
+
+    private var splitBinding: Binding<Int> {
+        Binding(get: { draft.sideA.count }, set: { n in
+            let all = allTracks
+            let k = min(max(0, n), all.count)
+            draft.sideA = Array(all.prefix(k))
+            draft.sideB = Array(all.dropFirst(k))
+            fitLength()
+        })
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                CassetteView(tape: draft, side: previewSide)
+                    .shadow(color: .black.opacity(0.5), radius: 10, y: 6)
+                    .padding(.vertical, 10)
+                    .onTapGesture { withAnimation { previewSide = previewSide.flipped } }
+                    .listRowBackground(Color(white: 0.12))
+            } footer: {
+                Text("Tap the cassette to see side \(previewSide.flipped.letter).")
+            }
+
+            Section("Label") {
+                TextField("Title", text: $draft.title)
+                TextField("Artist", text: $draft.artist)
+                Picker("Pen", selection: $draft.ink) {
+                    ForEach(InkStyle.allCases) { Text($0.name).tag($0) }
+                }
+                Picker("Label", selection: $draft.label) {
+                    ForEach(LabelStyle.allCases) { Text($0.name).tag($0) }
+                }
+            }
+
+            Section("Cassette") {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(ShellStyle.allCases) { s in
+                            VStack(spacing: 4) {
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(s.color.opacity(max(0.45, s.opacity)))
+                                    .frame(width: 44, height: 28)
+                                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(draft.shell == s ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: draft.shell == s ? 3 : 1))
+                                Text(s.name).font(.caption2)
+                            }
+                            .onTapGesture { draft.shell = s }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                Picker("Formulation", selection: $draft.tapeType) {
+                    ForEach(TapeType.allCases) { Text("Type \($0.roman) · \($0.name)").tag($0) }
+                }
+                Picker("Length", selection: $draft.minutesPerSide) {
+                    ForEach(lengthOptions, id: \.self) { m in
+                        Text("C\(Int((m * 2).rounded())) · \(Int(m)) min a side").tag(m)
+                    }
+                }
+            }
+
+            Section {
+                Stepper("Side A ends after song \(draft.sideA.count)", value: splitBinding, in: 0...allTracks.count)
+                Button("Balance the two sides") { splitBinding.wrappedValue = Tape.balancedSplit(allTracks) }
+            } header: {
+                Text("Sides")
+            } footer: {
+                Text("Side A \(draft.musicLength(.a).mmss) · Side B \(draft.musicLength(.b).mmss). Anything left over at the end of a side is blank tape, just like a real recording.")
+            }
+
+            trackSection(.a)
+            trackSection(.b)
+        }
+        .navigationTitle(isNew ? "Label your tape" : "Edit tape")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { finish() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(isNew ? "Save" : "Done") { save() }
+                    .disabled(allTracks.isEmpty)
+            }
+        }
+        .onAppear { if draft.minutesPerSide < neededMinutes { fitLength() } }
+    }
+
+    private func trackSection(_ side: Side) -> some View {
+        Section("Side \(side.letter)") {
+            let tracks = draft.tracks(side)
+            if tracks.isEmpty {
+                Text("Blank").foregroundStyle(.secondary)
+            }
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+                HStack {
+                    Text("\(i + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 22, alignment: .leading)
+                    VStack(alignment: .leading) {
+                        Text(t.title).lineLimit(1)
+                        if !t.artist.isEmpty { Text(t.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    }
+                    Spacer()
+                    Text(t.duration.mmss).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            .onDelete { idx in
+                if side == .a { draft.sideA.remove(atOffsets: idx) } else { draft.sideB.remove(atOffsets: idx) }
+                fitLength()
+            }
+            .onMove { from, to in
+                if side == .a { draft.sideA.move(fromOffsets: from, toOffset: to) } else { draft.sideB.move(fromOffsets: from, toOffset: to) }
+            }
+        }
+    }
+
+    private func fitLength() {
+        if draft.minutesPerSide < neededMinutes || isNew {
+            draft.minutesPerSide = neededMinutes
+        }
+    }
+
+    private func save() {
+        if draft.title.trimmingCharacters(in: .whitespaces).isEmpty { draft.title = "Untitled" }
+        draft.wound = min(draft.wound, draft.sideLength)
+        if isNew {
+            library.add(draft)
+            if deck.transport == .stopped { deck.insert(draft) }
+        } else {
+            library.update(draft)
+            deck.tapeEdited(draft)
+        }
+        finish()
+    }
+
+    private func finish() {
+        if let onDone { onDone() } else { dismiss() }
+    }
+}

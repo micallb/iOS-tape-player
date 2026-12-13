@@ -1,0 +1,136 @@
+import SwiftUI
+import UIKit
+import CoreMotion
+import Observation
+
+/// Optional photographic artwork. Any PNG placed in App/Resources/Skin replaces the
+/// procedurally drawn version of that part (see ASSETS.md for the list and prompts).
+enum Skin {
+    private static var cache: [String: UIImage] = [:]
+    private static var missing: Set<String> = []
+
+    static func image(_ name: String) -> UIImage? {
+        if let img = cache[name] { return img }
+        if missing.contains(name) { return nil }
+        let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Skin")
+            ?? Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "Skin")
+        guard let url, let img = UIImage(contentsOfFile: url.path) else {
+            missing.insert(name)
+            return nil
+        }
+        cache[name] = img
+        return img
+    }
+
+    static func has(_ name: String) -> Bool { image(name) != nil }
+}
+
+/// Generated textures used when no photographic skin is supplied.
+enum Texture {
+    private static var cache: [String: UIImage] = [:]
+
+    /// Fine grain noise (tiles). Gives paper, plastic and paint a physical surface.
+    static func noise(size: Int = 192, alpha: CGFloat = 1) -> UIImage {
+        let key = "noise\(size)\(alpha)"
+        if let img = cache[key] { return img }
+        var bytes = [UInt8](repeating: 0, count: size * size * 4)
+        var seed: UInt32 = 0x9E37_79B9
+        for i in 0..<(size * size) {
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            let v = UInt8(truncatingIfNeeded: seed >> 24)
+            bytes[i * 4] = v
+            bytes[i * 4 + 1] = v
+            bytes[i * 4 + 2] = v
+            bytes[i * 4 + 3] = UInt8(255 * alpha)
+        }
+        let img = makeImage(bytes, size, size)
+        cache[key] = img
+        return img
+    }
+
+    /// Brushed aluminium: thousands of fine horizontal scratches.
+    static func brushedMetal() -> UIImage {
+        if let img = Skin.image("brushed_metal") { return img }
+        if let img = cache["brushed"] { return img }
+        let w = 900, h = 900
+        let img = UIGraphicsImageRenderer(size: CGSize(width: w, height: h)).image { ctx in
+            let c = ctx.cgContext
+            c.setFillColor(UIColor(white: 0.78, alpha: 1).cgColor)
+            c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            var seed: UInt64 = 42
+            func rnd() -> CGFloat {
+                seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return CGFloat(seed >> 33) / CGFloat(UInt32.max >> 1)
+            }
+            for _ in 0..<9000 {
+                let y = rnd() * CGFloat(h)
+                let x = rnd() * CGFloat(w) - 200
+                let len = 120 + rnd() * 700
+                let light = rnd() > 0.5
+                c.setStrokeColor(UIColor(white: light ? 1 : 0, alpha: 0.025 + rnd() * 0.07).cgColor)
+                c.setLineWidth(0.4 + rnd() * 0.9)
+                c.move(to: CGPoint(x: x, y: y))
+                c.addLine(to: CGPoint(x: x + len, y: y + (rnd() - 0.5) * 0.6))
+                c.strokePath()
+            }
+        }
+        cache["brushed"] = img
+        return img
+    }
+
+    private static func makeImage(_ bytes: [UInt8], _ w: Int, _ h: Int) -> UIImage {
+        let data = Data(bytes) as CFData
+        let provider = CGDataProvider(data: data)!
+        let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+                         space: CGColorSpaceCreateDeviceRGB(),
+                         bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                         provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+        return UIImage(cgImage: cg)
+    }
+}
+
+/// Tilt of the phone, used to move specular highlights so plastic, glass and metal
+/// catch the light the way real surfaces do.
+@Observable
+final class MotionLight {
+    /// -1...1 each axis; (0, 0) is the phone held normally.
+    private(set) var tilt: CGPoint = .zero
+    private let manager = CMMotionManager()
+    @ObservationIgnored private var rest: CGPoint?
+
+    func start() {
+        guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive else { return }
+        manager.deviceMotionUpdateInterval = 1 / 30
+        manager.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
+            guard let self, let g = m?.gravity else { return }
+            let raw = CGPoint(x: g.x, y: g.y)
+            // Measure relative to however the user naturally holds the phone.
+            if self.rest == nil { self.rest = raw }
+            guard var rest = self.rest else { return }
+            rest.x += (raw.x - rest.x) * 0.004
+            rest.y += (raw.y - rest.y) * 0.004
+            self.rest = rest
+            let target = CGPoint(x: max(-1, min(1, (raw.x - rest.x) * 2.6)), y: max(-1, min(1, (raw.y - rest.y) * 2.6)))
+            self.tilt = CGPoint(x: self.tilt.x + (target.x - self.tilt.x) * 0.25,
+                                y: self.tilt.y + (target.y - self.tilt.y) * 0.25)
+        }
+    }
+
+    func stop() {
+        manager.stopDeviceMotionUpdates()
+        tilt = .zero
+    }
+}
+
+extension View {
+    /// Grain overlay that makes flat fills read as real material.
+    func grain(_ opacity: Double, blend: BlendMode = .overlay) -> some View {
+        overlay(
+            Image(uiImage: Texture.noise())
+                .resizable(resizingMode: .tile)
+                .opacity(opacity)
+                .blendMode(blend)
+                .allowsHitTesting(false)
+        )
+    }
+}
