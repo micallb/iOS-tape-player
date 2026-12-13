@@ -46,6 +46,14 @@ print(rs[-1]["identifier"] if rs else "")' "$type")
   xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 2>/dev/null || true
   xcrun simctl install "$udid" "$APP" || { echo "install failed $name" | tee -a "$OUT/log.txt"; return; }
   for spec in "$@"; do
+    if [ "$spec" = "unfold" ]; then
+      # Simulate opening the phone: cover screen off, inner screen on.
+      xcrun simctl io "$udid" screenConfig --display=1 power off >> "$OUT/log.txt" 2>&1 || true
+      xcrun simctl io "$udid" screenConfig --display=3 power on >> "$OUT/log.txt" 2>&1 || true
+      name="${name}open"
+      sleep 3
+      continue
+    fi
     mode="${spec%%:*}"; player="${spec##*:}"
     xcrun simctl launch "$udid" "$BUNDLE" -layoutMode "$mode" -playerID "$player" -browserMode rack -screenshotPlay YES >> "$OUT/log.txt" 2>&1
     sleep 10
@@ -66,7 +74,7 @@ import json,sys
 ts=[t["identifier"] for t in json.load(sys.stdin)["devicetypes"] if t["name"] in ("iPhone 18 Pro","iPhone 17 Pro","iPhone 17","iPhone 16 Pro")]
 print(ts[0] if ts else "")')
 echo "duo: $DUO phone: $PHONE" | tee -a "$OUT/log.txt"
-shoot duo "$DUO" auto:hotline79 auto:chrome80 auto:dragon82 portable:hotline79 portable:sports84
+shoot duo "$DUO" auto:hotline79 auto:chrome80 auto:dragon82 unfold auto:hotline79 auto:chrome80 auto:dragon82
 shoot phone "$PHONE" auto:gold83
 ls -la "$OUT" | tee -a "$OUT/log.txt"
 exit 0
