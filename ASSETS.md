@@ -161,12 +161,17 @@ Portrait 1024×1536
 > left, fine natural grain and a gentle satin finish. Moody, warm and low-key. Nothing on the
 > desk. Fills the whole frame.
 
-### `shelf_wood.png`: the tape shelf
+### `browser_surface.png`: what the tapes sit on (replaces the old wood)
 Portrait 1024×1536
 
-> Straight-on photo of the **back panel of a vintage teak record/tape shelf**, warm medium-brown
-> grain running horizontally, soft light from the upper left, slightly darker toward the edges.
-> Nothing on it. Fills the frame.
+> Top-down photo of **charcoal wool felt** laid flat on a studio table, the kind used to line a
+> record crate or a hi-fi rack: dense matte fibres with a faint fuzzy texture you can see up
+> close. One large soft light from the upper left falls off gently to near-black at the
+> lower right. No folds, no creases, nothing on it. Fills the frame.
+
+If you'd rather a different mood, use the same prompt with one of these surfaces instead:
+**black smoked acrylic with a soft reflection band**, **dark grey anodised aluminium plate**,
+or **worn black leather desk blotter**.
 
 ### `jcard_paper.png`: the tracklist card
 Square 1024×1024
@@ -174,6 +179,42 @@ Square 1024×1024
 > Flat, face-on scan of **off-white uncoated card stock** from a cassette J-card insert, warm
 > tone, visible paper fibre, one faint vertical fold crease down the middle. Blank: no lines,
 > no text. Fills the frame.
+
+---
+
+## Players (one body surface per model)
+
+Each player's body is drawn by the app (outline, keys, window, meters and speakers stay live).
+These images only replace the **surface material** of each model's body, so they're easy for
+ChatGPT to get right. Portrait 1024×1536, using this prompt with the material from the table:
+
+> Seamless, perfectly flat, face-on photo of **[MATERIAL]**, the exterior surface of a
+> [YEAR] [KIND]. Soft key light from the upper left, subtle large-scale tonal variation and a
+> few microscopic signs of use. **No buttons, holes, edges, seams, screws, text or logos.** The
+> surface fills the entire frame edge to edge.
+
+| File | Year · kind | Material |
+|---|---|---|
+| `player_hotline79.png` | 1979 portable cassette player | satin brushed aluminium, fine horizontal grain |
+| `player_pocket81.png` | 1981 portable cassette player | bright brushed aluminium, very fine grain |
+| `player_ten83.png` | 1983 portable cassette player | deep red anodised aluminium |
+| `player_gold83.png` | 1983 portable cassette player | champagne-gold anodised aluminium, fine brushing |
+| `player_sports84.png` | 1984 sports cassette player | sunflower-yellow ABS plastic, light texture |
+| `player_fieldpro84.png` | 1984 professional cassette recorder | black textured ABS plastic, fine stipple |
+| `player_mirror85.png` | 1985 slim cassette player | mirror-polished chrome, soft studio reflections only |
+| `player_reporter80.png` | 1980 field cassette recorder | satin brushed aluminium, slightly warm |
+| `player_titanium89.png` | 1989 flagship cassette player | titanium-grey anodised aluminium |
+| `player_slim91.png` | 1991 ultra-slim cassette player | pale champagne-silver anodised aluminium |
+| `player_clear98.png` | 1998 cassette player | translucent cobalt-blue plastic with circuit board faintly visible behind |
+| `player_first87.png` | 1987 children's cassette player | glossy primary-red ABS plastic |
+| `player_playroom80.png` | 1980 children's tape recorder | cream ABS plastic, slightly glossy |
+| `player_chrome80.png` | 1980 boombox | satin brushed aluminium |
+| `player_giant83.png` | 1983 boombox | dark gunmetal brushed aluminium |
+| `player_street85.png` | 1985 boombox | gloss black piano-finish plastic |
+| `player_bass93.png` | 1993 boombox | charcoal matte plastic with a soft rubbery texture |
+| `player_dragon82.png` | 1982 hi-fi cassette deck | black anodised aluminium, fine brushing |
+| `player_silver79.png` | 1979 hi-fi cassette deck | silver brushed aluminium, horizontal grain |
+| `player_es88.png` | 1988 hi-fi cassette deck | graphite-black anodised aluminium |
 
 ---
 

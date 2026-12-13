@@ -125,7 +125,9 @@ private struct BoomboxFace: View {
             }
         }
         .padding(fullBleed ? 6 : 0)
-        .background(fullBleed ? Color.black.ignoresSafeArea() : nil)
+        .background {
+            if fullBleed { Color.black.ignoresSafeArea() }
+        }
     }
 }
 

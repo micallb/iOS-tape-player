@@ -351,12 +351,12 @@ enum Originals {
 
     /// One pass over tapes recorded before this feature existed.
     static func backfill(library: TapeLibrary, deck: DeckController, onFound: @escaping (Tape) -> Void) {
-        guard !running else { return }
-        running = true
+        guard !Originals.running else { return }
+        Originals.running = true
         Task { @MainActor in
-            defer { running = false }
+            defer { Originals.running = false }
             for tape in library.tapes where tape.originalChecked == nil && tape.original == nil {
-                if await autoMatch(tape.id, library: library, deck: deck), let t = library.tape(tape.id) { onFound(t) }
+                if await Originals.autoMatch(tape.id, library: library, deck: deck), let t = library.tape(tape.id) { onFound(t) }
             }
         }
     }
