@@ -73,17 +73,28 @@ struct PhotoFace: View {
             }
             .padding(.horizontal, 4)
             Spacer(minLength: 0)
-            PhotoPlate(assets: assets, onEmptyTap: showTapes ?? {})
-                .aspectRatio(assets.layout.aspect, contentMode: .fit)
-                .frame(maxWidth: .infinity)
-                .layoutPriority(1)
+            // Walkmans whose keys are on their side edge (the blue TPS-L2, the gold WM-DD…)
+            // get the keys in a column beside the machine, where your thumb would find them.
+            let sideKeys = !keysOnPlate && assets.layout.aspect < 0.85 && assets.keyLayout != nil
+            HStack(alignment: .center, spacing: 14) {
+                PhotoPlate(assets: assets, onEmptyTap: showTapes ?? {})
+                    .aspectRatio(assets.layout.aspect, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                if sideKeys, let img = assets.keys, let layout = assets.keyLayout {
+                    PhotoKeyColumn(image: img, layout: layout)
+                        .frame(width: 66)
+                }
+            }
+            .layoutPriority(1)
             Spacer(minLength: 0)
             TrackStrip(style: m.display)
-            if !keysOnPlate {
+            if !keysOnPlate && !sideKeys {
+                // A fixed height, so the plate can never squeeze the keys away.
                 if let img = assets.keys, let layout = assets.keyLayout {
                     PhotoKeys(image: img, layout: layout)
                         .aspectRatio(layout.aspect, contentMode: .fit)
-                        .frame(maxWidth: .infinity, maxHeight: 110)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 88)
                 } else {
                     TransportKeys().frame(height: 70)
                 }
@@ -156,34 +167,15 @@ struct PhotoPlate: View {
     }
 }
 
-/// Photographed transport keys that go down when pressed, and stay down when the
-/// mechanism latches them.
-struct PhotoKeys: View {
-    let image: UIImage
-    let layout: KeyStripLayout
-    @Environment(DeckController.self) var deck
+/// What each of the five photographed keys does, and whether the mechanism holds it down.
+private struct KeyLogic {
+    let deck: DeckController
 
-    var body: some View {
-        GeometryReader { geo in
-            let s = geo.size
-            ZStack(alignment: .topLeading) {
-                ForEach(0..<5, id: \.self) { i in
-                    let r = frac(layout.keys[i], in: s)
-                    PhotoKey(image: image, strip: s, rect: r, label: label(i), latched: latched(i),
-                             down: { down(i) }, up: { up(i) })
-                        .frame(width: r.width, height: r.height)
-                        .offset(x: r.minX, y: r.minY)
-                }
-            }
-            .frame(width: s.width, height: s.height, alignment: .topLeading)
-        }
-    }
-
-    private func label(_ i: Int) -> String {
+    func label(_ i: Int) -> String {
         ["Stop / eject", "Rewind", "Play", "Fast forward", "Pause"][i]
     }
 
-    private func latched(_ i: Int) -> Bool {
+    func latched(_ i: Int) -> Bool {
         switch i {
         case 1: deck.transport == .rewind || deck.cue == -1
         case 2: deck.transport == .playing
@@ -193,7 +185,7 @@ struct PhotoKeys: View {
         }
     }
 
-    private func down(_ i: Int) {
+    func down(_ i: Int) {
         switch i {
         case 0: deck.pressStop()
         case 1: deck.pressRewind(down: true)
@@ -203,16 +195,74 @@ struct PhotoKeys: View {
         }
     }
 
-    private func up(_ i: Int) {
+    func up(_ i: Int) {
         if i == 1 { deck.pressRewind(down: false) }
         if i == 3 { deck.pressFastForward(down: false) }
     }
 }
 
+/// Photographed transport keys laid out as photographed (in a row, or stretched into a
+/// key slot cut in a plate). They go down when pressed and stay down when latched.
+struct PhotoKeys: View {
+    let image: UIImage
+    let layout: KeyStripLayout
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        let logic = KeyLogic(deck: deck)
+        GeometryReader { geo in
+            let s = geo.size
+            let kx = s.width / CGFloat(layout.size[0]), ky = s.height / CGFloat(layout.size[1])
+            ZStack(alignment: .topLeading) {
+                ForEach(0..<5, id: \.self) { i in
+                    let r = frac(layout.keys[i], in: s)
+                    PhotoKey(image: image, norm: layout.keys[i], strip: layout.size, kx: kx, ky: ky,
+                             label: logic.label(i), latched: logic.latched(i),
+                             down: { logic.down(i) }, up: { logic.up(i) })
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
+                }
+            }
+            .frame(width: s.width, height: s.height, alignment: .topLeading)
+        }
+    }
+}
+
+/// The same keys stacked in a column, for machines whose keys are on their edge.
+struct PhotoKeyColumn: View {
+    let image: UIImage
+    let layout: KeyStripLayout
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        let logic = KeyLogic(deck: deck)
+        GeometryReader { geo in
+            let w = geo.size.width
+            // Scale so the widest key fills the column.
+            let widest = layout.keys.prefix(5).map { $0[2] * layout.size[0] }.max() ?? 1
+            let k = w / CGFloat(widest)
+            VStack(spacing: 10) {
+                ForEach(0..<5, id: \.self) { i in
+                    let r = layout.keys[i]
+                    PhotoKey(image: image, norm: r, strip: layout.size, kx: k, ky: k,
+                             label: logic.label(i), latched: logic.latched(i),
+                             down: { logic.down(i) }, up: { logic.up(i) })
+                        .frame(width: CGFloat(r[2] * layout.size[0]) * k, height: CGFloat(r[3] * layout.size[1]) * k)
+                }
+            }
+            .frame(width: w, height: geo.size.height)
+        }
+    }
+}
+
 private struct PhotoKey: View {
     let image: UIImage
-    let strip: CGSize
-    let rect: CGRect
+    /// The key's rectangle as fractions of the strip, and the strip's size in pixels.
+    let norm: [Double]
+    let strip: [Double]
+    /// Points per strip pixel, horizontally and vertically.
+    let kx: CGFloat
+    let ky: CGFloat
     let label: String
     let latched: Bool
     let down: () -> Void
@@ -221,15 +271,18 @@ private struct PhotoKey: View {
 
     var body: some View {
         let isDown = pressed || latched
+        let sw = CGFloat(strip[0]) * kx, sh = CGFloat(strip[1]) * ky
+        let x = CGFloat(norm[0]) * sw, y = CGFloat(norm[1]) * sh
+        let w = CGFloat(norm[2]) * sw, h = CGFloat(norm[3]) * sh
         Image(uiImage: image)
             .resizable()
-            .frame(width: strip.width, height: strip.height)
-            .offset(x: -rect.minX, y: -rect.minY)
-            .frame(width: rect.width, height: rect.height, alignment: .topLeading)
+            .frame(width: sw, height: sh)
+            .offset(x: -x, y: -y)
+            .frame(width: w, height: h, alignment: .topLeading)
             .clipped()
             .brightness(isDown ? -0.09 : 0)
             .scaleEffect(isDown ? 0.975 : 1, anchor: .bottom)
-            .offset(y: isDown ? rect.height * 0.06 : 0)
+            .offset(y: isDown ? h * 0.06 : 0)
             .shadow(color: .black.opacity(isDown ? 0.25 : 0.55), radius: isDown ? 1 : 3, y: isDown ? 1 : 3)
             .contentShape(Rectangle())
             .gesture(

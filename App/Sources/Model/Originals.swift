@@ -14,12 +14,21 @@ struct OriginalRelease: Codable, Hashable {
     var images: [OriginalImage]
     /// Song titles per side as printed on the original ("A1", "A2", … "B1").
     var sideTitles: [[String]]?
+    /// Imagined by Gemini (no real cassette edition was found or used).
+    var imagined: Bool?
+    /// Short notes to read alongside the J-card: the scene, this pressing, its legacy…
+    var cards: [ReleaseCard]?
 
     var year: String? { date.flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil } }
     var summary: String {
         [year, label, catalog, country].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
-    var pageURL: URL? { URL(string: "https://musicbrainz.org/release/\(mbid)") }
+    var pageURL: URL? { imagined == true ? nil : URL(string: "https://musicbrainz.org/release/\(mbid)") }
+}
+
+struct ReleaseCard: Codable, Hashable {
+    var title: String
+    var body: String
 }
 
 struct OriginalImage: Codable, Hashable {
@@ -91,7 +100,7 @@ struct OriginalCandidate: Identifiable, Hashable {
 /// an honest User-Agent, both of which are kept here.
 @MainActor
 enum Originals {
-    static let userAgent = "Spindle/1.3 ( https://github.com/micallb/iOS-tape-player )"
+    static let userAgent = "Spindle/1.4 ( https://github.com/micallb/iOS-tape-player )"
     private static var lastRequest = Date.distantPast
     private static var running = false
 
@@ -372,7 +381,7 @@ enum Originals {
     }
 
     /// Don't reshuffle the sides under a tape that is playing; the rest still applies.
-    private static func keepingSides(_ t: Tape, from old: Tape) -> Tape {
+    static func keepingSides(_ t: Tape, from old: Tape) -> Tape {
         var t = t
         t.sideA = old.sideA; t.sideB = old.sideB; t.minutesPerSide = old.minutesPerSide
         t.wound = old.wound; t.faceUp = old.faceUp; t.reversed = old.reversed

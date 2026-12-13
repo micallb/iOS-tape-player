@@ -33,6 +33,7 @@ struct CatalogView: View {
     @State var showNew = false
     @State var editing: Tape?
     @State var liner: Tape?
+    @State var imagining: Tape?
     @State var confirmDelete: Tape?
 
     private var filtered: [Tape] {
@@ -72,6 +73,21 @@ struct CatalogView: View {
         .sheet(isPresented: $showNew) { NewTapeFlow() }
         .sheet(item: $editing) { tape in NavigationStack { TapeEditor(draft: tape, isNew: false) } }
         .sheet(item: $liner) { tape in LinerNotesView(tape: tape) }
+        .sheet(item: $imagining) { tape in
+            ImagineView(tape: tape) { dressed in
+                let current = library.tape(dressed.id) ?? tape
+                if deck.tape?.id == dressed.id, deck.transport != .stopped {
+                    // Playing: keep the sides as they are so the music doesn't jump.
+                    let gentle = Originals.keepingSides(dressed, from: current)
+                    library.update(gentle)
+                    deck.tapeEdited(gentle)
+                } else {
+                    library.update(dressed)
+                    if deck.tape?.id == dressed.id { deck.tapeEdited(dressed) }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { liner = library.tape(dressed.id) }
+            }
+        }
         .confirmationDialog("Delete \"\(confirmDelete?.title ?? "")\"?",
                             isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
                             titleVisibility: .visible) {
@@ -96,6 +112,7 @@ struct CatalogView: View {
             },
             edit: { editing = $0 },
             liner: { liner = $0 },
+            imagine: { imagining = $0 },
             rewind: { tape in
                 var t = tape
                 t.wound = 0; t.faceUp = .a; t.reversed = false
@@ -188,6 +205,7 @@ struct TapeActions {
     var load: (Tape, Bool) -> Void
     var edit: (Tape) -> Void
     var liner: (Tape) -> Void
+    var imagine: (Tape) -> Void
     var rewind: (Tape) -> Void
     var delete: (Tape) -> Void
     var new: () -> Void
@@ -199,6 +217,9 @@ struct TapeMenu: View {
     var body: some View {
         Button { actions.load(tape, true) } label: { Label("Load & play", systemImage: "play.fill") }
         Button { actions.liner(tape) } label: { Label("Liner notes", systemImage: "doc.richtext") }
+        Button { actions.imagine(tape) } label: {
+            Label(tape.original?.imagined == true ? "Imagine the original again" : "Imagine the original", systemImage: "wand.and.stars")
+        }
         Button { actions.edit(tape) } label: { Label("Edit label & sides", systemImage: "pencil") }
         Button { actions.rewind(tape) } label: { Label("Rewind to start of side A", systemImage: "backward.end.alt") }
         Button(role: .destructive) { actions.delete(tape) } label: { Label("Delete tape", systemImage: "trash") }

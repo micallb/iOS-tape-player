@@ -143,6 +143,11 @@ final class TapeLibrary {
         return name
     }
 
+    func deleteImage(named name: String) {
+        artCache[name] = nil
+        try? FileManager.default.removeItem(at: artworkDir.appendingPathComponent(name))
+    }
+
     /// First scan of the original cassette whose type matches, e.g. "Front" or "Medium".
     func originalImage(for tape: Tape?, _ types: String...) -> UIImage? {
         guard let imgs = tape?.original?.images else { return nil }

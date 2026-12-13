@@ -145,6 +145,7 @@ final class DeckController {
         backend?.setVolume(Float(settings.volume))
         if let tape { backend?.applyTone(tape.tapeType, enabled: settings.tapeEQ) }
         if isRunning { backend?.setHiss(hissAmplitude) }
+        if transport == .playing && !isPaused && !runout { fx.startMotor(level: Float(settings.hiss)) }
         updateIdleTimer()
         updateNowPlaying()
     }
@@ -447,7 +448,7 @@ final class DeckController {
         let p = positionInSide
         if p < musicLength - 0.05 { backend?.play(at: p) }
         backend?.setHiss(hissAmplitude)
-        fx.startMotor()
+        fx.startMotor(level: Float(settings.hiss))
         updateNowPlaying()
         updateIdleTimer()
     }

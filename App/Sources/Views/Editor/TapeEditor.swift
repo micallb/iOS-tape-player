@@ -179,7 +179,19 @@ struct TapeEditor: View {
             if deck.transport == .stopped { deck.insert(draft) }
             if draft.original == nil, draft.label.isPrinted {
                 let id = draft.id
-                Task { _ = await Originals.autoMatch(id, library: library, deck: deck) }
+                Task {
+                    let found = await Originals.autoMatch(id, library: library, deck: deck)
+                    // No real edition: imagine one, if the user turned that on (Gemini only;
+                    // the ChatGPT route needs them).
+                    if !found, UserDefaults.standard.bool(forKey: "imagineAuto"), Gemini.apiKey != nil,
+                       let tape = library.tape(id), tape.original == nil,
+                       let dressed = try? await Imagine.run(tape, library: library, progress: { _ in }) {
+                        let current = library.tape(id) ?? tape
+                        let t = deck.tape?.id == id && deck.transport != .stopped ? Originals.keepingSides(dressed, from: current) : dressed
+                        library.update(t)
+                        if deck.tape?.id == id { deck.tapeEdited(t) }
+                    }
+                }
             }
         } else {
             library.update(draft)

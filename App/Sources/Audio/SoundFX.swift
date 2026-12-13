@@ -64,9 +64,11 @@ final class SoundFX {
         fade(wind, to: 0, duration: 0.18)
     }
 
-    func startMotor() {
+    /// The capstan motor's hum under the music. It's noise, so it follows the Tape hiss
+    /// setting (level 0...1) and is silent unless you ask for hiss.
+    func startMotor(level: Float) {
         guard let motor else { return }
-        fade(motor, to: volume * 0.16, duration: 0.3)
+        fade(motor, to: volume * 0.16 * max(0, min(1, level)), duration: 0.3)
     }
 
     func stopMotor() {

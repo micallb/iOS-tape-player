@@ -11,6 +11,7 @@ struct OriginalPicker: View {
     @State var searching = false
     @State var applying: String?
     @State var error: String?
+    @State var imagining = false
 
     var body: some View {
         List {
@@ -26,6 +27,13 @@ struct OriginalPicker: View {
             }
             if let error {
                 Section { Text(error).foregroundStyle(.secondary) }
+            }
+            Section {
+                Button { imagining = true } label: {
+                    Label(draft.original?.imagined == true ? "Imagine it again" : "Imagine the original with Gemini", systemImage: "wand.and.stars")
+                }
+            } footer: {
+                Text("No edition here, or none you like? Gemini can design the original cassette this album would have come out as: J-card, inside spread, label and notes.")
             }
             if !results.isEmpty {
                 Section("Cassette editions") {
@@ -47,6 +55,9 @@ struct OriginalPicker: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $imagining) {
+            ImagineView(tape: draft) { draft = $0 }
         }
         .navigationTitle("Original cassette")
         .navigationBarTitleDisplayMode(.inline)
@@ -90,8 +101,6 @@ struct LinerNotesView: View {
     var body: some View {
         NavigationStack {
             TabView {
-                JCardUnfolded(tape: tape)
-                    .padding(20)
                 ForEach(tape.original?.images ?? [], id: \.file) { img in
                     if let ui = library.image(named: img.file) {
                         VStack(spacing: 10) {
@@ -103,6 +112,12 @@ struct LinerNotesView: View {
                         .padding(20)
                     }
                 }
+                ForEach(tape.original?.cards ?? [], id: \.title) { card in
+                    ReleaseCardView(card: card, imagined: tape.original?.imagined == true)
+                        .padding(24)
+                }
+                JCardUnfolded(tape: tape)
+                    .padding(20)
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
             .background(CatalogBackground())
@@ -208,5 +223,43 @@ struct JCardUnfolded: View {
             .fixedSize()
         }
         .clipped()
+    }
+}
+
+
+/// One of an imagined release's notes, typed on an index card.
+struct ReleaseCardView: View {
+    let card: ReleaseCard
+    var imagined = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(card.title.uppercased())
+                    .font(.system(size: 13, weight: .black))
+                    .tracking(2)
+                    .foregroundStyle(Color(red: 0.7, green: 0.12, blue: 0.1))
+                Rectangle().fill(Color(red: 0.75, green: 0.2, blue: 0.2).opacity(0.5)).frame(height: 1)
+                Text(card.body)
+                    .font(.system(size: 16, weight: .regular, design: .serif))
+                    .foregroundStyle(Color(white: 0.12))
+                    .lineSpacing(5)
+                if imagined {
+                    Text("Imagined by Gemini")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color(white: 0.4))
+                        .padding(.top, 6)
+                }
+            }
+            .padding(22)
+            .frame(maxWidth: 520, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color(red: 0.98, green: 0.96, blue: 0.9))
+                    .shadow(color: .black.opacity(0.5), radius: 10, y: 6)
+            )
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 30)
+        }
     }
 }

@@ -24,6 +24,7 @@ struct CassetteView: View {
             CassetteInternals(tape: tape, side: side, motion: motion, live: live, onSpindles: onSpindles)
             CassetteShell(tape: tape, side: side, artwork: library.artwork(for: tape),
                           photo: tape?.label == .photo ? library.originalImage(for: tape, "Medium") : nil,
+                          labelArt: tape?.label == .original ? library.originalImage(for: tape, "Label") : nil,
                           palette: library.palette(for: tape))
                 .drawingGroup()
             CassetteGlass(shell: tape?.shell ?? .smoke)
@@ -284,6 +285,8 @@ struct CassetteShell: View {
     let side: Side
     let artwork: UIImage?
     var photo: UIImage? = nil
+    /// A printed label design (an imagined original's), laid on the label area.
+    var labelArt: UIImage? = nil
     var palette: TapePalette? = nil
 
     var body: some View {
@@ -368,6 +371,24 @@ struct CassetteShell: View {
         let labelPath = Path(roundedRect: lr, cornerRadius: 1.6).subtracting(CassettePaths.window())
         let pal = palette ?? TapePalette(background: Color(white: 0.92), accent: Color(red: 0.8, green: 0.15, blue: 0.1))
         let ink = pal.ink
+        if let labelArt {
+            // The printed label, with the window punched through and this side's letter.
+            var a = ctx
+            a.clip(to: labelPath.applying(CGAffineTransform(scaleX: s, y: s)))
+            a.draw(Image(uiImage: labelArt), in: CGRect(x: lr.minX * s, y: lr.minY * s, width: lr.width * s, height: lr.height * s))
+            c.stroke(CassettePaths.window(), with: .color(.black.opacity(0.3)), lineWidth: 0.3)
+            let artPal = TapePalette(image: labelArt)
+            let dot = CGRect(x: 11.6, y: 24.0, width: 7.2, height: 7.2)
+            c.fill(Path(ellipseIn: dot), with: .color(artPal.ink.opacity(0.85)))
+            ctx.draw(Text(side.letter).font(.system(size: 5.2 * s, weight: .black)).foregroundColor(artPal.isDark ? .black : .white),
+                     at: CGPoint(x: dot.midX * s, y: dot.midY * s))
+            var g = c
+            g.clip(to: labelPath)
+            g.opacity = 0.05
+            g.blendMode = .multiply
+            g.draw(Image(uiImage: Texture.noise()), in: lr)
+            return
+        }
         c.fill(labelPath, with: .color(pal.background))
         var deco = c
         deco.clip(to: labelPath)
