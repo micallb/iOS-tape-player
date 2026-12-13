@@ -104,6 +104,7 @@ jobs:
 
   screens:
     runs-on: xcode-27
+    timeout-minutes: 20
     if: github.event_name != 'pull_request'
     steps:
       - uses: actions/checkout@v4
