@@ -53,7 +53,7 @@ struct TapeEditor: View {
             Section("Label") {
                 TextField("Title", text: $draft.title)
                 TextField("Artist", text: $draft.artist)
-                Picker("Pen", selection: $draft.ink) {
+                Picker("Lettering", selection: $draft.ink) {
                     ForEach(InkStyle.allCases) { Text($0.name).tag($0) }
                 }
                 Picker("Label", selection: $draft.label) {

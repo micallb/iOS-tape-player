@@ -459,7 +459,7 @@ struct CassetteShell: View {
         }
         let lr = CassettePaths.labelRect()
         let labelPath = Path(roundedRect: lr, cornerRadius: 2.2).subtracting(CassettePaths.window())
-        let ink = tape?.ink ?? .ballpoint
+        let ink = tape?.ink ?? .typewriter
         let paper: Color
         switch style {
         case .classic, .stripes: paper = Color(red: 0.95, green: 0.92, blue: 0.84)
@@ -530,7 +530,7 @@ struct CassetteShell: View {
         g.blendMode = .multiply
         g.draw(Image(uiImage: Texture.noise()), in: lr)
 
-        // Printing & handwriting (drawn unscaled for crisp glyphs).
+        // Printing & lettering (drawn unscaled for crisp glyphs).
         let printColor: Color = style == .artwork && artwork == nil ? .black : (style == .kraft ? Color(red: 0.2, green: 0.13, blue: 0.08) : Color(red: 0.12, green: 0.12, blue: 0.14))
         func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
         ctx.draw(Text(side.letter).font(.system(size: 8.6 * s, weight: .heavy, design: .rounded)).foregroundColor(printColor.opacity(0.85)),
@@ -543,16 +543,16 @@ struct CassetteShell: View {
                     .foregroundColor(printColor.opacity(0.6)), at: P(G.width / 2, 43.4))
 
         let title = tape?.title ?? "Blank"
-        var hand = ctx
-        hand.translateBy(x: G.width / 2 * s, y: 12.6 * s)
-        hand.rotate(by: .degrees(-1.2))
-        hand.draw(Text(title).font(ink.font(5.8 * s)).foregroundColor(ink.color.opacity(0.9)),
-                  in: CGRect(x: -36 * s, y: -5 * s, width: 72 * s, height: 8 * s))
+        var line = ctx
+        line.translateBy(x: G.width / 2 * s, y: 12.4 * s)
+        // Label-maker strips are pressed on by hand, never quite straight; typing is.
+        if ink.isLabelTape { line.rotate(by: .degrees(-0.8)) }
+        line.letter(title, ink, size: (ink.isLabelTape ? 5.0 : 5.6) * s, maxWidth: 72 * s)
         if let artist = tape?.artist, !artist.isEmpty {
             var a = ctx
-            a.translateBy(x: G.width / 2 * s, y: 17.2 * s)
-            a.rotate(by: .degrees(-0.6))
-            a.draw(Text(artist).font(ink.font(3.4 * s)).foregroundColor(ink.color.opacity(0.75)), at: .zero)
+            a.translateBy(x: G.width / 2 * s, y: 17.6 * s)
+            if ink.isLabelTape { a.rotate(by: .degrees(0.5)) }
+            a.letter(artist, ink, size: (ink.isLabelTape ? 3.3 : 3.5) * s, maxWidth: 60 * s, opacity: 0.85)
         }
     }
 }

@@ -6,7 +6,7 @@ enum BrowserMode: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .rack: "books.vertical"
-        case .cases: "square.stack"
+        case .cases: "square.stack.3d.down.right"
         case .list: "list.bullet"
         case .now: "music.note.list"
         }
@@ -14,17 +14,20 @@ enum BrowserMode: String, CaseIterable, Identifiable {
     var name: String {
         switch self {
         case .rack: "Rack"
-        case .cases: "Cases"
+        case .cases: "Crate"
         case .list: "List"
         case .now: "Songs on the tape in the deck"
         }
     }
 }
 
-/// Your tapes: a rack of spines to pull from, a carousel of cases, or a plain list.
-/// Tap (or drag onto the player) to load.
+/// Your tapes: a rack of spines to pull from, a crate of cases to flick through, or a
+/// plain list. Tap (or drag onto the player) to load.
 struct CatalogView: View {
     var onPicked: () -> Void = {}
+    /// Beside the player on the opened Duo: the table under both is drawn once, behind
+    /// the whole screen, so the two halves read as one surface across the fold.
+    var studio = false
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
     @AppStorage("browserMode") var mode: BrowserMode = .rack
@@ -52,15 +55,12 @@ struct CatalogView: View {
             case .rack:
                 TapeRack(tapes: filtered, focused: $focused, actions: actions)
             case .cases:
-                GeometryReader { geo in
-                    let cardH = min(geo.size.height * 0.68, 420)
-                    let cardW = cardH * 0.64
-                    VStack(spacing: 14) {
-                        carousel(cardW: cardW, cardH: cardH, width: geo.size.width)
-                            .frame(height: cardH + 24)
-                        details
-                        Spacer(minLength: 0)
-                    }
+                if filtered.isEmpty {
+                    NewTapeCard { showNew = true }
+                        .frame(width: 180, height: 280)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    TapeCrate(tapes: filtered, focused: $focused, actions: actions)
                 }
             case .list:
                 TapeList(tapes: filtered, actions: actions)
@@ -69,7 +69,7 @@ struct CatalogView: View {
             }
         }
         .padding(.top, 14)
-        .background(CatalogBackground())
+        .background { if !studio { CatalogBackground() } }
         .sheet(isPresented: $showNew) { NewTapeFlow() }
         .sheet(item: $editing) { tape in NavigationStack { TapeEditor(draft: tape, isNew: false) } }
         .sheet(item: $liner) { tape in LinerNotesView(tape: tape) }
@@ -158,46 +158,6 @@ struct CatalogView: View {
         }
         .padding(.horizontal, 16)
     }
-
-    // MARK: cases
-
-    private func carousel(cardW: CGFloat, cardH: CGFloat, width: CGFloat) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 18) {
-                ForEach(filtered) { tape in
-                    TapeCaseView(tape: tape, loaded: deck.tape?.id == tape.id)
-                        .frame(width: cardW, height: cardH)
-                        .scrollTransition(axis: .horizontal) { content, phase in
-                            content
-                                .scaleEffect(phase.isIdentity ? 1 : 0.84)
-                                .opacity(phase.isIdentity ? 1 : 0.7)
-                                .rotation3DEffect(.degrees(phase.value * -28), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
-                        }
-                        .onTapGesture {
-                            if focused == tape.id { actions.load(tape, false) } else { withAnimation(.snappy) { focused = tape.id } }
-                        }
-                        .draggable(tape.id.uuidString) {
-                            TapeCaseView(tape: tape, loaded: false).frame(width: cardW * 0.6, height: cardH * 0.6)
-                        }
-                        .contextMenu { TapeMenu(tape: tape, actions: actions) }
-                        .id(tape.id)
-                }
-                NewTapeCard { showNew = true }
-                    .frame(width: cardW, height: cardH)
-            }
-            .scrollTargetLayout()
-            .padding(.vertical, 12)
-        }
-        .scrollTargetBehavior(.viewAligned)
-        .scrollPosition(id: $focused, anchor: .center)
-        .contentMargins(.horizontal, max(16, (width - cardW) / 2), for: .scrollContent)
-    }
-
-    @ViewBuilder private var details: some View {
-        if let id = focused, let tape = library.tape(id) {
-            TapeDetails(tape: tape, actions: actions).padding(.horizontal, 16)
-        }
-    }
 }
 
 /// What the browser views can ask for.
@@ -271,7 +231,9 @@ private struct TapeRack: View {
 
     var body: some View {
         GeometryReader { geo in
-            let rackW = max(200, min(geo.size.width - 28, 560))
+            // Leave room either side for a pulled case, so it never meets the panel's edge
+            // (beside the player that edge is the Duo's fold).
+            let rackW = max(200, min((geo.size.width - 40) / 1.12, 540))
             let spineH = max(38, min(58, rackW / 8.2))
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
@@ -307,6 +269,12 @@ private struct TapeRack: View {
                 }
                 .onAppear { if let f = focused { proxy.scrollTo(f, anchor: .center) } }
             }
+            // Fade the ends of the scroll into the table instead of cutting them off.
+            .mask(
+                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.035),
+                                       .init(color: .black, location: 0.95), .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            )
         }
     }
 }
@@ -391,7 +359,7 @@ struct TapeSpine: View {
     }
 }
 
-/// The J-card's spine: the scan of the original when there is one, else printed or handwritten.
+/// The J-card's spine: the scan of the original when there is one, else printed or lettered by hand.
 private struct SpineCard: View {
     let tape: Tape
     let width: CGFloat
@@ -435,14 +403,13 @@ private struct SpineCard: View {
             .background(pal.background)
         } else {
             HStack(spacing: 10) {
-                Text(tape.title)
-                    .font(tape.ink.font(h * 0.38))
-                    .foregroundStyle(tape.ink.color)
+                Lettering(text: tape.title, style: tape.ink, size: h * 0.34)
                     .lineLimit(1)
-                Text(tape.artist)
-                    .font(tape.ink.font(h * 0.27))
-                    .foregroundStyle(tape.ink.color.opacity(0.7))
-                    .lineLimit(1)
+                    .layoutPriority(1)
+                if !tape.artist.isEmpty {
+                    Lettering(text: tape.artist, style: tape.ink, size: h * 0.24, opacity: 0.8)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 4)
                 Text(tape.lengthName)
                     .font(.system(size: h * 0.18, weight: .heavy))
@@ -450,7 +417,7 @@ private struct SpineCard: View {
             }
             .padding(.horizontal, h * 0.3)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(red: 0.95, green: 0.92, blue: 0.84).grain(0.12, blend: .multiply))
+            .background(BlankCardStock())
         }
     }
 }
@@ -606,7 +573,7 @@ struct TapeCaseView: View {
     }
 }
 
-/// The text panel under the cover art: printed for album tapes, handwritten for mixtapes.
+/// The text panel under the cover art: printed for album tapes, typed or labelled for mixtapes.
 private struct CaseCardText: View {
     let tape: Tape
     let w: CGFloat
@@ -624,14 +591,13 @@ private struct CaseCardText: View {
                     .lineLimit(2)
                     .opacity(0.85)
             } else {
-                Text(tape.title)
-                    .font(tape.ink.font(w * 0.085))
-                    .foregroundStyle(tape.ink.color)
+                Lettering(text: tape.title, style: tape.ink, size: w * 0.08)
                     .lineLimit(2)
-                Text(tape.artist)
-                    .font(tape.ink.font(w * 0.06))
-                    .foregroundStyle(tape.ink.color.opacity(0.7))
-                    .lineLimit(1)
+                if !tape.artist.isEmpty {
+                    Lettering(text: tape.artist, style: tape.ink, size: w * 0.058, opacity: 0.8)
+                        .lineLimit(1)
+                        .padding(.top, tape.ink.isLabelTape ? 3 : 0)
+                }
             }
             Spacer(minLength: 0)
             HStack {
@@ -649,10 +615,8 @@ private struct CaseCardText: View {
         .background {
             if printed {
                 pal.background
-            } else if let skin = Skin.image("jcard_paper") {
-                Color.clear.overlay(Image(uiImage: skin).resizable().scaledToFill()).clipped()
             } else {
-                Color(red: 0.96, green: 0.93, blue: 0.86).grain(0.12, blend: .multiply)
+                BlankCardStock()
             }
         }
     }
@@ -699,7 +663,7 @@ private struct NewTapeCard: View {
         Button(action: action) {
             VStack(spacing: 10) {
                 Image(systemName: "plus").font(.system(size: 34, weight: .light))
-                Text("Record a tape").font(InkStyle.marker.font(18))
+                Text("Record a tape").font(.system(size: 16, weight: .semibold))
             }
             .foregroundStyle(.white.opacity(0.75))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -718,12 +682,18 @@ struct CatalogBackground: View {
                 if let skin = Skin.image("browser_surface") {
                     Image(uiImage: skin).resizable().scaledToFill()
                 } else {
-                    ZStack {
-                        Color(red: 0.075, green: 0.075, blue: 0.085)
-                        RadialGradient(colors: [Color(red: 0.32, green: 0.3, blue: 0.3).opacity(0.55), .clear],
-                                       center: UnitPoint(x: 0.4, y: 0.1), startRadius: 0, endRadius: 700)
-                        Color.clear.grain(0.2)
-                        RadialGradient(colors: [.clear, .black.opacity(0.55)], center: .center, startRadius: 200, endRadius: 900)
+                    // Scaled to whatever it covers, so on the opened Duo one pool of light
+                    // falls across both halves and the fold.
+                    GeometryReader { geo in
+                        let r = max(geo.size.width, geo.size.height)
+                        ZStack {
+                            Color(red: 0.075, green: 0.075, blue: 0.085)
+                            RadialGradient(colors: [Color(red: 0.32, green: 0.3, blue: 0.3).opacity(0.55), .clear],
+                                           center: UnitPoint(x: 0.45, y: 0.08), startRadius: 0, endRadius: r * 0.8)
+                            Color.clear.grain(0.2)
+                            RadialGradient(colors: [.clear, .black.opacity(0.55)], center: .center,
+                                           startRadius: r * 0.28, endRadius: r * 0.95)
+                        }
                     }
                 }
             }

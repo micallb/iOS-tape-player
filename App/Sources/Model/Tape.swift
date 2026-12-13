@@ -103,34 +103,53 @@ enum TapeType: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// How a home-made tape is lettered: typed, punched on a label maker or rubbed on
+/// letter by letter, the ways people who cared made a tape look finished.
 enum InkStyle: String, Codable, CaseIterable, Identifiable {
-    case ballpoint, marker, felt, pencil, typewriter
+    case typewriter, labelMaker, labelMakerRed, rubOn
     var id: String { rawValue }
+
+    /// Tapes from before 1.6 were handwritten (ballpoint, marker, felt-tip, pencil): they read as typed.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = InkStyle(rawValue: raw) ?? .typewriter
+    }
+
     var name: String {
         switch self {
-        case .ballpoint: "Blue ballpoint"
-        case .marker: "Black marker"
-        case .felt: "Red felt-tip"
-        case .pencil: "Pencil"
         case .typewriter: "Typewriter"
+        case .labelMaker: "Label maker, black tape"
+        case .labelMakerRed: "Label maker, red tape"
+        case .rubOn: "Rub-on letters"
         }
     }
+    /// What the lettering reads as from across the room: the ink, or the label-maker tape.
     var color: Color {
         switch self {
-        case .ballpoint: Color(red: 0.1, green: 0.17, blue: 0.5)
-        case .marker: Color(red: 0.07, green: 0.07, blue: 0.08)
-        case .felt: Color(red: 0.7, green: 0.1, blue: 0.12)
-        case .pencil: Color(red: 0.33, green: 0.33, blue: 0.35)
-        case .typewriter: Color(red: 0.12, green: 0.12, blue: 0.12)
+        case .typewriter: Color(red: 0.11, green: 0.11, blue: 0.13)
+        case .labelMaker: Color(red: 0.07, green: 0.07, blue: 0.08)
+        case .labelMakerRed: Color(red: 0.66, green: 0.08, blue: 0.1)
+        case .rubOn: Color(red: 0.05, green: 0.05, blue: 0.06)
         }
     }
+    var isLabelTape: Bool { self == .labelMaker || self == .labelMakerRed }
+    /// Colour of the letters themselves.
+    var letterColor: Color { isLabelTape ? Color(white: 0.95) : color }
     func font(_ size: CGFloat) -> Font {
         switch self {
-        case .ballpoint: .custom("Noteworthy-Bold", size: size)
-        case .marker: .custom("MarkerFelt-Wide", size: size)
-        case .felt: .custom("BradleyHandITCTT-Bold", size: size * 1.05)
-        case .pencil: .custom("Noteworthy-Light", size: size)
         case .typewriter: .custom("AmericanTypewriter", size: size * 0.86)
+        case .labelMaker, .labelMakerRed: .system(size: size * 0.78, weight: .heavy).width(.condensed)
+        case .rubOn: .custom("HelveticaNeue-CondensedBlack", size: size * 0.92)
+        }
+    }
+    /// Label makers and transfer sheets only came in capitals.
+    func text(_ s: String) -> String { self == .typewriter ? s : s.uppercased() }
+    /// Letter spacing, as a fraction of the size.
+    var tracking: CGFloat {
+        switch self {
+        case .typewriter: 0
+        case .labelMaker, .labelMakerRed: 0.09
+        case .rubOn: 0.03
         }
     }
 }
@@ -147,7 +166,7 @@ struct Tape: Codable, Identifiable, Hashable {
     var shell: ShellStyle = .smoke
     var label: LabelStyle = .classic
     var tapeType: TapeType = .metal
-    var ink: InkStyle = .ballpoint
+    var ink: InkStyle = .typewriter
     var artworkFile: String?
     var created = Date()
     /// The real cassette edition this tape is modelled on, if one was found.

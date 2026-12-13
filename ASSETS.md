@@ -173,12 +173,24 @@ If you'd rather a different mood, use the same prompt with one of these surfaces
 **black smoked acrylic with a soft reflection band**, **dark grey anodised aluminium plate**,
 or **worn black leather desk blotter**.
 
-### `jcard_paper.png`: the tracklist card
+### `jcard_blank.png`: blank J-card board (home-made tapes' cases and tracklist)
 Square 1024×1024
 
-> Flat, face-on scan of **off-white uncoated card stock** from a cassette J-card insert, warm
-> tone, visible paper fibre, one faint vertical fold crease down the middle. Blank: no lines,
-> no text. Fills the frame.
+> Flat, face-on scan of the **inside of a blank cassette J-card**: bright white coated card
+> board, very faint cool-grey printed ruled lines running across it about every 12% of the
+> height, and one thin dark-red printed rule along the very top edge. Clean, crisp, shop-bought
+> blank-tape insert, not notebook paper: no yellowing, no handwriting, no text, no logos. Fills
+> the frame edge to edge.
+
+### `crate_front.png`: the crate you flick through your cases in
+Wide 1600×400
+
+> Straight-on, perfectly orthographic photo of the **front board of a wooden record crate**:
+> one plank of sanded pine or birch plywood, warm honey-brown with a light satin oil finish,
+> fine long grain running horizontally, slightly softened edges with a little honest wear. A
+> rounded **hand-hold slot** routed through the middle, dark inside. The board fills the
+> entire frame edge to edge: no background, no top view, no sides of the crate. No text, logos
+> or stamps.
 
 ---
 
@@ -310,12 +322,27 @@ ChatGPT to get right. Portrait 1024×1536, using this prompt with the material f
 
 ---
 
-## App icon
+## App icons (picked in Settings → App icon)
 
-### `app_icon.png`
-Square 1024×1024
+The app ships with eight icons composed from the faceplate and cassette photos. Any of them
+can be replaced with ChatGPT art: save it as `app_icon_<name>.png` (`app_icon.png` for Classic)
+and send it with the next zip.
 
-> App icon: a **photoreal compact cassette** with a smoky grey shell and a cream paper label
-> with a red and navy stripe, centred on a deep charcoal background with soft studio light from
-> the upper left and a gentle floor shadow. The label is blank. Square image, no transparency,
-> no rounded corners (iOS adds them), no text.
+Paste once, then one line per icon:
+
+> For every image in this conversation: a **square 1024×1024 iOS app icon**, opaque, square
+> corners (iOS rounds them), no text, no logos, no brand names, no badges. Real studio product
+> photography of one object, centred, filling about 80% of the frame, lit by one large soft
+> light from the upper left with a soft contact shadow under it. The object must read clearly
+> at 60 pixels: strong silhouette, simple background. Photoreal materials, not a 3D render.
+
+| File | Icon |
+|---|---|
+| `app_icon.png` | A compact cassette with a smoky grey shell and a cream label with a red and navy stripe, on deep charcoal. |
+| `app_icon_ruby.png` | A translucent ruby-red cassette, tilted about 8°, white label with orange-yellow stripes, on a deep oxblood background. |
+| `app_icon_mint.png` | A pastel mint-green cassette with a kraft-paper label, tilted about -6°, on warm cream paper. |
+| `app_icon_amber.png` | A translucent amber cassette seen straight on, cream label, on dark chocolate brown. |
+| `app_icon_sport.png` | A rugged yellow 1984 sports personal cassette player with a round window and black rubber trim (debadged), on deep navy. |
+| `app_icon_blue.png` | A 1979 blue-and-silver personal cassette player with a small vertical window and side keys (debadged), on burnt orange. |
+| `app_icon_boombox.png` | A silver 1983 double-cassette boombox with two big speaker grilles and a carry handle (debadged), on brick red. |
+| `app_icon_gold.png` | A champagne-gold 1983 slim personal cassette player with a wide window (debadged), on black. |

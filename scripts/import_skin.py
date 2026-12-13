@@ -44,7 +44,8 @@ SPECS = {
     r"keys_[a-z0-9]+": ((1400, 1400), "keys"),
     r"browser_surface": ((1200, 1800), "opaque"),
     r"backdrop": ((1200, 1800), "opaque"),
-    r"jcard_paper": ((1000, 1000), "opaque"),
+    r"jcard_blank": ((1000, 1000), "opaque"),
+    r"crate_front": ((1600, 400), "opaque"),
     r"brushed_metal": ((900, 900), "opaque"),
 }
 
@@ -223,11 +224,25 @@ def main(src):
             continue
         stem = stem.replace("-", "_").replace(" ", "_")
         match = next(((pat, spec) for pat, spec in SPECS.items() if re.fullmatch(pat, stem)), None)
-        if name.lower() == "app_icon.png" or stem == "app_icon":
+        if stem == "app_icon":
             icon = Image.open(io.BytesIO(data)).convert("RGB").resize((1024, 1024), Image.LANCZOS)
             icon.save(os.path.join(ROOT, "App", "Resources", "Assets.xcassets", "AppIcon.appiconset", "icon-1024.png"))
             icon.resize((512, 512), Image.LANCZOS).save(os.path.join(ROOT, "docs", "icon.png"))
+            icon.resize((240, 240), Image.LANCZOS).save(os.path.join(OUT, "icon_classic.png"))
             done.append("app_icon")
+            continue
+        alt = re.fullmatch(r"app_icon_([a-z]+)", stem)
+        if alt:
+            # One of the alternate icons Settings offers (AppIcon-<Name>, see gen_alt_icons.py).
+            pretty = alt.group(1).capitalize()
+            d = os.path.join(ROOT, "App", "Resources", "Assets.xcassets", f"AppIcon-{pretty}.appiconset")
+            if not os.path.isdir(d):
+                skipped.append(name + " (no such icon in Settings)")
+                continue
+            icon = Image.open(io.BytesIO(data)).convert("RGB").resize((1024, 1024), Image.LANCZOS)
+            icon.save(os.path.join(d, "icon-1024.png"))
+            icon.resize((240, 240), Image.LANCZOS).save(os.path.join(OUT, f"icon_{alt.group(1)}.png"))
+            done.append(stem)
             continue
         if not match:
             skipped.append(name)

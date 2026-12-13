@@ -513,14 +513,14 @@ struct EngravedButton: View {
     }
 }
 
-/// Where the current song is shown: pencil on masking tape, a fluorescent display or an LCD.
+/// Where the current song is shown: a typed or labelled index strip, a fluorescent display or an LCD.
 struct TrackStrip: View {
     var style: DisplayKind = .maskingTape
     var onTap: (() -> Void)? = nil
     @Environment(DeckController.self) var deck
 
     var body: some View {
-        let ink = deck.tape?.ink ?? .ballpoint
+        let ink = deck.tape?.ink ?? .typewriter
         let text: String = {
             guard let tape = deck.tape else { return style == .maskingTape ? "no tape — tap the window" : "NO TAPE" }
             if let t = deck.currentTrackRef {
@@ -532,8 +532,7 @@ struct TrackStrip: View {
         HStack(spacing: 8) {
             switch style {
             case .maskingTape:
-                Text(number).font(ink.font(14)).foregroundStyle(ink.color.opacity(0.7))
-                Text(text).font(ink.font(16)).foregroundStyle(ink.color.opacity(0.9))
+                Lettering(text: number.isEmpty ? text : "\(number) \(text)", style: ink, size: 15)
                     .lineLimit(1).minimumScaleFactor(0.6)
             case .vfd:
                 let glow = Color(red: 0.4, green: 1, blue: 0.88)
@@ -564,18 +563,24 @@ struct TrackStrip: View {
         .padding(.horizontal, 12)
         .frame(height: 34)
         .background(background)
-        .rotationEffect(.degrees(style == .maskingTape ? -0.4 : 0))
-        .contentShape(Rectangle())
+                .contentShape(Rectangle())
         .onTapGesture { onTap?() }
     }
 
     @ViewBuilder private var background: some View {
         switch style {
         case .maskingTape:
-            Rectangle()
-                .fill(Color(red: 0.93, green: 0.88, blue: 0.74))
-                .grain(0.18, blend: .multiply)
-                .shadow(color: .black.opacity(0.3), radius: 1.5, y: 1)
+            // A white index strip slid into a clear plastic sleeve on the faceplate.
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(Color(red: 0.96, green: 0.955, blue: 0.94))
+                .grain(0.1, blend: .multiply)
+                .overlay(
+                    LinearGradient(stops: [.init(color: .white.opacity(0.55), location: 0), .init(color: .white.opacity(0.08), location: 0.45),
+                                           .init(color: .clear, location: 0.5), .init(color: .black.opacity(0.06), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                )
+                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.black.opacity(0.25), lineWidth: 0.6))
+                .shadow(color: .black.opacity(0.3), radius: 1.2, y: 0.8)
         case .vfd:
             RoundedRectangle(cornerRadius: 4)
                 .fill(Color(red: 0.02, green: 0.05, blue: 0.05))

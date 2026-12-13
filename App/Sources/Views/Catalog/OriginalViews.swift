@@ -186,9 +186,11 @@ struct JCardUnfolded: View {
                     .padding(10)
                     .background(pal.background)
                 } else {
-                    Text(tape.title).font(tape.ink.font(22)).foregroundStyle(tape.ink.color)
+                    Lettering(text: tape.title, style: tape.ink, size: 20)
+                        .multilineTextAlignment(.center)
+                        .padding(12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color(red: 0.96, green: 0.93, blue: 0.86))
+                        .background(BlankCardStock())
                 }
             }
         }

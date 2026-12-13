@@ -147,7 +147,7 @@ private struct StudioLayout: View {
                 let drawnW = family == .portable ? min(size.width * faceShare, size.height * 0.78) : size.width * faceShare
                 let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height), size.width * 0.36), size.width * 0.64) } ?? drawnW
                 HStack(spacing: 0) {
-                    CatalogView()
+                    CatalogView(studio: true)
                         .frame(width: size.width - faceW, height: size.height)
                     face
                         .padding(12)
@@ -157,7 +157,7 @@ private struct StudioLayout: View {
                 // …and the height its shape needs at full width.
                 let faceH = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: false, across: size.width), size.height * 0.34), size.height * 0.66) } ?? size.height * 0.56
                 VStack(spacing: 0) {
-                    CatalogView()
+                    CatalogView(studio: true)
                         .frame(width: size.width, height: size.height - faceH)
                     face
                         .padding(12)

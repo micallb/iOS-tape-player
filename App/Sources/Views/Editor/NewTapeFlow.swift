@@ -85,7 +85,7 @@ struct NewTapeFlow: View {
         } else {
             t.shell = [.smoke, .clear, .black, .white, .red, .cobalt].randomElement() ?? .smoke
             t.label = [.classic, .stripes, .kraft].randomElement() ?? .classic
-            t.ink = [.ballpoint, .marker, .felt].randomElement() ?? .ballpoint
+            t.ink = InkStyle.allCases.randomElement() ?? .typewriter
         }
         t.tapeType = .metal
         if let art = src.artwork { t.artworkFile = library.saveArtwork(art) }

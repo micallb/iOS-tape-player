@@ -39,6 +39,12 @@ struct SettingsView: View {
                     Text("Player")
                 }
 
+                Section {
+                    AppIconPicker()
+                } header: {
+                    Text("App icon")
+                }
+
                 Section("Deck") {
                     Picker("Auto reverse", selection: $s.autoReverse) {
                         ForEach(AutoReverseMode.allCases) { Text($0.name).tag($0) }
@@ -208,3 +214,76 @@ struct PlayerSwatch: View {
     }
 }
 
+
+/// The Home Screen icons Spindle ships with. Each name is an app icon set in the asset
+/// catalog (AppIcon-<Name>); Settings shows Skin/icon_<name>.png as its preview.
+enum AppIconChoice: String, CaseIterable, Identifiable {
+    case classic = "Classic", ruby = "Ruby", mint = "Mint", amber = "Amber",
+         sport = "Sport", blue = "Blue", boombox = "Boombox", gold = "Gold"
+    var id: String { rawValue }
+    /// nil is the primary icon.
+    var iconName: String? { self == .classic ? nil : "AppIcon-\(rawValue)" }
+    var preview: UIImage? { Skin.image("icon_\(rawValue.lowercased())") }
+
+    @MainActor static var current: AppIconChoice {
+        let name = UIApplication.shared.alternateIconName
+        return allCases.first { $0.iconName == name } ?? .classic
+    }
+}
+
+private struct AppIconPicker: View {
+    @State private var chosen: AppIconChoice = .classic
+    @State private var failed = false
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 14) {
+                ForEach(AppIconChoice.allCases) { icon in
+                    Button { choose(icon) } label: {
+                        VStack(spacing: 6) {
+                            Group {
+                                if let img = icon.preview {
+                                    Image(uiImage: img).resizable()
+                                } else {
+                                    Color.gray.opacity(0.3)
+                                }
+                            }
+                            .frame(width: 62, height: 62)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(chosen == icon ? Color.accentColor : .white.opacity(0.12), lineWidth: chosen == icon ? 3 : 0.5))
+                            .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+                            Text(icon.rawValue)
+                                .font(.caption2.weight(chosen == icon ? .bold : .regular))
+                                .foregroundStyle(chosen == icon ? .primary : .secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(icon.rawValue) icon")
+                    .accessibilityAddTraits(chosen == icon ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 6)
+        }
+        .onAppear { chosen = .current }
+        .alert("Couldn't change the icon", isPresented: $failed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("iOS didn't allow it just now. Try again in a moment.")
+        }
+    }
+
+    private func choose(_ icon: AppIconChoice) {
+        guard icon != chosen, UIApplication.shared.supportsAlternateIcons else { return }
+        let previous = chosen
+        chosen = icon
+        UIApplication.shared.setAlternateIconName(icon.iconName) { error in
+            if error != nil {
+                DispatchQueue.main.async {
+                    chosen = previous
+                    failed = true
+                }
+            }
+        }
+    }
+}
