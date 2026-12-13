@@ -1,8 +1,10 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
-/// "Imagine the original" for one tape: copy a prompt into your own ChatGPT, save the
-/// pictures it makes to Photos, pick them here and paste its details.
+/// "Imagine the original" for one tape, made in your own ChatGPT: one button copies the
+/// album art and the prompt and opens ChatGPT; ChatGPT hands back one zip; open it with
+/// Spindle (or import it here) and the tape is dressed.
 struct ImagineView: View {
     let tape: Tape
     let onDone: (Tape) -> Void
@@ -56,103 +58,116 @@ private struct ChatGPTImagine: View {
     let withInsert: Bool
     let onDone: (Tape) -> Void
     @Environment(TapeLibrary.self) var library
-    @State private var copied = false
-    @State private var details: [String: Any]?
-    @State private var detailsNote: String?
+    @Environment(\.openURL) var openURL
+    @State private var sent = false
+    @State private var importing = false
+    @State private var note: String?
     @State private var picks: [PhotosPickerItem] = []
-    @State private var front: UIImage?
-    @State private var inside: UIImage?
-    @State private var label: UIImage?
-    @State private var insert: UIImage?
+    @State private var more = false
+
+    private var prompt: String { Imagine.chatGPTPrompt(tape, insert: withInsert) }
 
     var body: some View {
         Section {
-            Button {
-                UIPasteboard.general.string = Imagine.chatGPTPrompt(tape, insert: withInsert)
-                copied = true
-            } label: {
-                Label(copied ? "Prompt copied" : "Copy the prompt", systemImage: copied ? "checkmark" : "doc.on.doc")
-            }
-            if let art = library.artwork(for: tape) {
-                ShareLink(item: Image(uiImage: art), preview: SharePreview("\(tape.title) artwork", image: Image(uiImage: art))) {
-                    Label("Share the album art to ChatGPT", systemImage: "photo")
-                }
-            }
-            Link(destination: URL(string: "https://chatgpt.com/")!) {
-                Label("Open ChatGPT", systemImage: "arrow.up.forward.app")
+            Button(action: send) {
+                Label(sent ? "Copied. Paste it in a new ChatGPT chat" : "Copy art & prompt, open ChatGPT",
+                      systemImage: sent ? "checkmark.circle.fill" : "paperplane.fill")
+                    .font(.headline)
             }
         } header: {
-            Text("1 · In ChatGPT")
+            Text("1 · Send to ChatGPT")
         } footer: {
-            Text("Paste the prompt in a new chat (attach the album art too, if you can). ChatGPT writes the details, then makes \(withInsert ? 4 : 3) pictures. Save each picture to Photos.")
+            Text("Copies the album art and the prompt together and opens ChatGPT. Start a new chat and paste: it writes the details, paints \(withInsert ? 4 : 3) pictures and gives you \(Imagine.packageName(tape)) to download. Your tape is saved first, so nothing is lost while you're away.")
         }
 
         Section {
-            PhotosPicker(selection: $picks, maxSelectionCount: 4, matching: .images) {
-                Label("Choose the pictures", systemImage: "photo.on.rectangle.angled")
+            Button { importing = true } label: {
+                Label("Import ChatGPT's zip", systemImage: "square.and.arrow.down.fill")
+                    .font(.headline)
             }
-            slot("J-card front", front) { front = nil }
-            slot("J-card unfolded", inside) { inside = nil }
-            slot("Shell label", label) { label = nil }
-            if withInsert || insert != nil { slot("Insert", insert) { insert = nil } }
-            Button {
-                if let text = UIPasteboard.general.string, let d = Imagine.parseDetails(text) {
-                    details = d
-                    let bits = [d["year"] as? String, d["label"] as? String, d["catalog"] as? String].compactMap { $0 }
-                    detailsNote = bits.isEmpty ? "Details pasted" : bits.joined(separator: " · ")
-                } else {
-                    detailsNote = "Copy ChatGPT's JSON block first (the copy button on the code block), then tap again."
-                }
-            } label: {
-                Label(details == nil ? "Paste the details" : "Details pasted", systemImage: details == nil ? "doc.on.clipboard" : "checkmark")
-            }
-            if let detailsNote { Text(detailsNote).font(.footnote).foregroundStyle(.secondary) }
+            if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
         } header: {
-            Text("2 · Back here")
+            Text("2 · Bring it back")
         } footer: {
-            Text("Pick all the pictures at once and Spindle sorts them by shape (tall is the front, wide is the unfolded card, square is the label). The details are optional but bring the side split, catalogue number and the notes.")
+            Text("Or skip this: in ChatGPT tap the zip, then Share › Spindle (or save it to Files and open it from there). Spindle finds this tape and dresses it by itself.")
         }
-        .onChange(of: picks) { _, items in Task { await load(items) } }
 
         Section {
-            Button {
-                let images = Imagine.saveImported(tape, front: front, inside: inside, label: label, insert: insert, library: library)
-                onDone(Imagine.assemble(tape, details: details ?? [:], images: images, library: library))
-            } label: {
-                Label("Use this original", systemImage: "wand.and.stars")
+            DisclosureGroup("More ways", isExpanded: $more) {
+                Button(action: shareBoth) {
+                    Label("Share art & prompt to the ChatGPT app", systemImage: "square.and.arrow.up")
+                }
+                PhotosPicker(selection: $picks, maxSelectionCount: 4, matching: .images) {
+                    Label("ChatGPT gave separate pictures: pick them from Photos", systemImage: "photo.on.rectangle.angled")
+                }
+                Button {
+                    UIPasteboard.general.string = prompt
+                    note = "Prompt copied (text only)."
+                } label: {
+                    Label("Copy the prompt only", systemImage: "doc.on.doc")
+                }
             }
-            .disabled(front == nil && inside == nil && label == nil && details == nil)
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.zip, .image, .json, .plainText],
+                      allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            use(Imagine.files(from: urls))
+        }
+        .onChange(of: picks) { _, items in Task { await loadPhotos(items) } }
+        .onReceive(NotificationCenter.default.publisher(for: .imaginedOriginalArrived)) { n in
+            // The zip was opened with Spindle from outside while this was showing.
+            if let t = n.object as? Tape, t.id == tape.id { onDone(t) }
         }
     }
 
-    private func slot(_ name: String, _ img: UIImage?, clear: @escaping () -> Void) -> some View {
-        HStack {
-            Text(name)
-            Spacer()
-            if let img {
-                Image(uiImage: img).resizable().scaledToFit().frame(height: 40)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
-                Button(role: .destructive, action: clear) { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
-            } else {
-                Text("—").foregroundStyle(.tertiary)
-            }
+    private func send() {
+        Imagine.willSend(tape, library: library)
+        var items: [[String: Any]] = []
+        if let art = library.artwork(for: tape), let jpg = art.jpegData(compressionQuality: 0.9) {
+            items.append([UTType.jpeg.identifier: jpg])
         }
+        items.append([UTType.utf8PlainText.identifier: prompt])
+        UIPasteboard.general.setItems(items)
+        sent = true
+        if let url = URL(string: "https://chatgpt.com/") { openURL(url) }
     }
 
-    /// Sort by shape: tall → front (then insert), wide → unfolded card, square → label.
-    private func load(_ items: [PhotosPickerItem]) async {
-        for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data) else { continue }
-            let aspect = img.size.width / max(img.size.height, 1)
-            if aspect < 0.85 {
-                if front == nil { front = img } else { insert = img }
-            } else if aspect > 1.2 {
-                inside = img
-            } else {
-                label = img
-            }
+    /// The system share sheet with the art and the prompt together (pick ChatGPT in it).
+    private func shareBoth() {
+        Imagine.willSend(tape, library: library)
+        var items: [Any] = [prompt]
+        if let art = library.artwork(for: tape) { items.insert(art, at: 0) }
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+              var top = scene.keyWindow?.rootViewController else { return }
+        while let next = top.presentedViewController { top = next }
+        sheet.popoverPresentationController?.sourceView = top.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
+        top.present(sheet, animated: true)
+    }
+
+    private func use(_ files: [String: Data]) {
+        guard !files.isEmpty else { note = "Couldn't read that file."; return }
+        let owner = Imagine.owner(of: files, library: library, fallback: library.tape(tape.id) ?? tape)
+        guard let base = owner, let t = Imagine.apply(files, to: base, library: library) else {
+            note = "Nothing Spindle can use in there: it needs details.json or the pictures."
+            return
+        }
+        onDone(t)
+    }
+
+    private func loadPhotos(_ items: [PhotosPickerItem]) async {
+        guard !items.isEmpty else { return }
+        var files: [String: Data] = [:]
+        for (i, item) in items.enumerated() {
+            if let data = try? await item.loadTransferable(type: Data.self) { files["photo-\(i).img"] = data }
         }
         picks = []
+        // ChatGPT's JSON, if it was copied, comes along from the clipboard.
+        if let text = UIPasteboard.general.string, Imagine.parseDetails(text) != nil {
+            files["details.json"] = Data(text.utf8)
+        }
+        use(files)
     }
 }

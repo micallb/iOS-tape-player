@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Write the label, choose the shell and formulation, and decide where side A ends.
 struct TapeEditor: View {
@@ -10,6 +11,9 @@ struct TapeEditor: View {
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
     @State var previewSide: Side = .a
+    @State private var waitingForChatGPT = false
+    @State private var importingZip = false
+    @State private var zipNote: String?
 
     init(draft: Tape, isNew: Bool, onDone: (() -> Void)? = nil) {
         _draft = State(initialValue: draft)
@@ -40,6 +44,18 @@ struct TapeEditor: View {
 
     var body: some View {
         Form {
+            if waitingForChatGPT {
+                Section {
+                    Button { importingZip = true } label: {
+                        Label("Import ChatGPT's zip", systemImage: "square.and.arrow.down.fill").font(.headline)
+                    }
+                    if let zipNote { Text(zipNote).font(.footnote).foregroundStyle(.secondary) }
+                } header: {
+                    Text("Waiting for ChatGPT")
+                } footer: {
+                    Text("Your imagined original for this tape: import \(Imagine.packageName(draft)) here, or open it with Spindle from ChatGPT or Files.")
+                }
+            }
             Section {
                 CassetteView(tape: draft, side: previewSide)
                     .shadow(color: .black.opacity(0.5), radius: 10, y: 6)
@@ -135,7 +151,39 @@ struct TapeEditor: View {
                     .disabled(allTracks.isEmpty)
             }
         }
-        .onAppear { if draft.minutesPerSide < neededMinutes { fitLength() } }
+        .onAppear {
+            if draft.minutesPerSide < neededMinutes { fitLength() }
+            waitingForChatGPT = Imagine.pendingTape == draft.id
+        }
+        .onChange(of: draft.original?.mbid) { _, _ in waitingForChatGPT = Imagine.pendingTape == draft.id }
+        .onReceive(NotificationCenter.default.publisher(for: .imaginedOriginalArrived)) { n in
+            // ChatGPT's zip was opened with Spindle while this tape was open here.
+            guard let t = n.object as? Tape, t.id == draft.id else { return }
+            take(t)
+        }
+        .fileImporter(isPresented: $importingZip, allowedContentTypes: [.zip, .image, .json],
+                      allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            let files = Imagine.files(from: urls)
+            if let t = Imagine.apply(files, to: draft, library: library) {
+                take(t)
+                zipNote = nil
+            } else {
+                zipNote = "Nothing Spindle can use in there: it needs details.json or the pictures."
+            }
+        }
+    }
+
+    /// Take an imagined original's dressing, keeping the label you've written.
+    private func take(_ t: Tape) {
+        draft.original = t.original
+        draft.originalChecked = t.originalChecked
+        draft.label = t.label
+        draft.shell = t.shell
+        draft.sideA = t.sideA
+        draft.sideB = t.sideB
+        fitLength()
+        waitingForChatGPT = false
     }
 
     private func trackSection(_ side: Side) -> some View {
@@ -174,8 +222,10 @@ struct TapeEditor: View {
     private func save() {
         if draft.title.trimmingCharacters(in: .whitespaces).isEmpty { draft.title = "Untitled" }
         draft.wound = min(draft.wound, draft.sideLength)
+        if Imagine.reopenDraft == draft.id { Imagine.reopenDraft = nil }
         if isNew {
-            library.add(draft)
+            // Already on the shelf if it was sent to ChatGPT while being recorded.
+            if library.tape(draft.id) != nil { library.update(draft) } else { library.add(draft) }
             if deck.transport == .stopped { deck.insert(draft) }
             if draft.original == nil, draft.label.isPrinted {
                 let id = draft.id
@@ -189,6 +239,7 @@ struct TapeEditor: View {
     }
 
     private func finish() {
+        if Imagine.reopenDraft == draft.id { Imagine.reopenDraft = nil }
         if let onDone { onDone() } else { dismiss() }
     }
 }

@@ -76,7 +76,18 @@ struct RootView: View {
             default: break
             }
         }
-        .onOpenURL { _ in Task { await adopt() } }
+        .onOpenURL { url in
+            if ["zip", "json"].contains(url.pathExtension.lowercased()) {
+                // ChatGPT's package for an imagined original, opened with Spindle.
+                if let t = Imagine.openPackage(url, library: library, deck: deck) {
+                    Task { await showToast("The imagined original of \(t.title) is on the tape") }
+                } else {
+                    Task { await showToast("That zip has no Spindle original in it") }
+                }
+            } else {
+                Task { await adopt() }
+            }
+        }
     }
 
     private func isExpanded(_ size: CGSize) -> Bool {

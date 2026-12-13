@@ -85,34 +85,159 @@ enum Imagine {
 
     // MARK: ChatGPT (no API key: made in the user's own ChatGPT, imported here)
 
-    /// One message to paste into ChatGPT: it asks for the details as JSON, then the
-    /// pictures one by one, in the sizes ChatGPT makes and the app knows how to read.
+    /// One message to paste into ChatGPT (with the album art): it writes the details,
+    /// paints the pictures and hands everything back as one zip for Spindle to open.
     static func chatGPTPrompt(_ tape: Tape, insert: Bool) -> String {
         let title = Originals.cleanTitle(tape.original?.title ?? tape.title)
         let artist = tape.original?.artist ?? tape.artist
+        let zip = packageName(tape)
+        let pictures = insert ? "front.png, inside.png, label.png and insert.png" : "front.png, inside.png and label.png"
         return """
         \(dossierPrompt(tape, title: title, artist: artist))
 
-        Step 1: reply with that JSON in a single code block, nothing else in that message.
+        The picture attached to this message (if any) is the album's artwork.
 
-        Step 2: then make these pictures, one per message, of this cassette's printed parts. Each must look \
-        like a genuine printed item from its year, scanned flat at high resolution: offset-print texture, slight \
-        ink misregistration, real paper fibre, crisp trimmed edges, faint age. Straight-on, no perspective, no \
-        mock-up, no hands, no table. Spell every word exactly. If I've attached the album artwork, reproduce it \
-        faithfully wherever the cover art appears.
-        1. J-CARD FRONT: portrait 1024×1536. The front panel of the J-card, filling the whole frame.
-        2. J-CARD UNFOLDED: landscape 1536×1024. The back flap, spine and inside fold-out side by side with fold \
-        lines: the full tracklist split into Side A and Side B as in your JSON, credits, label logo, catalogue \
-        number, ℗/© lines, noise-reduction and tape-type marks. Fills the whole frame.
-        3. SHELL LABEL: square 1024×1024. The paper label stuck on the cassette shell, laid flat and centred, \
-        about twice as wide as it is tall, filling the full width, on a flat pure magenta #FF00FF background \
-        above and below. Keep a plain dark rounded band across its middle (about the middle 60% of the width and \
-        35% of the height) where the cassette's window is punched; artist, title and label logo above it, small \
-        print below. No side letter, no shell, no screws, no reels.
-        \(insert ? "4. INSERT: portrait 1024×1536. An extra paper insert from the case (lyric sheet, fold-out poster or label catalogue slip of the era), filling the frame." : "")
+        Do all of this in one go, without asking me anything:
 
-        Make all \(insert ? 4 : 3) in a row without asking me questions.
+        STEP 1, the details: write that JSON, and add one more key to it: "spindle_tape": "\(tape.id.uuidString)".
+
+        STEP 2, the pictures: make these images of this cassette's printed parts. Each must look like a genuine \
+        printed item from its year, scanned flat at high resolution: offset-print texture, slight ink \
+        misregistration, real paper fibre, crisp trimmed edges, faint age. Straight-on, no perspective, no \
+        mock-up, no hands, no table. Spell every word exactly. Reproduce the attached artwork faithfully wherever \
+        the cover art appears.
+        front.png: J-CARD FRONT, portrait 1024×1536. The front panel of the J-card, filling the whole frame.
+        inside.png: J-CARD UNFOLDED, landscape 1536×1024. The back flap, spine and inside fold-out side by side \
+        with fold lines: the full tracklist split into Side A and Side B as in your JSON, credits, label logo, \
+        catalogue number, ℗/© lines, noise-reduction and tape-type marks. Fills the whole frame.
+        label.png: SHELL LABEL, square 1024×1024. The paper label stuck on the cassette shell, laid flat and \
+        centred, about twice as wide as it is tall, filling the full width, on a flat pure magenta #FF00FF \
+        background above and below. Keep a plain dark rounded band across its middle (about the middle 60% of \
+        the width and 35% of the height) where the cassette's window is punched; artist, title and label logo \
+        above it, small print below. No side letter, no shell, no screws, no reels.
+        \(insert ? "insert.png: INSERT, portrait 1024×1536. An extra paper insert from the case (lyric sheet, fold-out poster or label catalogue slip of the era), filling the frame." : "")
+
+        STEP 3, the package: with Python, put details.json (the JSON from step 1) and \(pictures) (the \
+        pictures from step 2, full resolution, exactly those file names) into ONE zip file named \(zip), and \
+        give me its download link. That zip is all I need. If Python can't reach the pictures, still give me \
+        the zip with details.json, then show the pictures so I can save them.
         """
+    }
+
+    /// The zip ChatGPT is asked to make for this tape.
+    static func packageName(_ tape: Tape) -> String { "spindle-\(tape.id.uuidString.prefix(8).lowercased()).zip" }
+
+    // MARK: waiting for ChatGPT
+
+    /// The tape a prompt was last sent to ChatGPT for, so its zip finds it again even
+    /// if Spindle was closed or the screens were reset meanwhile.
+    static var pendingTape: UUID? {
+        get { UserDefaults.standard.string(forKey: "imaginePendingTape").flatMap(UUID.init(uuidString:)) }
+        set { UserDefaults.standard.set(newValue?.uuidString, forKey: "imaginePendingTape") }
+    }
+    /// Set when the tape was still being recorded: the new-tape screen reopens its editor.
+    static var reopenDraft: UUID? {
+        get { UserDefaults.standard.string(forKey: "imagineReopenDraft").flatMap(UUID.init(uuidString:)) }
+        set { UserDefaults.standard.set(newValue?.uuidString, forKey: "imagineReopenDraft") }
+    }
+
+    /// Before leaving for ChatGPT: keep the tape safe (a tape still being recorded is
+    /// saved to the shelf) and remember who the zip is for.
+    static func willSend(_ tape: Tape, library: TapeLibrary) {
+        if library.tape(tape.id) == nil {
+            library.add(tape)
+            reopenDraft = tape.id
+        }
+        pendingTape = tape.id
+    }
+
+    // MARK: reading ChatGPT's files
+
+    /// Every file picked or opened, zips unpacked, by name.
+    static func files(from urls: [URL]) -> [String: Data] {
+        var out: [String: Data] = [:]
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else { continue }
+            if url.pathExtension.lowercased() == "zip" || data.starts(with: [0x50, 0x4B, 0x03, 0x04]) {
+                for (name, d) in ZipArchive.read(data) ?? [:] { out[name] = d }
+            } else {
+                out[url.lastPathComponent] = data
+            }
+        }
+        return out
+    }
+
+    /// The tape a package belongs to: the one it names, else the one waiting, else `fallback`.
+    static func owner(of files: [String: Data], library: TapeLibrary, fallback: Tape?) -> Tape? {
+        if let d = details(in: files), let s = d["spindle_tape"] as? String, let id = UUID(uuidString: s),
+           let t = library.tape(id) ?? (fallback?.id == id ? fallback : nil) {
+            return t
+        }
+        if let fallback { return fallback }
+        return pendingTape.flatMap { library.tape($0) }
+    }
+
+    /// Put an imagined original on a tape in the library (keeping the sides as they are
+    /// if it's playing, so the music doesn't jump) and tell any open editor.
+    static func commit(_ t: Tape, library: TapeLibrary, deck: DeckController) {
+        let current = library.tape(t.id) ?? t
+        if deck.tape?.id == t.id, deck.transport != .stopped {
+            let gentle = Originals.keepingSides(t, from: current)
+            library.update(gentle)
+            deck.tapeEdited(gentle)
+        } else {
+            library.update(t)
+            if deck.tape?.id == t.id { deck.tapeEdited(t) }
+        }
+        NotificationCenter.default.post(name: .imaginedOriginalArrived, object: library.tape(t.id) ?? t)
+    }
+
+    /// A zip opened with Spindle (from ChatGPT's download, Files or the share sheet).
+    static func openPackage(_ url: URL, library: TapeLibrary, deck: DeckController) -> Tape? {
+        let found = files(from: [url])
+        if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
+        guard let tape = owner(of: found, library: library, fallback: nil),
+              let t = apply(found, to: tape, library: library) else { return nil }
+        commit(t, library: library, deck: deck)
+        return t
+    }
+
+    static func details(in files: [String: Data]) -> [String: Any]? {
+        for (name, data) in files.sorted(by: { $0.key < $1.key }) {
+            let n = name.lowercased()
+            guard !n.contains("__macosx"), n.hasSuffix(".json") || n.hasSuffix(".txt") else { continue }
+            if let d = parseDetails(String(decoding: data, as: UTF8.self)) { return d }
+        }
+        return nil
+    }
+
+    /// Dress `tape` from ChatGPT's files: pictures sorted by name (front, inside, label,
+    /// insert), any unnamed ones by shape. Nil when there's nothing usable.
+    static func apply(_ files: [String: Data], to tape: Tape, library: TapeLibrary) -> Tape? {
+        var front: UIImage?, inside: UIImage?, label: UIImage?, insert: UIImage?
+        var loose: [UIImage] = []
+        for (name, data) in files.sorted(by: { $0.key < $1.key }) {
+            let n = (name as NSString).lastPathComponent.lowercased()
+            guard !name.lowercased().contains("__macosx"), !n.hasPrefix("."), let img = UIImage(data: data) else { continue }
+            if n.contains("front") || n.contains("cover") { front = img }
+            else if n.contains("inside") || n.contains("unfold") || n.contains("liner") || n.contains("spread") { inside = img }
+            else if n.contains("label") || n.contains("shell") { label = img }
+            else if n.contains("insert") || n.contains("lyric") || n.contains("poster") || n.contains("booklet") { insert = img }
+            else { loose.append(img) }
+        }
+        for img in loose {
+            let aspect = img.size.width / max(img.size.height, 1)
+            if aspect < 0.85 { if front == nil { front = img } else if insert == nil { insert = img } }
+            else if aspect > 1.2 { if inside == nil { inside = img } }
+            else if label == nil { label = img }
+        }
+        let d = details(in: files)
+        guard d != nil || front != nil || inside != nil || label != nil else { return nil }
+        let images = saveImported(tape, front: front, inside: inside, label: label, insert: insert, library: library)
+        if pendingTape == tape.id { pendingTape = nil }
+        return assemble(tape, details: d ?? [:], images: images, library: library)
     }
 
     /// The JSON details out of whatever was pasted (with or without ``` fences or chat around it).
@@ -179,4 +304,9 @@ enum Imagine {
         let rect = CGRect(x: (w - targetW) / 2, y: (h - targetH) / 2, width: targetW, height: targetH).integral
         return cg.cropping(to: rect).map { UIImage(cgImage: $0) }
     }
+}
+
+extension Notification.Name {
+    /// An imagined original arrived from outside (a zip opened with Spindle); object is the dressed Tape.
+    static let imaginedOriginalArrived = Notification.Name("imaginedOriginalArrived")
 }

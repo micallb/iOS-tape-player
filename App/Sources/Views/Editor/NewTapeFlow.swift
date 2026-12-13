@@ -35,10 +35,19 @@ struct NewTapeFlow: View {
             .navigationTitle("Record a tape")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        Imagine.reopenDraft = nil
+                        dismiss()
+                    }
+                }
             }
             .navigationDestination(item: $draft) { t in
                 TapeEditor(draft: t, isNew: true) { dismiss() }
+            }
+            .onAppear {
+                // Back from ChatGPT and the screens were reset: reopen the tape being recorded.
+                if draft == nil, let id = Imagine.reopenDraft, let t = library.tape(id) { draft = t }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: AudioImporter.audioTypes, allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result, !urls.isEmpty else { return }
