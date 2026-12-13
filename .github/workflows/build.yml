@@ -97,7 +97,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           touch build.log
-          { grep -nE "error:|fatal error" build.log | head -300; echo "-----"; tail -n 200 build.log; } > errors.txt || true
+          { grep -nE "error:|fatal error" build.log | head -300
+            echo "----- asset catalog / crashes"
+            grep -nE -B4 -A30 "actool|Terminating app|uncaught exception|NSInternalInconsistency" build.log | grep -v "DVTAssertions\|SimDevice native architecture\|^[0-9]*-Object:\|^[0-9]*-Method:\|^[0-9]*-Thread:\|^[0-9]*-Please file" | head -250
+            echo "----- tail"; tail -n 200 build.log | grep -v "SimDevice native architecture"; } > errors.txt || true
           gh release delete ci-log -y --cleanup-tag || true
           gh release create ci-log errors.txt --prerelease --target "$GITHUB_SHA" \
             --title "CI log (last failed build)" --notes "Build failed at ${GITHUB_SHA}. See errors.txt."
