@@ -59,7 +59,9 @@ struct PhotoFace: View {
         GeometryReader { geo in
             let inner = CGSize(width: geo.size.width - FaceMetrics.hPad(fullBleed) * 2,
                                height: geo.size.height - FaceMetrics.header - FaceMetrics.vPad(fullBleed))
-            let plan = FacePlan.best(for: assets, portable: m.family == .portable, in: inner)
+            // Handheld players may lie on their side; ones with a carrying handle stand up.
+            let canLieDown = m.family == .portable && !["first87", "playroom80"].contains(m.id)
+            let plan = FacePlan.best(for: assets, portable: canLieDown, in: inner)
             VStack(spacing: FaceMetrics.gap) {
                 header(m).frame(height: FaceMetrics.header - FaceMetrics.gap)
                 Group {
