@@ -114,9 +114,10 @@ private struct JCardInHand: View {
         v.frame(width: size.width, height: size.height)
             .clipped()
             .overlay(
-                LinearGradient(colors: [Color.white.opacity(0.12), Color.clear, Color.black.opacity(0.06)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .blendMode(BlendMode.screen)
+                Rectangle()
+                    .fill(LinearGradient(colors: [Color.white.opacity(0.12), Color.clear, Color.black.opacity(0.06)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .blendMode(.screen)
             )
             .overlay(Rectangle().strokeBorder(.black.opacity(0.2), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.55), radius: 14, y: 10)
