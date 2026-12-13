@@ -1,0 +1,583 @@
+import SwiftUI
+
+/// The face of the chosen player. It fills whatever it is given: the whole cover screen
+/// when the Duo is folded (the phone *is* the player), or its half of the inner screen.
+struct PlayerFace: View {
+    /// Full-bleed (cover screen) or a free-standing machine (inner screen).
+    var fullBleed: Bool
+    var showTapes: (() -> Void)? = nil
+    var showSettings: () -> Void = {}
+    @Environment(AppSettings.self) var settings
+
+    var body: some View {
+        Group {
+            switch settings.player.family {
+            case .portable: PortableFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+            case .boombox: BoomboxFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+            case .homeDeck: HomeDeckFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+            }
+        }
+        .id(settings.player.id)
+        .transition(.opacity)
+    }
+}
+
+// MARK: - Portable
+
+private struct PortableFace: View {
+    let fullBleed: Bool
+    let showTapes: (() -> Void)?
+    let showSettings: () -> Void
+    @Environment(AppSettings.self) var settings
+
+    var body: some View {
+        let m = settings.player
+        ZStack {
+            DeckHousing(cornerRadius: fullBleed ? 0 : 30)
+                .ignoresSafeArea()
+            if !fullBleed { CornerScrews() }
+            VStack(spacing: 12) {
+                FaceHeader(showTapes: showTapes, showSettings: showSettings)
+                if m.keysOnTop {
+                    TransportKeys().frame(height: 70)
+                }
+                if m.meters != .none {
+                    MeterBridge().frame(height: m.meters == .needles ? 66 : 44)
+                }
+                HStack(spacing: 10) {
+                    CassetteWindow(onEmptyTap: showTapes ?? {})
+                    VolumeColumn()
+                }
+                Panel(cornerRadius: 14) {
+                    VStack(spacing: 10) {
+                        HStack(spacing: 10) {
+                            if m.hotline { HotlineButton() }
+                            if m.counter { TapeCounter() }
+                            TrackStrip(style: m.display)
+                        }
+                        if !m.keysOnTop {
+                            TransportKeys().frame(height: 70)
+                        }
+                    }
+                    .padding(10)
+                }
+            }
+            .padding(.horizontal, fullBleed ? 14 : 20)
+            .padding(.top, fullBleed ? 6 : 20)
+            .padding(.bottom, fullBleed ? 8 : 18)
+        }
+    }
+}
+
+// MARK: - Boombox
+
+private struct BoomboxFace: View {
+    let fullBleed: Bool
+    let showTapes: (() -> Void)?
+    let showSettings: () -> Void
+    @Environment(AppSettings.self) var settings
+
+    var body: some View {
+        let m = settings.player
+        GeometryReader { geo in
+            let wide = geo.size.width > geo.size.height * 1.15
+            VStack(spacing: 0) {
+                CarryHandle().frame(height: wide ? 34 : 28).padding(.horizontal, geo.size.width * 0.16)
+                ZStack {
+                    DeckHousing(cornerRadius: fullBleed ? 18 : 28)
+                    if wide {
+                        let speaker = min(geo.size.height * 0.62, geo.size.width * 0.27)
+                        HStack(spacing: 14) {
+                            Speaker().frame(width: speaker, height: speaker)
+                            VStack(spacing: 10) {
+                                FaceHeader(showTapes: showTapes, showSettings: showSettings)
+                                if m.radio { RadioDial().frame(height: 30) }
+                                MeterBridge().frame(height: m.meters == .needles ? 54 : 40)
+                                CassetteWindow(allowVertical: false, onEmptyTap: showTapes ?? {})
+                                TrackStrip(style: m.display)
+                                TransportKeys().frame(height: 60)
+                            }
+                            Speaker().frame(width: speaker, height: speaker)
+                        }
+                        .padding(16)
+                    } else {
+                        VStack(spacing: 10) {
+                            FaceHeader(showTapes: showTapes, showSettings: showSettings)
+                            HStack(spacing: 12) {
+                                Speaker()
+                                if m.radio || m.meters != .none {
+                                    VStack(spacing: 8) {
+                                        if m.radio { RadioDial().frame(height: 28) }
+                                        MeterBridge()
+                                    }
+                                    .frame(maxWidth: geo.size.width * 0.3)
+                                }
+                                Speaker()
+                            }
+                            .frame(height: min(geo.size.width * 0.42, geo.size.height * 0.3))
+                            CassetteWindow(allowVertical: false, onEmptyTap: showTapes ?? {})
+                            TrackStrip(style: m.display)
+                            TransportKeys().frame(height: 64)
+                        }
+                        .padding(14)
+                    }
+                }
+            }
+        }
+        .padding(fullBleed ? 6 : 0)
+        .background(fullBleed ? Color.black.ignoresSafeArea() : nil)
+    }
+}
+
+// MARK: - Home deck
+
+private struct HomeDeckFace: View {
+    let fullBleed: Bool
+    let showTapes: (() -> Void)?
+    let showSettings: () -> Void
+    @Environment(AppSettings.self) var settings
+
+    var body: some View {
+        let m = settings.player
+        GeometryReader { geo in
+            let wide = geo.size.width > geo.size.height * 1.15
+            ZStack {
+                DeckHousing(cornerRadius: fullBleed ? 0 : 14)
+                    .ignoresSafeArea()
+                if !fullBleed { RackEars() }
+                VStack(spacing: 12) {
+                    FaceHeader(showTapes: showTapes, showSettings: showSettings)
+                    if wide {
+                        HStack(spacing: 14) {
+                            CassetteWindow(allowVertical: false, onEmptyTap: showTapes ?? {})
+                                .frame(width: geo.size.width * 0.48)
+                            VStack(spacing: 10) {
+                                Panel(cornerRadius: 8) { MeterBridge().padding(8) }
+                                HStack(spacing: 10) {
+                                    if m.counter { TapeCounter() }
+                                    TrackStrip(style: m.display)
+                                }
+                                Spacer(minLength: 0)
+                                VolumeKnob().frame(width: 64, height: 64)
+                            }
+                        }
+                    } else {
+                        CassetteWindow(allowVertical: false, onEmptyTap: showTapes ?? {})
+                        Panel(cornerRadius: 8) { MeterBridge().padding(8) }
+                            .frame(height: m.meters == .needles ? 80 : 60)
+                        HStack(spacing: 10) {
+                            if m.counter { TapeCounter() }
+                            TrackStrip(style: m.display)
+                            VolumeKnob().frame(width: 44, height: 44)
+                        }
+                    }
+                    TransportKeys().frame(height: 62)
+                }
+                .padding(.horizontal, fullBleed ? 14 : 26)
+                .padding(.vertical, fullBleed ? 8 : 18)
+            }
+        }
+    }
+}
+
+// MARK: - Shared parts
+
+private struct CornerScrews: View {
+    var body: some View {
+        VStack {
+            HStack { Screw(angle: 12); Spacer(); Screw(angle: 70) }
+            Spacer()
+            HStack { Screw(angle: 40); Spacer(); Screw(angle: 101) }
+        }
+        .padding(11)
+        .allowsHitTesting(false)
+    }
+}
+
+/// The mounting ears of a rack component, with their screw holes.
+private struct RackEars: View {
+    var body: some View {
+        HStack {
+            VStack { Screw(size: 12, angle: 30); Spacer(); Screw(size: 12, angle: 80) }
+            Spacer()
+            VStack { Screw(size: 12, angle: 55); Spacer(); Screw(size: 12, angle: 5) }
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 14)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct FaceHeader: View {
+    let showTapes: (() -> Void)?
+    let showSettings: () -> Void
+    @Environment(DeckController.self) var deck
+    @Environment(AppSettings.self) var settings
+
+    var body: some View {
+        let m = settings.player
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Engraved(text: "SPINDLE", size: 18, weight: .black, tracking: 5)
+                    Text(m.code)
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundStyle(m.accent)
+                }
+                HStack(spacing: 6) {
+                    Engraved(text: m.caption, size: 6.5, weight: .semibold, tracking: 1.2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    LED(on: deck.isRunning, color: Color(red: 1, green: 0.28, blue: 0.18), size: 5)
+                }
+            }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 3) {
+                Engraved(text: "AUTO REVERSE", size: 6, weight: .heavy, tracking: 1)
+                HStack(spacing: 5) {
+                    Image(systemName: "arrowtriangle.left.fill")
+                        .foregroundStyle(deck.hasTape && deck.direction == .reverse ? Color(red: 1, green: 0.35, blue: 0.2) : m.engraving.opacity(0.35))
+                    Image(systemName: "arrowtriangle.right.fill")
+                        .foregroundStyle(deck.hasTape && deck.direction == .forward ? Color(red: 1, green: 0.35, blue: 0.2) : m.engraving.opacity(0.35))
+                }
+                .font(.system(size: 8))
+            }
+            if let showTapes {
+                EngravedButton(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes)
+            }
+            EngravedButton(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
+        }
+        .padding(.horizontal, 6)
+    }
+}
+
+private struct VolumeColumn: View {
+    var body: some View {
+        VStack(spacing: 6) {
+            Engraved(text: "VOL", size: 7, tracking: 1)
+            VolumeWheel().frame(width: 18)
+            Engraved(text: "MAX", size: 6, tracking: 0.8)
+        }
+        .frame(maxHeight: 190)
+    }
+}
+
+/// Rotary volume knob for home decks. Drag up or down.
+private struct VolumeKnob: View {
+    @Environment(DeckController.self) var deck
+    @Environment(AppSettings.self) var settings
+    @State var startValue: Double?
+
+    var body: some View {
+        let v = settings.volume
+        GeometryReader { geo in
+            let d = min(geo.size.width, geo.size.height)
+            ZStack {
+                Circle().fill(Color.black.opacity(0.5)).padding(-3)
+                Circle().fill(AngularGradient(colors: [Color(white: 0.85), Color(white: 0.45), Color(white: 0.9), Color(white: 0.4), Color(white: 0.85)], center: .center))
+                Circle().fill(RadialGradient(colors: [Color(white: 0.75), Color(white: 0.5)], center: UnitPoint(x: 0.4, y: 0.35), startRadius: 0, endRadius: d * 0.4))
+                    .padding(d * 0.12)
+                Capsule().fill(Color.black.opacity(0.75))
+                    .frame(width: 3, height: d * 0.22)
+                    .offset(y: -d * 0.28)
+                    .rotationEffect(.degrees(-135 + 270 * v))
+            }
+            .shadow(color: .black.opacity(0.5), radius: 4, y: 3)
+            .frame(width: d, height: d)
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { g in
+                    if startValue == nil { startValue = v }
+                    deck.setVolume((startValue ?? v) - Double(g.translation.height / 220))
+                }
+                .onEnded { _ in startValue = nil; settings.save() })
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Volume")
+        .accessibilityValue("\(Int(settings.volume * 10))")
+        .accessibilityAdjustableAction { dir in
+            deck.setVolume(settings.volume + (dir == .increment ? 0.1 : -0.1))
+        }
+    }
+}
+
+/// Needle VU meters or LED bars, whichever the model had.
+private struct MeterBridge: View {
+    @Environment(AppSettings.self) var settings
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        let m = settings.player
+        switch m.meters {
+        case .needles:
+            HStack(spacing: 8) {
+                VUMeter(channel: "L", lit: deck.hasTape)
+                VUMeter(channel: "R", lit: deck.hasTape)
+            }
+        case .leds:
+            LEDMeters(color: m.display == .vfd ? m.accent : nil)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.85)))
+        case .none:
+            EmptyView()
+        }
+    }
+}
+
+/// The orange talk-over button: hold it and the music dips so you can hear the room.
+private struct HotlineButton: View {
+    @Environment(DeckController.self) var deck
+    @Environment(AppSettings.self) var settings
+    @State var held: Double?
+
+    var body: some View {
+        let accent = settings.player.accent
+        Circle()
+            .fill(RadialGradient(colors: [accent.mix(.white, 0.3), accent, accent.mix(.black, 0.35)],
+                                 center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 22))
+            .overlay(Circle().strokeBorder(.black.opacity(0.4), lineWidth: 1))
+            .overlay(Text("HOT\nLINE").font(.system(size: 6.5, weight: .black)).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.9)))
+            .frame(width: 38, height: 38)
+            .scaleEffect(held == nil ? 1 : 0.92)
+            .shadow(color: .black.opacity(0.45), radius: held == nil ? 3 : 1, y: held == nil ? 3 : 1)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard held == nil else { return }
+                    held = settings.volume
+                    deck.setVolume(settings.volume * 0.25)
+                }
+                .onEnded { _ in
+                    if let v = held { deck.setVolume(v) }
+                    held = nil
+                })
+            .accessibilityLabel("Hotline: hold to talk over the music")
+    }
+}
+
+/// Speaker: perforated grille over a cone that moves with the music.
+private struct Speaker: View {
+    @Environment(AppSettings.self) var settings
+
+    var body: some View {
+        GeometryReader { geo in
+            let d = min(geo.size.width, geo.size.height)
+            ZStack {
+                Circle().fill(Color(white: 0.04))
+                SpeakerCone(d: d)
+                SpeakerGrille(dark: settings.player.bandIsDark, d: d)
+                    .equatable()
+                    .drawingGroup()
+                Circle().strokeBorder(LinearGradient(colors: [.black.opacity(0.7), .white.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 3)
+            }
+            .frame(width: d, height: d)
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct SpeakerCone: View {
+    let d: CGFloat
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        let level = (deck.motion.needleL + deck.motion.needleR) / 2
+        ZStack {
+            Circle().fill(Color(white: 0.16)).padding(d * 0.08)
+            Circle().fill(RadialGradient(colors: [Color(white: 0.22), Color(white: 0.06)], center: .center, startRadius: d * 0.06, endRadius: d * 0.36))
+                .padding(d * 0.13)
+                .scaleEffect(1 + level * 0.035)
+            Circle().fill(RadialGradient(colors: [Color(white: 0.42), Color(white: 0.12)], center: UnitPoint(x: 0.4, y: 0.35), startRadius: 0, endRadius: d * 0.12))
+                .frame(width: d * 0.24, height: d * 0.24)
+                .scaleEffect(1 + level * 0.08)
+        }
+    }
+}
+
+private struct SpeakerGrille: View, Equatable {
+    let dark: Bool
+    let d: CGFloat
+
+    var body: some View {
+        Canvas { ctx, size in
+            let r = size.width / 2
+            let center = CGPoint(x: r, y: r)
+            var sheet = Path(ellipseIn: CGRect(origin: .zero, size: size))
+            let pitch: CGFloat = max(5, size.width / 34)
+            let hole = pitch * 0.32
+            var y = pitch / 2
+            var row = 0
+            while y < size.height {
+                var x = pitch / 2 + (row % 2 == 0 ? 0 : pitch / 2)
+                while x < size.width {
+                    if hypot(x - center.x, y - center.y) < r - pitch {
+                        sheet.addEllipse(in: CGRect(x: x - hole, y: y - hole, width: hole * 2, height: hole * 2))
+                    }
+                    x += pitch
+                }
+                y += pitch * 0.87
+                row += 1
+            }
+            let metal = dark ? Color(white: 0.2) : Color(white: 0.72)
+            ctx.fill(sheet, with: .linearGradient(Gradient(colors: [metal.mix(.white, 0.2), metal, metal.mix(.black, 0.25)]),
+                                                  startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)),
+                     style: FillStyle(eoFill: true))
+        }
+    }
+}
+
+/// AM/FM tuning scale with its pointer.
+private struct RadioDial: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width, h = size.height
+            ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 4), with: .color(Color(white: 0.06)))
+            let fm = ["88", "92", "96", "100", "104", "108"], am = ["530", "600", "800", "1000", "1400", "1600"]
+            for (i, f) in fm.enumerated() {
+                let x = w * (0.08 + 0.84 * CGFloat(i) / CGFloat(fm.count - 1))
+                ctx.draw(Text(f).font(.system(size: h * 0.26, weight: .semibold)).foregroundColor(Color(red: 0.95, green: 0.85, blue: 0.6)), at: CGPoint(x: x, y: h * 0.28))
+                ctx.draw(Text(am[i]).font(.system(size: h * 0.22, weight: .semibold)).foregroundColor(Color(white: 0.75)), at: CGPoint(x: x, y: h * 0.75))
+            }
+            for k in 0...40 {
+                let x = w * (0.08 + 0.84 * CGFloat(k) / 40)
+                ctx.fill(Path(CGRect(x: x, y: h * 0.46, width: 0.8, height: k % 4 == 0 ? h * 0.12 : h * 0.07)), with: .color(.white.opacity(0.6)))
+            }
+            ctx.draw(Text("FM").font(.system(size: h * 0.22, weight: .black)).foregroundColor(.white.opacity(0.7)), at: CGPoint(x: w * 0.03, y: h * 0.28))
+            ctx.draw(Text("AM").font(.system(size: h * 0.22, weight: .black)).foregroundColor(.white.opacity(0.7)), at: CGPoint(x: w * 0.03, y: h * 0.75))
+            let px = w * 0.57
+            ctx.fill(Path(CGRect(x: px - 1, y: 2, width: 2, height: h - 4)), with: .color(Color(red: 1, green: 0.2, blue: 0.1)))
+        }
+        .drawingGroup()
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.black.opacity(0.6), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        .accessibilityHidden(true)
+    }
+}
+
+/// Chrome carry handle across the top of a boombox.
+private struct CarryHandle: View {
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            ZStack(alignment: .top) {
+                Capsule()
+                    .fill(LinearGradient(stops: [
+                        .init(color: Color(white: 0.95), location: 0),
+                        .init(color: Color(white: 0.55), location: 0.45),
+                        .init(color: Color(white: 0.85), location: 0.6),
+                        .init(color: Color(white: 0.4), location: 1),
+                    ], startPoint: .top, endPoint: .bottom))
+                    .frame(height: h * 0.42)
+                HStack {
+                    post(h)
+                    Spacer()
+                    post(h)
+                }
+                .padding(.horizontal, h * 0.4)
+            }
+            .shadow(color: .black.opacity(0.5), radius: 4, y: 3)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func post(_ h: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(LinearGradient(colors: [Color(white: 0.3), Color(white: 0.12)], startPoint: .leading, endPoint: .trailing))
+            .frame(width: h * 0.5, height: h)
+    }
+}
+
+struct EngravedButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+    @Environment(AppSettings.self) var settings
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(settings.player.engraving)
+                .frame(width: 34, height: 30)
+                .background(RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.12)))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(LinearGradient(colors: [.black.opacity(0.35), .white.opacity(0.5)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Where the current song is shown: pencil on masking tape, a fluorescent display or an LCD.
+struct TrackStrip: View {
+    var style: DisplayKind = .maskingTape
+    var onTap: (() -> Void)? = nil
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        let ink = deck.tape?.ink ?? .ballpoint
+        let text: String = {
+            guard let tape = deck.tape else { return style == .maskingTape ? "no tape — tap the window" : "NO TAPE" }
+            if let t = deck.currentTrackRef {
+                return "\(t.title)" + (t.artist.isEmpty || t.artist == tape.artist ? "" : " — \(t.artist)")
+            }
+            return deck.isRunning ? "· · · blank tape · · ·" : "\(tape.title) · side \(deck.playingSide.letter)"
+        }()
+        let number = deck.currentTrack.map { "\($0 + 1)." } ?? ""
+        HStack(spacing: 8) {
+            switch style {
+            case .maskingTape:
+                Text(number).font(ink.font(14)).foregroundStyle(ink.color.opacity(0.7))
+                Text(text).font(ink.font(16)).foregroundStyle(ink.color.opacity(0.9))
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            case .vfd:
+                let glow = Color(red: 0.4, green: 1, blue: 0.88)
+                Text((number + " " + text).uppercased())
+                    .font(.system(size: 13, weight: .medium, design: .monospaced))
+                    .foregroundStyle(glow)
+                    .shadow(color: glow.opacity(0.8), radius: 4)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            case .lcd:
+                Text((number + " " + text).uppercased())
+                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.black.opacity(0.78))
+                    .shadow(color: .black.opacity(0.15), radius: 0, x: 1, y: 1)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            }
+            Spacer(minLength: 0)
+            Button { deck.skip(-1) } label: {
+                Image(systemName: "backward.end.fill").font(.system(size: 12, weight: .bold))
+            }
+            .accessibilityLabel("Previous song")
+            Button { deck.skip(1) } label: {
+                Image(systemName: "forward.end.fill").font(.system(size: 12, weight: .bold))
+            }
+            .accessibilityLabel("Next song")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(style == .vfd ? Color.white.opacity(0.6) : Color.black.opacity(0.55))
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(background)
+        .rotationEffect(.degrees(style == .maskingTape ? -0.4 : 0))
+        .contentShape(Rectangle())
+        .onTapGesture { onTap?() }
+    }
+
+    @ViewBuilder private var background: some View {
+        switch style {
+        case .maskingTape:
+            Rectangle()
+                .fill(Color(red: 0.93, green: 0.88, blue: 0.74))
+                .grain(0.18, blend: .multiply)
+                .shadow(color: .black.opacity(0.3), radius: 1.5, y: 1)
+        case .vfd:
+            RoundedRectangle(cornerRadius: 4)
+                .fill(Color(red: 0.02, green: 0.05, blue: 0.05))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.black, .white.opacity(0.3)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        case .lcd:
+            RoundedRectangle(cornerRadius: 4)
+                .fill(LinearGradient(colors: [Color(red: 0.66, green: 0.71, blue: 0.6), Color(red: 0.56, green: 0.62, blue: 0.5)], startPoint: .top, endPoint: .bottom))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.black.opacity(0.6), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
+        }
+    }
+}

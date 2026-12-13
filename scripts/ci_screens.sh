@@ -45,12 +45,13 @@ print(rs[-1]["identifier"] if rs else "")' "$type")
   xcrun simctl bootstatus "$udid" -b > /dev/null 2>&1
   xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 2>/dev/null || true
   xcrun simctl install "$udid" "$APP" || { echo "install failed $name" | tee -a "$OUT/log.txt"; return; }
-  for mode in "$@"; do
-    xcrun simctl launch "$udid" "$BUNDLE" -layoutMode "$mode" -screenshotPlay YES >> "$OUT/log.txt" 2>&1
-    sleep 9
-    if ! xcrun simctl io "$udid" screenshot "$OUT/${name}_${mode}.png" >> "$OUT/log.txt" 2>&1; then
-      for d in 1 2 3 4; do
-        xcrun simctl io "$udid" screenshot --display=$d "$OUT/${name}_${mode}_d$d.png" >> "$OUT/log.txt" 2>&1 || true
+  for spec in "$@"; do
+    mode="${spec%%:*}"; player="${spec##*:}"
+    xcrun simctl launch "$udid" "$BUNDLE" -layoutMode "$mode" -playerID "$player" -browserMode rack -screenshotPlay YES >> "$OUT/log.txt" 2>&1
+    sleep 10
+    if ! xcrun simctl io "$udid" screenshot "$OUT/${name}_${mode}_${player}.png" >> "$OUT/log.txt" 2>&1; then
+      for d in 1 2 3; do
+        xcrun simctl io "$udid" screenshot --display=$d "$OUT/${name}_${mode}_${player}_d$d.png" >> "$OUT/log.txt" 2>&1 || true
       done
     fi
     xcrun simctl terminate "$udid" "$BUNDLE" 2>/dev/null || true
@@ -65,7 +66,7 @@ import json,sys
 ts=[t["identifier"] for t in json.load(sys.stdin)["devicetypes"] if t["name"] in ("iPhone 18 Pro","iPhone 17 Pro","iPhone 17","iPhone 16 Pro")]
 print(ts[0] if ts else "")')
 echo "duo: $DUO phone: $PHONE" | tee -a "$OUT/log.txt"
-shoot duo "$DUO" auto portable
-shoot phone "$PHONE" auto studio
+shoot duo "$DUO" auto:hotline79 auto:chrome80 auto:dragon82 portable:hotline79 portable:sports84
+shoot phone "$PHONE" auto:gold83
 ls -la "$OUT" | tee -a "$OUT/log.txt"
 exit 0

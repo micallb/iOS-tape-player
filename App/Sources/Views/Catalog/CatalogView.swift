@@ -1,16 +1,38 @@
 import SwiftUI
 
-/// Your tapes as cases in a carousel, with search and a tracklist view.
-/// Tap a case (or drag it onto the player) to load it.
+enum BrowserMode: String, CaseIterable, Identifiable {
+    case rack, cases, list, now
+    var id: String { rawValue }
+    var symbol: String {
+        switch self {
+        case .rack: "books.vertical"
+        case .cases: "square.stack"
+        case .list: "list.bullet"
+        case .now: "music.note.list"
+        }
+    }
+    var name: String {
+        switch self {
+        case .rack: "Rack"
+        case .cases: "Cases"
+        case .list: "List"
+        case .now: "Songs on the tape in the deck"
+        }
+    }
+}
+
+/// Your tapes: a rack of spines to pull from, a carousel of cases, or a plain list.
+/// Tap (or drag onto the player) to load.
 struct CatalogView: View {
     var onPicked: () -> Void = {}
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
+    @AppStorage("browserMode") var mode: BrowserMode = .rack
     @State var query = ""
-    @State var mode = 0
     @State var focused: UUID?
     @State var showNew = false
     @State var editing: Tape?
+    @State var liner: Tape?
     @State var confirmDelete: Tape?
 
     private var filtered: [Tape] {
@@ -23,9 +45,12 @@ struct CatalogView: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             toolbar
-            if mode == 0 {
+            switch mode {
+            case .rack:
+                TapeRack(tapes: filtered, focused: $focused, actions: actions)
+            case .cases:
                 GeometryReader { geo in
                     let cardH = min(geo.size.height * 0.68, 420)
                     let cardW = cardH * 0.64
@@ -36,15 +61,17 @@ struct CatalogView: View {
                         Spacer(minLength: 0)
                     }
                 }
-            } else {
-                JCardTracklist()
-                    .padding(.horizontal, 4)
+            case .list:
+                TapeList(tapes: filtered, actions: actions)
+            case .now:
+                JCardTracklist().padding(.horizontal, 4)
             }
         }
-        .padding(.vertical, 14)
+        .padding(.top, 14)
         .background(CatalogBackground())
         .sheet(isPresented: $showNew) { NewTapeFlow() }
         .sheet(item: $editing) { tape in NavigationStack { TapeEditor(draft: tape, isNew: false) } }
+        .sheet(item: $liner) { tape in LinerNotesView(tape: tape) }
         .confirmationDialog("Delete \"\(confirmDelete?.title ?? "")\"?",
                             isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
                             titleVisibility: .visible) {
@@ -61,6 +88,25 @@ struct CatalogView: View {
         .onAppear { if focused == nil { focused = deck.tape?.id ?? library.tapes.first?.id } }
     }
 
+    private var actions: TapeActions {
+        TapeActions(
+            load: { t, play in
+                if deck.tape?.id == t.id { if play { deck.pressPlay() } } else { deck.insert(t, autoplay: play) }
+                onPicked()
+            },
+            edit: { editing = $0 },
+            liner: { liner = $0 },
+            rewind: { tape in
+                var t = tape
+                t.wound = 0; t.faceUp = .a; t.reversed = false
+                if deck.tape?.id == tape.id { deck.removeTape() }
+                library.update(t)
+            },
+            delete: { confirmDelete = $0 },
+            new: { showNew = true }
+        )
+    }
+
     private var toolbar: some View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
@@ -75,25 +121,28 @@ struct CatalogView: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 38)
-            .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.1)))
             Picker("View", selection: $mode) {
-                Image(systemName: "square.stack").tag(0)
-                Image(systemName: "list.bullet").tag(1)
+                ForEach(BrowserMode.allCases) { m in
+                    Image(systemName: m.symbol).tag(m).accessibilityLabel(m.name)
+                }
             }
             .pickerStyle(.segmented)
-            .frame(width: 96)
+            .frame(width: 168)
             Button { showNew = true } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .bold))
                     .frame(width: 38, height: 38)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.35)))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
                     .foregroundStyle(.white.opacity(0.9))
             }
             .accessibilityLabel("Record a new tape")
         }
         .padding(.horizontal, 16)
     }
+
+    // MARK: cases
 
     private func carousel(cardW: CGFloat, cardH: CGFloat, width: CGFloat) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -108,24 +157,16 @@ struct CatalogView: View {
                                 .rotation3DEffect(.degrees(phase.value * -28), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
                         }
                         .onTapGesture {
-                            if focused == tape.id {
-                                deck.insert(tape)
-                                onPicked()
-                            } else {
-                                withAnimation(.snappy) { focused = tape.id }
-                            }
+                            if focused == tape.id { actions.load(tape, false) } else { withAnimation(.snappy) { focused = tape.id } }
                         }
                         .draggable(tape.id.uuidString) {
                             TapeCaseView(tape: tape, loaded: false).frame(width: cardW * 0.6, height: cardH * 0.6)
                         }
-                        .contextMenu { menu(tape) }
+                        .contextMenu { TapeMenu(tape: tape, actions: actions) }
                         .id(tape.id)
                 }
                 NewTapeCard { showNew = true }
                     .frame(width: cardW, height: cardH)
-                    .scrollTransition(axis: .horizontal) { content, phase in
-                        content.scaleEffect(phase.isIdentity ? 1 : 0.84).opacity(phase.isIdentity ? 1 : 0.7)
-                    }
             }
             .scrollTargetLayout()
             .padding(.vertical, 12)
@@ -137,55 +178,340 @@ struct CatalogView: View {
 
     @ViewBuilder private var details: some View {
         if let id = focused, let tape = library.tape(id) {
-            VStack(spacing: 4) {
-                Text(tape.title)
-                    .font(tape.ink.font(26))
-                    .foregroundStyle(Color(red: 0.98, green: 0.95, blue: 0.88))
-                    .lineLimit(1)
-                Text("\(tape.artist.isEmpty ? "" : tape.artist + " · ")\(tape.allTracks.count) songs · \(tape.lengthName)")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .lineLimit(1)
-                HStack(spacing: 12) {
-                    let loaded = deck.tape?.id == tape.id
-                    Button {
-                        if loaded { deck.pressPlay() } else { deck.insert(tape, autoplay: true) }
-                        onPicked()
-                    } label: {
-                        Label(loaded ? "Play" : "Load & play", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color(red: 0.91, green: 0.42, blue: 0.18))
-                    Button {
-                        deck.insert(tape)
-                        onPicked()
-                    } label: {
-                        Label(loaded ? "In the deck" : "Load", systemImage: "arrow.down.to.line")
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.white)
-                    .disabled(loaded)
-                }
-                .padding(.top, 6)
-            }
-            .padding(.horizontal, 16)
+            TapeDetails(tape: tape, actions: actions).padding(.horizontal, 16)
         }
-    }
-
-    @ViewBuilder private func menu(_ tape: Tape) -> some View {
-        Button { deck.insert(tape, autoplay: true); onPicked() } label: { Label("Load & play", systemImage: "play.fill") }
-        Button { editing = tape } label: { Label("Edit label & sides", systemImage: "pencil") }
-        Button {
-            var t = tape
-            t.wound = 0; t.faceUp = .a; t.reversed = false
-            if deck.tape?.id == tape.id { deck.removeTape() }
-            library.update(t)
-        } label: { Label("Rewind to start of side A", systemImage: "backward.end.alt") }
-        Button(role: .destructive) { confirmDelete = tape } label: { Label("Delete tape", systemImage: "trash") }
     }
 }
 
-/// A Norelco case standing up: J-card art behind clear plastic, hinge ridges on the left.
+/// What the browser views can ask for.
+struct TapeActions {
+    var load: (Tape, Bool) -> Void
+    var edit: (Tape) -> Void
+    var liner: (Tape) -> Void
+    var rewind: (Tape) -> Void
+    var delete: (Tape) -> Void
+    var new: () -> Void
+}
+
+struct TapeMenu: View {
+    let tape: Tape
+    let actions: TapeActions
+    var body: some View {
+        Button { actions.load(tape, true) } label: { Label("Load & play", systemImage: "play.fill") }
+        Button { actions.liner(tape) } label: { Label("Liner notes", systemImage: "doc.richtext") }
+        Button { actions.edit(tape) } label: { Label("Edit label & sides", systemImage: "pencil") }
+        Button { actions.rewind(tape) } label: { Label("Rewind to start of side A", systemImage: "backward.end.alt") }
+        Button(role: .destructive) { actions.delete(tape) } label: { Label("Delete tape", systemImage: "trash") }
+    }
+}
+
+struct TapeDetails: View {
+    let tape: Tape
+    let actions: TapeActions
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        let loaded = deck.tape?.id == tape.id
+        VStack(spacing: 4) {
+            Text(tape.title)
+                .font(.system(size: 22, weight: .heavy))
+                .foregroundStyle(Color(red: 0.98, green: 0.95, blue: 0.88))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text([tape.artist, "\(tape.allTracks.count) songs", tape.lengthName, tape.original?.summary ?? ""]
+                .filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.55))
+                .lineLimit(1)
+            HStack(spacing: 10) {
+                Button { actions.load(tape, true) } label: { Label(loaded ? "Play" : "Load & play", systemImage: "play.fill") }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(red: 0.91, green: 0.42, blue: 0.18))
+                Button { actions.load(tape, false) } label: { Label(loaded ? "In the deck" : "Load", systemImage: "arrow.down.to.line") }
+                    .buttonStyle(.bordered).tint(.white).disabled(loaded)
+                Button { actions.liner(tape) } label: { Image(systemName: "doc.richtext") }
+                    .buttonStyle(.bordered).tint(.white)
+                    .accessibilityLabel("Liner notes")
+            }
+            .padding(.top, 6)
+        }
+    }
+}
+
+// MARK: - Rack
+
+/// A tower rack of tape cases seen spine-on. Tap a spine to pull the tape out; tap
+/// again to put it in the deck.
+private struct TapeRack: View {
+    let tapes: [Tape]
+    @Binding var focused: UUID?
+    let actions: TapeActions
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        GeometryReader { geo in
+            let rackW = max(200, min(geo.size.width - 28, 560))
+            let spineH = max(38, min(58, rackW / 8.2))
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        RackCap()
+                        VStack(spacing: 3) {
+                            ForEach(tapes) { tape in
+                                RackSlot(tape: tape, pulled: focused == tape.id, loaded: deck.tape?.id == tape.id,
+                                         rackW: rackW, spineH: spineH, actions: actions) {
+                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.75)) { focused = tape.id }
+                                    deck.fx.play(.click)
+                                }
+                                .id(tape.id)
+                            }
+                            Button(action: actions.new) {
+                                Label("Record a tape", systemImage: "plus")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: spineH)
+                                    .foregroundStyle(.white.opacity(0.7))
+                                    .background(RoundedRectangle(cornerRadius: 3).strokeBorder(.white.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(RackBody())
+                        RackCap()
+                    }
+                    .frame(width: rackW)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 24)
+                }
+                .onAppear { if let f = focused { proxy.scrollTo(f, anchor: .center) } }
+            }
+        }
+    }
+}
+
+private struct RackSlot: View {
+    let tape: Tape
+    let pulled: Bool
+    let loaded: Bool
+    let rackW: CGFloat
+    let spineH: CGFloat
+    let actions: TapeActions
+    let pull: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TapeSpine(tape: tape, loaded: loaded)
+                .frame(height: spineH)
+                .offset(x: pulled ? rackW * 0.08 : 0)
+                .shadow(color: .black.opacity(pulled ? 0.7 : 0), radius: 10, x: -6, y: 6)
+                .zIndex(pulled ? 1 : 0)
+                .onTapGesture { if pulled { actions.load(tape, false) } else { pull() } }
+                .draggable(tape.id.uuidString) {
+                    TapeSpine(tape: tape, loaded: false).frame(width: rackW * 0.6, height: spineH * 0.8)
+                }
+                .contextMenu { TapeMenu(tape: tape, actions: actions) }
+            if pulled {
+                TapeDetails(tape: tape, actions: actions)
+                    .padding(.vertical, 12)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+}
+
+/// The side of a tape case: clear plastic with its ridges, the J-card spine inside.
+struct TapeSpine: View {
+    let tape: Tape
+    let loaded: Bool
+    @Environment(TapeLibrary.self) var library
+    @Environment(MotionLight.self) var light
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            ZStack {
+                SpineCard(tape: tape, width: geo.size.width, height: h)
+                    .padding(.vertical, h * 0.14)
+                    .padding(.horizontal, h * 0.1)
+                // Clear case edge: two ridges, a highlight that follows tilt, dark ends.
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.12)], startPoint: .top, endPoint: .bottom).frame(height: h * 0.12)
+                    Spacer()
+                    LinearGradient(colors: [.white.opacity(0.08), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom).frame(height: h * 0.12)
+                }
+                LinearGradient(stops: [
+                    .init(color: .white.opacity(0), location: 0.15 + 0.2 * light.tilt.x),
+                    .init(color: .white.opacity(0.22), location: 0.25 + 0.2 * light.tilt.x),
+                    .init(color: .white.opacity(0), location: 0.34 + 0.2 * light.tilt.x),
+                ], startPoint: .leading, endPoint: .trailing)
+                .blendMode(.screen)
+                HStack {
+                    Rectangle().fill(.white.opacity(0.25)).frame(width: 1.5)
+                    Spacer()
+                    Rectangle().fill(.black.opacity(0.4)).frame(width: 2)
+                }
+                if loaded {
+                    HStack {
+                        Spacer()
+                        Circle().fill(Color(red: 1, green: 0.35, blue: 0.15)).frame(width: 7, height: 7)
+                            .shadow(color: .orange, radius: 4)
+                            .padding(.trailing, 10)
+                    }
+                }
+            }
+            .background(Color(white: 0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.white.opacity(0.18), lineWidth: 0.8))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(tape.title) by \(tape.artist)\(loaded ? ", in the deck" : "")")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The J-card's spine: the scan of the original when there is one, else printed or handwritten.
+private struct SpineCard: View {
+    let tape: Tape
+    let width: CGFloat
+    let height: CGFloat
+    @Environment(TapeLibrary.self) var library
+
+    var body: some View {
+        let h = height
+        let pal = library.palette(for: tape)
+        if let scan = library.originalImage(for: tape, "Spine") {
+            let vertical = scan.size.height > scan.size.width
+            Color.clear.overlay(
+                Image(uiImage: scan).resizable()
+                    .scaledToFill()
+                    .frame(width: vertical ? h : width, height: vertical ? width : h)
+                    .rotationEffect(.degrees(vertical ? -90 : 0))
+            )
+            .clipped()
+        } else if tape.label.isPrinted {
+            HStack(spacing: 10) {
+                if let art = library.artwork(for: tape) {
+                    Image(uiImage: art).resizable().scaledToFill()
+                        .frame(width: h * 0.55, height: h * 0.55).clipped()
+                }
+                Text(tape.artist.uppercased())
+                    .font(.system(size: h * 0.28, weight: .black))
+                    .lineLimit(1)
+                Text(tape.title)
+                    .font(.system(size: h * 0.26, weight: .semibold))
+                    .lineLimit(1)
+                    .opacity(0.85)
+                Spacer(minLength: 4)
+                Text(tape.original?.catalog ?? tape.lengthName)
+                    .font(.system(size: h * 0.18, weight: .bold))
+                    .opacity(0.6)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(pal.ink)
+            .padding(.horizontal, h * 0.3)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(pal.background)
+        } else {
+            HStack(spacing: 10) {
+                Text(tape.title)
+                    .font(tape.ink.font(h * 0.38))
+                    .foregroundStyle(tape.ink.color)
+                    .lineLimit(1)
+                Text(tape.artist)
+                    .font(tape.ink.font(h * 0.27))
+                    .foregroundStyle(tape.ink.color.opacity(0.7))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(tape.lengthName)
+                    .font(.system(size: h * 0.18, weight: .heavy))
+                    .foregroundStyle(.black.opacity(0.4))
+            }
+            .padding(.horizontal, h * 0.3)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(red: 0.95, green: 0.92, blue: 0.84).grain(0.12, blend: .multiply))
+        }
+    }
+}
+
+/// Moulded black plastic of the rack, with a faint sheen.
+private struct RackBody: View {
+    var body: some View {
+        ZStack {
+            Color(white: 0.07)
+            LinearGradient(colors: [.white.opacity(0.06), .clear, .white.opacity(0.04)], startPoint: .leading, endPoint: .trailing)
+            HStack {
+                LinearGradient(colors: [Color(white: 0.2), Color(white: 0.05)], startPoint: .leading, endPoint: .trailing).frame(width: 8)
+                Spacer()
+                LinearGradient(colors: [Color(white: 0.05), Color(white: 0.18)], startPoint: .leading, endPoint: .trailing).frame(width: 8)
+            }
+        }
+        .grain(0.12)
+    }
+}
+
+private struct RackCap: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 4)
+            .fill(LinearGradient(colors: [Color(white: 0.24), Color(white: 0.06)], startPoint: .top, endPoint: .bottom))
+            .frame(height: 14)
+            .padding(.horizontal, -6)
+            .shadow(color: .black.opacity(0.6), radius: 6, y: 4)
+    }
+}
+
+// MARK: - List
+
+private struct TapeList: View {
+    let tapes: [Tape]
+    let actions: TapeActions
+    @Environment(TapeLibrary.self) var library
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        List {
+            ForEach(tapes) { tape in
+                let loaded = deck.tape?.id == tape.id
+                HStack(spacing: 12) {
+                    Group {
+                        if let art = library.originalImage(for: tape, "Front") ?? library.artwork(for: tape) {
+                            Image(uiImage: art).resizable().scaledToFill()
+                        } else {
+                            tape.shell.color
+                        }
+                    }
+                    .frame(width: 46, height: 46)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tape.title).font(.body.weight(.semibold)).lineLimit(1)
+                        Text([tape.artist, "\(tape.allTracks.count) songs", tape.lengthName].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    if loaded {
+                        Image(systemName: deck.isRunning ? "speaker.wave.2.fill" : "recordingtape")
+                            .foregroundStyle(Color(red: 0.91, green: 0.42, blue: 0.18))
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { actions.load(tape, true) }
+                .draggable(tape.id.uuidString)
+                .contextMenu { TapeMenu(tape: tape, actions: actions) }
+                .swipeActions {
+                    Button(role: .destructive) { actions.delete(tape) } label: { Label("Delete", systemImage: "trash") }
+                    Button { actions.edit(tape) } label: { Label("Edit", systemImage: "pencil") }
+                }
+                .listRowBackground(Color.black.opacity(0.25))
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+    }
+}
+
+// MARK: - Case
+
+/// A Norelco case standing up: J-card behind clear plastic, hinge ridges on the left.
 struct TapeCaseView: View {
     let tape: Tape
     let loaded: Bool
@@ -194,44 +520,30 @@ struct TapeCaseView: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let pal = library.palette(for: tape)
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             ZStack(alignment: .top) {
-                // J-card
-                VStack(spacing: 0) {
-                    ZStack {
-                        if let art = library.artwork(for: tape) {
-                            Image(uiImage: art).resizable().scaledToFill()
-                        } else {
-                            JCardDesign(tape: tape)
+                if let scan = library.originalImage(for: tape, "Front") {
+                    // The real J-card of this cassette edition.
+                    Color.black
+                    Image(uiImage: scan).resizable().scaledToFill()
+                        .frame(width: w, height: h)
+                        .clipped()
+                } else {
+                    VStack(spacing: 0) {
+                        ZStack {
+                            if let art = library.artwork(for: tape) {
+                                Image(uiImage: art).resizable().scaledToFill()
+                            } else {
+                                JCardDesign(tape: tape)
+                            }
                         }
+                        .frame(width: w, height: w)
+                        .clipped()
+                        CaseCardText(tape: tape, w: w, pal: pal)
                     }
-                    .frame(width: w, height: w)
-                    .clipped()
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tape.title)
-                            .font(tape.ink.font(w * 0.085))
-                            .foregroundStyle(tape.ink.color)
-                            .lineLimit(2)
-                        Text(tape.artist)
-                            .font(tape.ink.font(w * 0.06))
-                            .foregroundStyle(tape.ink.color.opacity(0.7))
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                        HStack {
-                            Text("\(tape.lengthName) · TYPE \(tape.tapeType.roman)")
-                            Spacer()
-                            Text(tape.source == .musicLibrary ? "LIBRARY" : "FILES")
-                        }
-                        .font(.system(size: max(7, w * 0.035), weight: .heavy))
-                        .foregroundStyle(.black.opacity(0.45))
-                    }
-                    .padding(w * 0.055)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .background(paper)
                 }
-                .clipShape(shape)
-
                 // Clear plastic: hinge ridges, edge light and a glare that follows tilt.
                 HStack(spacing: 0) {
                     VStack(spacing: h * 0.03) {
@@ -243,18 +555,17 @@ struct TapeCaseView: View {
                     .background(.white.opacity(0.06))
                     Spacer()
                 }
-                .clipShape(shape)
                 LinearGradient(stops: [
                     .init(color: .white.opacity(0), location: 0.2 + 0.15 * light.tilt.x),
                     .init(color: .white.opacity(0.3), location: 0.32 + 0.15 * light.tilt.x),
                     .init(color: .white.opacity(0.06), location: 0.4 + 0.15 * light.tilt.x),
                     .init(color: .white.opacity(0), location: 0.55 + 0.15 * light.tilt.x),
                 ], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .clipShape(shape)
                 .blendMode(.screen)
                 shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.15), .black.opacity(0.4)],
                                                   startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
             }
+            .clipShape(shape)
             .overlay(alignment: .topTrailing) {
                 if loaded {
                     Text("IN DECK")
@@ -272,12 +583,56 @@ struct TapeCaseView: View {
         .accessibilityLabel("\(tape.title) by \(tape.artist)\(loaded ? ", in the deck" : "")")
         .accessibilityAddTraits(.isButton)
     }
+}
 
-    @ViewBuilder private var paper: some View {
-        if let skin = Skin.image("jcard_paper") {
-            Color.clear.overlay(Image(uiImage: skin).resizable().scaledToFill())
-        } else {
-            Color(red: 0.96, green: 0.93, blue: 0.86).grain(0.12, blend: .multiply)
+/// The text panel under the cover art: printed for album tapes, handwritten for mixtapes.
+private struct CaseCardText: View {
+    let tape: Tape
+    let w: CGFloat
+    let pal: TapePalette
+
+    var body: some View {
+        let printed = tape.label.isPrinted
+        VStack(alignment: .leading, spacing: 2) {
+            if printed {
+                Text(tape.artist.uppercased())
+                    .font(.system(size: w * 0.075, weight: .black))
+                    .lineLimit(1)
+                Text(tape.title)
+                    .font(.system(size: w * 0.06, weight: .semibold))
+                    .lineLimit(2)
+                    .opacity(0.85)
+            } else {
+                Text(tape.title)
+                    .font(tape.ink.font(w * 0.085))
+                    .foregroundStyle(tape.ink.color)
+                    .lineLimit(2)
+                Text(tape.artist)
+                    .font(tape.ink.font(w * 0.06))
+                    .foregroundStyle(tape.ink.color.opacity(0.7))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            HStack {
+                Text("\(tape.lengthName) · TYPE IV")
+                Spacer()
+                Text(tape.original?.label?.uppercased() ?? (tape.source == .musicLibrary ? "LIBRARY" : "FILES"))
+                    .lineLimit(1)
+            }
+            .font(.system(size: max(7, w * 0.035), weight: .heavy))
+            .opacity(0.55)
+        }
+        .foregroundStyle(printed ? pal.ink : Color.black)
+        .padding(w * 0.055)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background {
+            if printed {
+                pal.background
+            } else if let skin = Skin.image("jcard_paper") {
+                Color.clear.overlay(Image(uiImage: skin).resizable().scaledToFill()).clipped()
+            } else {
+                Color(red: 0.96, green: 0.93, blue: 0.86).grain(0.12, blend: .multiply)
+            }
         }
     }
 }
@@ -306,7 +661,7 @@ private struct JCardDesign: View {
                 }
             case .kraft:
                 Color(red: 0.74, green: 0.6, blue: 0.43)
-            case .artwork, .minimal:
+            case .artwork, .minimal, .original, .photo:
                 EmptyView()
             }
             Text(tape.lengthName)
@@ -333,17 +688,25 @@ private struct NewTapeCard: View {
     }
 }
 
+/// The surface the tapes sit on: a photo if supplied (Skin/browser_surface), otherwise
+/// dark felt under a soft overhead light.
 struct CatalogBackground: View {
     var body: some View {
-        if let skin = Skin.image("shelf_wood") {
-            Color.clear
-                .overlay(Image(uiImage: skin).resizable().scaledToFill())
-                .overlay(LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom))
-                .clipped()
-        } else {
-            LinearGradient(colors: [Color(red: 0.36, green: 0.22, blue: 0.13), Color(red: 0.2, green: 0.12, blue: 0.07)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                .grain(0.15)
-        }
+        Color.black
+            .overlay {
+                if let skin = Skin.image("browser_surface") {
+                    Image(uiImage: skin).resizable().scaledToFill()
+                } else {
+                    ZStack {
+                        Color(red: 0.075, green: 0.075, blue: 0.085)
+                        RadialGradient(colors: [Color(red: 0.32, green: 0.3, blue: 0.3).opacity(0.55), .clear],
+                                       center: UnitPoint(x: 0.4, y: 0.1), startRadius: 0, endRadius: 700)
+                        Color.clear.grain(0.2)
+                        RadialGradient(colors: [.clear, .black.opacity(0.55)], center: .center, startRadius: 200, endRadius: 900)
+                    }
+                }
+            }
+            .clipped()
+            .ignoresSafeArea()
     }
 }

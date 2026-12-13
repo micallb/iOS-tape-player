@@ -49,6 +49,7 @@ final class DeckController {
     private(set) var sideDurations: [Double] = []
     /// Bumped every time the cassette is turned over, so views can animate it.
     private(set) var flipCount = 0
+    @ObservationIgnored private var flipping = false
     var counterOffset: Double = 0
 
     @ObservationIgnored private var backend: TapeBackend?
@@ -62,6 +63,8 @@ final class DeckController {
     @ObservationIgnored private var windTarget: Double?
     @ObservationIgnored private var windMax: Double = 45
     @ObservationIgnored private var playAfterWind = false
+    /// Winding through the blank leader after the last song, on the way to the end of the side.
+    @ObservationIgnored private var runout = false
     @ObservationIgnored private var spinUpStart: CFTimeInterval = 0
     @ObservationIgnored private var lastPersist: CFTimeInterval = 0
     @ObservationIgnored private var idleFrames = 0
@@ -75,7 +78,7 @@ final class DeckController {
         setSession(exclusive: false)
         let proxy = DisplayLinkProxy { [weak self] link in self?.tick(link.targetTimestamp) }
         let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.step(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 60)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
         self.proxy = proxy
         self.link = link
@@ -295,26 +298,31 @@ final class DeckController {
         updateNowPlaying()
     }
 
-    /// Turn the cassette over. If the door is shut it is opened and closed around the flip.
+    /// Turn the cassette over: the door opens, the tape turns, the door shuts, and if
+    /// it was playing it carries on from the other side.
     func flip() {
         wake()
-        guard tape != nil else { bounce(); return }
+        guard tape != nil, !flipping else { if tape == nil { bounce() }; return }
+        flipping = true
+        let wasPlaying = isRunning
         if transport != .stopped { fx.play(.stop); halt() }
         let wasClosed = !doorOpen
         if wasClosed { openDoor() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (wasClosed ? 0.28 : 0)) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + (wasClosed ? 0.3 : 0.05)) { [weak self] in
             guard let self else { return }
             self.fx.play(.flip)
             self.haptics.tap()
-            withAnimation(.easeInOut(duration: 0.5)) {
-                self.faceUp = self.faceUp.flipped
-                self.direction = .forward
-                self.flipCount += 1
-            }
+            self.faceUp = self.faceUp.flipped
+            self.direction = .forward
+            self.flipCount += 1
             self.loadSide()
             self.persist()
-            if wasClosed {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.closeDoor() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                if wasClosed || wasPlaying { self.closeDoor() }
+                self.flipping = false
+                if wasPlaying {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.pressPlay() }
+                }
             }
         }
     }
@@ -428,6 +436,7 @@ final class DeckController {
 
     /// Stop every motor and release every key.
     private func halt() {
+        runout = false
         backend?.pause()
         backend?.setHiss(0)
         fx.stopMotor()
@@ -513,6 +522,29 @@ final class DeckController {
         }
     }
 
+    private func beginRunout() {
+        runout = true
+        backend?.pause()
+        backend?.setHiss(0)
+        let remaining = sideLength - positionInSide
+        startWind(.fastForward, target: sideLength, thenPlay: false)
+        windMax = max(30, remaining / 2.2)
+    }
+
+    /// End of a side reached after a run-out: stop, or reverse if auto-reverse is on.
+    private func finishSide() {
+        switch settings.autoReverse {
+        case .off:
+            autoStop()
+        case .once where direction == .reverse:
+            autoStop()
+        case .once, .loop:
+            transport = .playing
+            isPaused = false
+            reverseHead()
+        }
+    }
+
     private func reverseHead() {
         direction = direction == .forward ? .reverse : .forward
         fx.play(.reverse)
@@ -528,6 +560,16 @@ final class DeckController {
     }
 
     private func arrive() {
+        if runout {
+            runout = false
+            fx.stopWind()
+            haptics.stopRumble()
+            windTarget = nil
+            windSpeed = 0
+            transport = .stopped
+            finishSide()
+            return
+        }
         let play = playAfterWind
         fx.stopWind()
         haptics.stopRumble()
@@ -580,8 +622,15 @@ final class DeckController {
             } else {
                 setPositionInSide(positionInSide + dt * (cue == 1 ? 3 : 1))
             }
-            if positionInSide >= sideLength - 0.0001 { endOfSide() }
-            applyWowFlutter(now)
+            if positionInSide >= sideLength - 0.0001 {
+                endOfSide()
+            } else if cue == 0, !sideDurations.isEmpty, positionInSide > musicLength + 1.2, positionInSide < sideLength - 1 {
+                // The music on this side is over: stop the audio (and hiss) now and wind
+                // through the blank tape quickly instead of playing minutes of nothing.
+                beginRunout()
+            } else {
+                applyWowFlutter(now)
+            }
         case .fastForward, .rewind:
             let sign = transport == .fastForward ? 1.0 : -1.0
             windSpeed += (windMax - windSpeed) * min(1, dt * (windTarget == nil ? 1.4 : 3.5))

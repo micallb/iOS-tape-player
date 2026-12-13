@@ -2,12 +2,13 @@ import SwiftUI
 
 /// Sizes the compartment around a cassette and stands it upright when the space is tall.
 struct CassetteWindow: View {
+    var allowVertical = true
     var onEmptyTap: () -> Void = {}
 
     var body: some View {
         GeometryReader { geo in
             let ratio = CassetteGeometry.width / CassetteGeometry.height
-            let vertical = geo.size.height > geo.size.width * 1.08
+            let vertical = allowVertical && geo.size.height > geo.size.width * 1.08
             let availLong = vertical ? geo.size.height : geo.size.width
             let availShort = vertical ? geo.size.width : geo.size.height
             let tapeLong = max(40, min(availLong - 26, (availShort - 26) * ratio))
@@ -29,7 +30,7 @@ struct CassetteBay: View {
     @Environment(DeckController.self) var deck
     @Environment(MotionLight.self) var light
     @State var shownSide: Side = .a
-    @State var flipScale: CGFloat = 1
+    @State var flipAngle: Double = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -38,6 +39,7 @@ struct CassetteBay: View {
             let cassetteH = cassetteW * CassetteGeometry.height / CassetteGeometry.width
             ZStack {
                 BayInterior(cassetteSize: CGSize(width: cassetteW, height: cassetteH))
+                    .drawingGroup()
                 door(w: w, h: h, cassetteW: cassetteW, cassetteH: cassetteH)
             }
         }
@@ -53,14 +55,20 @@ struct CassetteBay: View {
             shape.fill(Color(white: 0.07))
             shape.inset(by: 6).fill(Color(white: 0.02).opacity(0.25))
             if let tape = deck.tape {
-                CassetteView(tape: tape, side: shownSide, motion: deck.motion, onSpindles: !deck.doorOpen)
+                CassetteView(tape: tape, side: shownSide, onSpindles: !deck.doorOpen, live: true)
                     .frame(width: cassetteW, height: cassetteH)
-                    .scaleEffect(x: flipScale, y: 1)
+                    .rotation3DEffect(.degrees(flipAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.35)
                     .scaleEffect(deck.doorOpen ? 1.03 : 1)
                     .shadow(color: .black.opacity(0.7), radius: deck.doorOpen ? 14 : 4, y: deck.doorOpen ? 10 : 2)
-                    .onTapGesture { if deck.doorOpen { deck.flip() } else { deck.toggleDoor() } }
+                    .contentShape(Rectangle())
+                    // Tap, or swipe sideways, to turn the tape over.
+                    .onTapGesture { deck.flip() }
+                    .gesture(DragGesture(minimumDistance: 24).onEnded { g in
+                        if abs(g.translation.width) > abs(g.translation.height) { deck.flip() }
+                    })
                     .accessibilityLabel("\(tape.title), side \(shownSide.letter)")
-                    .accessibilityHint(deck.doorOpen ? "Turn the tape over" : "Open the door")
+                    .accessibilityHint("Turns the tape over")
+                    .accessibilityAddTraits(.isButton)
             } else {
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture { onEmptyTap() }
@@ -86,21 +94,29 @@ struct CassetteBay: View {
             // Little printed side marker on the door, like real players.
             VStack {
                 HStack {
-                    Text("◀ SIDE \(shownSide.letter)")
-                        .font(.system(size: 9, weight: .heavy))
-                        .tracking(1.2)
-                        .foregroundStyle(.white.opacity(0.55))
+                    Button { deck.flip() } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 9, weight: .bold))
+                            Text("SIDE \(shownSide.letter)").font(.system(size: 9, weight: .heavy)).tracking(1.2)
+                        }
+                        .foregroundStyle(.white.opacity(deck.tape == nil ? 0.25 : 0.75))
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .background(Capsule().fill(.white.opacity(0.08)))
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 0.8))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(deck.tape == nil)
+                    .accessibilityLabel("Turn the tape over, now side \(shownSide.letter)")
                     Spacer()
                     Text(deck.direction == .forward ? "▶ FWD" : "◀ REV")
                         .font(.system(size: 9, weight: .heavy))
                         .tracking(1.2)
                         .foregroundStyle(.white.opacity(deck.tape == nil ? 0.2 : 0.55))
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
                 Spacer()
             }
-            .allowsHitTesting(false)
         }
         .frame(width: w, height: h)
         .rotation3DEffect(.degrees(deck.doorOpen ? 24 : 0), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.55)
@@ -108,11 +124,15 @@ struct CassetteBay: View {
         .shadow(color: .black.opacity(deck.doorOpen ? 0.6 : 0), radius: 20, y: 18)
     }
 
+    /// Turn the cassette about its long axis; the side swaps when it is edge-on.
     private func animateFlip() {
-        withAnimation(.easeIn(duration: 0.17)) { flipScale = 0.02 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) {
+        withAnimation(.easeIn(duration: 0.2)) { flipAngle = 90 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             shownSide = deck.faceUp
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { flipScale = 1 }
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { flipAngle = -90 }
+            withAnimation(.easeOut(duration: 0.26)) { flipAngle = 0 }
         }
     }
 }
@@ -120,14 +140,14 @@ struct CassetteBay: View {
 /// What you see behind the door: the transport mechanism.
 private struct BayInterior: View {
     let cassetteSize: CGSize
-    @Environment(DeckController.self) var deck
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         GeometryReader { geo in
             let s = cassetteSize.width / CassetteGeometry.width
             let origin = CGPoint(x: (geo.size.width - cassetteSize.width) / 2, y: (geo.size.height - cassetteSize.height) / 2)
-            let la = deck.motion.leftAngle, ra = deck.motion.rightAngle
+            // Static: with a tape in, the spindles hide behind its hubs, so they needn't turn.
+            let la = 0.3, ra = 1.1
             ZStack {
                 shape.fill(LinearGradient(colors: [Color(white: 0.1), Color(white: 0.03)], startPoint: .top, endPoint: .bottom))
                     .grain(0.25)

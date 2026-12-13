@@ -76,10 +76,18 @@ struct NewTapeFlow: View {
         let longest = max(a.reduce(0) { $0 + $1.duration }, b.reduce(0) { $0 + $1.duration })
         var t = Tape(title: src.title, artist: src.artist, source: src.source, sideA: a, sideB: b,
                      minutesPerSide: Tape.standardMinutes(fitting: longest))
-        t.shell = [.smoke, .clear, .black, .white, .red, .cobalt].randomElement() ?? .smoke
-        t.label = src.artwork != nil ? .artwork : ([.classic, .stripes, .kraft].randomElement() ?? .classic)
-        t.ink = [.ballpoint, .marker, .felt].randomElement() ?? .ballpoint
-        t.tapeType = [.normal, .chrome, .chrome, .metal].randomElement() ?? .chrome
+        let isAlbum = src.artwork != nil && !src.artist.isEmpty
+        if isAlbum {
+            // An album: dress it as the shop-bought cassette until the real edition is found.
+            t.shell = .clear
+            t.label = .original
+            t.ink = .typewriter
+        } else {
+            t.shell = [.smoke, .clear, .black, .white, .red, .cobalt].randomElement() ?? .smoke
+            t.label = [.classic, .stripes, .kraft].randomElement() ?? .classic
+            t.ink = [.ballpoint, .marker, .felt].randomElement() ?? .ballpoint
+        }
+        t.tapeType = .metal
         if let art = src.artwork { t.artworkFile = library.saveArtwork(art) }
         return t
     }

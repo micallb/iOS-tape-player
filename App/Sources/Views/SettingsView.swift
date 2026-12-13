@@ -22,10 +22,24 @@ struct SettingsView: View {
                     Text("Open, Spindle is a studio deck with your shelf beside it and everything playable right there. Closed, the cover screen becomes a pocket player. \"Fold to play\" starts the tape when you shut the phone, if you like that ritual — it's never required.")
                 }
 
-                Section("Deck") {
-                    Picker("Finish", selection: $s.finish) {
-                        ForEach(DeckFinish.allCases) { Text($0.name).tag($0) }
+                Section {
+                    NavigationLink {
+                        PlayerPicker()
+                    } label: {
+                        HStack(spacing: 12) {
+                            PlayerSwatch(model: settings.player).frame(width: 54, height: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(settings.player.name)
+                                Text("\(String(settings.player.year)) · modelled on the \(settings.player.inspiredBy)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
                     }
+                } header: {
+                    Text("Player")
+                }
+
+                Section("Deck") {
                     Picker("Auto reverse", selection: $s.autoReverse) {
                         ForEach(AutoReverseMode.allCases) { Text($0.name).tag($0) }
                     }
@@ -72,5 +86,102 @@ struct SettingsView: View {
             Text(title)
             Slider(value: value, in: 0...1)
         }
+    }
+}
+
+/// Every player you can use, grouped by kind.
+struct PlayerPicker: View {
+    @Environment(AppSettings.self) var settings
+
+    var body: some View {
+        List {
+            ForEach(PlayerFamily.allCases, id: \.self) { family in
+                Section(family.name) {
+                    ForEach(PlayerModel.all.filter { $0.family == family }) { m in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.3)) { settings.playerID = m.id }
+                            settings.save()
+                        } label: {
+                            HStack(spacing: 14) {
+                                PlayerSwatch(model: m).frame(width: 72, height: 52)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(m.name)  ·  \(String(m.year))").font(.body.weight(.semibold)).foregroundStyle(.primary)
+                                    Text("Modelled on the \(m.inspiredBy)").font(.caption).foregroundStyle(.secondary)
+                                    Text(features(m)).font(.caption2).foregroundStyle(.tertiary)
+                                }
+                                Spacer()
+                                if settings.playerID == m.id {
+                                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                }
+            }
+            Section {
+                EmptyView()
+            } footer: {
+                Text("Colours, materials, keys and features follow the original machines. Their makers' names and logos aren't reproduced.")
+            }
+        }
+        .navigationTitle("Player")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func features(_ m: PlayerModel) -> String {
+        var f: [String] = []
+        switch m.meters {
+        case .needles: f.append("VU meters")
+        case .leds: f.append("LED meters")
+        case .none: break
+        }
+        if m.counter { f.append("tape counter") }
+        if m.hotline { f.append("hotline button") }
+        if m.radio { f.append("radio dial") }
+        if m.family == .boombox { f.append("speakers") }
+        switch m.display {
+        case .vfd: f.append("fluorescent display")
+        case .lcd: f.append("LCD")
+        case .maskingTape: break
+        }
+        return f.joined(separator: " · ")
+    }
+}
+
+/// A tiny drawing of a player for lists.
+struct PlayerSwatch: View {
+    let model: PlayerModel
+
+    var body: some View {
+        let m = model
+        ZStack {
+            BodySurface(material: m.material, color: m.body, skin: m.bodySkinName)
+            VStack(spacing: 3) {
+                if m.family == .boombox {
+                    HStack(spacing: 4) {
+                        Circle().fill(Color(white: 0.1)).overlay(Circle().strokeBorder(Color(white: 0.4), lineWidth: 1))
+                        RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.06)).aspectRatio(1.5, contentMode: .fit)
+                        Circle().fill(Color(white: 0.1)).overlay(Circle().strokeBorder(Color(white: 0.4), lineWidth: 1))
+                    }
+                } else {
+                    RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.06)).aspectRatio(1.6, contentMode: .fit)
+                }
+                RoundedRectangle(cornerRadius: 2).fill(m.band).frame(height: 7)
+                    .overlay(HStack(spacing: 2) {
+                        ForEach(0..<5, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 1).fill(m.keyColor)
+                        }
+                    }.padding(1.5))
+            }
+            .padding(5)
+            if m.hotline {
+                Circle().fill(m.accent).frame(width: 7, height: 7)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(4)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.3), lineWidth: 1))
     }
 }

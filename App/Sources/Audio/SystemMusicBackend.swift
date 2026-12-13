@@ -1,4 +1,5 @@
 import MediaPlayer
+import QuartzCore
 
 /// Plays songs from the user's music library (including Apple Music downloads) through
 /// the system player. Audio is rendered by iOS, so tape effects can't be applied — the
@@ -64,7 +65,9 @@ final class SystemMusicBackend: TapeBackend {
         player.currentPlaybackTime = offset
         pausedAt = starts[idx] + offset
         lastPosition = pausedAt
+        anchor(pausedAt)
         startedAt = Date()
+        lastPoll = CACurrentMediaTime()
         isPlaying = true
     }
 
@@ -74,19 +77,44 @@ final class SystemMusicBackend: TapeBackend {
         player.pause()
     }
 
+    // Every call into MPMusicPlayerController is a synchronous round trip to the system
+    // media service. Asking it for the time 60 times a second froze the interface, so the
+    // position runs on a local clock and is re-synced with the real player once a second.
+    private var anchorPos: Double = 0
+    private var anchorTime: CFTimeInterval = 0
+    private var lastPoll: CFTimeInterval = 0
+
+    private func anchor(_ pos: Double) {
+        anchorPos = pos
+        anchorTime = CACurrentMediaTime()
+    }
+
     var position: Double {
         guard isPlaying else { return pausedAt }
+        return min(total, anchorPos + (CACurrentMediaTime() - anchorTime))
+    }
+
+    /// Reads the real player's position (one round trip each for index and time).
+    private func polledPosition() -> Double? {
         let q = player.indexOfNowPlayingItem
-        guard q != NSNotFound, q < queueToTrack.count else { return lastPosition }
+        guard q != NSNotFound, q < queueToTrack.count else { return nil }
         let t = player.currentPlaybackTime
         return starts[queueToTrack[q]] + (t.isFinite ? max(0, t) : 0)
     }
 
     func tick() {
-        guard isPlaying, Date().timeIntervalSince(startedAt) > 1.2 else { return }
+        guard isPlaying else { return }
+        let now = CACurrentMediaTime()
+        guard now - lastPoll >= 1.0 else { return }
+        lastPoll = now
+        guard Date().timeIntervalSince(startedAt) > 1.2 else { return }
         let state = player.playbackState
         if state == .playing || state == .seekingForward || state == .seekingBackward {
-            lastPosition = position
+            if let real = polledPosition() {
+                lastPosition = real
+                // Re-anchor only on real drift so the reels never jump for nothing.
+                if abs(real - position) > 0.35 { anchor(real) }
+            }
             return
         }
         isPlaying = false

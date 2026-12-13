@@ -111,8 +111,10 @@ final class MotionLight {
             rest.y += (raw.y - rest.y) * 0.004
             self.rest = rest
             let target = CGPoint(x: max(-1, min(1, (raw.x - rest.x) * 2.6)), y: max(-1, min(1, (raw.y - rest.y) * 2.6)))
-            self.tilt = CGPoint(x: self.tilt.x + (target.x - self.tilt.x) * 0.25,
-                                y: self.tilt.y + (target.y - self.tilt.y) * 0.25)
+            let next = CGPoint(x: self.tilt.x + (target.x - self.tilt.x) * 0.25,
+                               y: self.tilt.y + (target.y - self.tilt.y) * 0.25)
+            // Skip imperceptible changes: every update redraws everything that catches light.
+            if abs(next.x - self.tilt.x) + abs(next.y - self.tilt.y) > 0.006 { self.tilt = next }
         }
     }
 

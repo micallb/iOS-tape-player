@@ -61,6 +61,33 @@ struct TapeEditor: View {
                 }
             }
 
+            Section {
+                if let o = draft.original {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(o.artist) — \(o.title)").font(.subheadline.weight(.semibold))
+                        Text(o.summary).font(.caption).foregroundStyle(.secondary)
+                        if o.sideTitles != nil {
+                            Text("Songs follow the original side A / side B order.").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                NavigationLink {
+                    OriginalPicker(draft: $draft)
+                } label: {
+                    Label(draft.original == nil ? "Find the original cassette" : "Choose another edition", systemImage: "magnifyingglass")
+                }
+                if draft.original != nil {
+                    Button("Forget the original", role: .destructive) {
+                        draft.original = nil
+                        if draft.label == .photo { draft.label = .original }
+                    }
+                }
+            } header: {
+                Text("Original release")
+            } footer: {
+                Text("Looks up the album's real cassette edition on MusicBrainz: its J-card scans, shell, label, catalogue number and which songs were on which side.")
+            }
+
             Section("Cassette") {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
@@ -77,9 +104,7 @@ struct TapeEditor: View {
                     }
                     .padding(.vertical, 4)
                 }
-                Picker("Formulation", selection: $draft.tapeType) {
-                    ForEach(TapeType.allCases) { Text("Type \($0.roman) · \($0.name)").tag($0) }
-                }
+                LabeledContent("Formulation", value: "Type IV · Metal")
                 Picker("Length", selection: $draft.minutesPerSide) {
                     ForEach(lengthOptions, id: \.self) { m in
                         Text("C\(Int((m * 2).rounded())) · \(Int(m)) min a side").tag(m)
@@ -152,6 +177,10 @@ struct TapeEditor: View {
         if isNew {
             library.add(draft)
             if deck.transport == .stopped { deck.insert(draft) }
+            if draft.original == nil, draft.label.isPrinted {
+                let id = draft.id
+                Task { _ = await Originals.autoMatch(id, library: library, deck: deck) }
+            }
         } else {
             library.update(draft)
             deck.tapeEdited(draft)

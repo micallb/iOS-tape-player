@@ -7,41 +7,18 @@ import SwiftUI
 struct DeckHousing: View {
     var cornerRadius: CGFloat = 34
     @Environment(AppSettings.self) var settings
-    @Environment(MotionLight.self) var light
 
     var body: some View {
-        let finish = settings.finish
+        let m = settings.player
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        ZStack {
-            if let skin = Skin.image("deck_\(finish.rawValue)") {
-                Color.clear.overlay(Image(uiImage: skin).resizable().scaledToFill())
-                LinearGradient(colors: [.white.opacity(0.12), .clear, .black.opacity(0.18)],
-                               startPoint: .top, endPoint: .bottom)
-            } else {
-                Image(uiImage: Texture.brushedMetal())
-                    .resizable()
-                    .colorMultiply(finish.tint)
-                    .saturation(finish == .silver ? 0.2 : 1)
-                LinearGradient(colors: [.white.opacity(0.18), .clear, .black.opacity(0.22)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            // Anisotropic highlight: brushed metal reflects in a band across the grain.
-            LinearGradient(stops: [
-                .init(color: .white.opacity(0), location: 0),
-                .init(color: .white.opacity(finish.isDark ? 0.10 : 0.22), location: 0.5),
-                .init(color: .white.opacity(0), location: 1),
-            ], startPoint: .top, endPoint: .bottom)
-            .frame(height: 220)
-            .offset(y: CGFloat(light.tilt.y) * 260 - 120)
-            .blendMode(.screen)
-        }
-        .clipShape(shape)
-        .overlay(
-            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), .white.opacity(0.05), .black.opacity(0.45)],
-                                              startPoint: .top, endPoint: .bottom), lineWidth: 2)
-        )
-        .overlay(shape.inset(by: 3).strokeBorder(.black.opacity(0.25), lineWidth: 1))
-        .shadow(color: .black.opacity(cornerRadius > 0 ? 0.6 : 0), radius: 18, y: 12)
+        BodySurface(material: m.material, color: m.body, skin: m.bodySkinName)
+            .clipShape(shape)
+            .overlay(
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.65), .white.opacity(0.05), .black.opacity(0.45)],
+                                                  startPoint: .top, endPoint: .bottom), lineWidth: 2)
+            )
+            .overlay(shape.inset(by: 3).strokeBorder(.black.opacity(0.25), lineWidth: 1))
+            .shadow(color: .black.opacity(cornerRadius > 0 ? 0.6 : 0), radius: 18, y: 12)
     }
 }
 
@@ -71,14 +48,15 @@ struct Engraved: View {
     var weight: Font.Weight = .bold
     var tracking: CGFloat = 1.5
     @Environment(AppSettings.self) var settings
+    @Environment(\.panelDark) var panelDark
 
     var body: some View {
-        let color = settings.finish.engraving
+        let dark = panelDark ?? settings.player.isDark
         Text(text)
             .font(.system(size: size, weight: weight, design: .default))
             .tracking(tracking)
-            .foregroundStyle(color)
-            .shadow(color: settings.finish.isDark ? .black.opacity(0.8) : .white.opacity(0.7), radius: 0, x: 0, y: 0.8)
+            .foregroundStyle(dark ? Color.white.opacity(0.82) : Color.black.opacity(0.74))
+            .shadow(color: dark ? .black.opacity(0.8) : .white.opacity(0.7), radius: 0, x: 0, y: 0.8)
     }
 }
 
@@ -123,9 +101,9 @@ struct MechKey: View {
             let travel = h * 0.09
             ZStack(alignment: .top) {
                 // The slot the key moves in.
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: settings.player.keyStyle == .round ? h / 2 : 7, style: .continuous)
                     .fill(Color.black.opacity(0.75))
-                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .overlay(RoundedRectangle(cornerRadius: settings.player.keyStyle == .round ? h / 2 : 7, style: .continuous)
                         .strokeBorder(LinearGradient(colors: [.black.opacity(0.6), .white.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
                 cap(height: h - travel - 4, isDown: isDown)
                     .padding(.horizontal, 2)
@@ -152,19 +130,41 @@ struct MechKey: View {
 
     @ViewBuilder
     private func cap(height: CGFloat, isDown: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let m = settings.player
+        let radius: CGFloat = m.keyStyle == .round ? height / 2 : (m.keyStyle == .rubber ? 10 : 6)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack {
-            if let skin = Skin.image(isDown ? "key_down" : "key_up") ?? Skin.image("key_up") {
-                Image(uiImage: skin).resizable()
-            } else {
-                Image(uiImage: Texture.brushedMetal())
-                    .resizable()
-                    .colorMultiply(settings.finish == .sport ? Color(white: 0.3) : Color(white: 0.78))
-                LinearGradient(colors: [.white.opacity(isDown ? 0.1 : 0.35), .clear, .black.opacity(0.3)],
-                               startPoint: .top, endPoint: .bottom)
+            switch m.keyStyle {
+            case .metal:
+                if let skin = Skin.image(isDown ? "key_down" : "key_up") ?? Skin.image("key_up") {
+                    Image(uiImage: skin).resizable()
+                    if m.keyColor.saturationValue > 0.15 || m.keyColor.luminance < 0.75 {
+                        m.keyColor.opacity(0.35).blendMode(.multiply)
+                    }
+                } else {
+                    Image(uiImage: Texture.brushedMetal()).resizable().colorMultiply(m.keyColor)
+                    LinearGradient(colors: [.white.opacity(isDown ? 0.1 : 0.35), .clear, .black.opacity(0.3)], startPoint: .top, endPoint: .bottom)
+                }
+            case .chrome:
+                LinearGradient(stops: [
+                    .init(color: Color(white: 0.98), location: 0),
+                    .init(color: Color(white: 0.6), location: 0.45),
+                    .init(color: Color(white: 0.9), location: 0.55),
+                    .init(color: Color(white: 0.5), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                m.keyColor.opacity(0.2).blendMode(.multiply)
+            case .plastic, .round:
+                m.keyColor
+                LinearGradient(colors: [.white.opacity(isDown ? 0.08 : 0.3), .clear, .black.opacity(0.25)], startPoint: .top, endPoint: .bottom)
+                Color.clear.grain(0.08)
+            case .rubber:
+                m.keyColor
+                LinearGradient(colors: [.white.opacity(isDown ? 0.04 : 0.14), .clear, .black.opacity(0.3)], startPoint: .top, endPoint: .bottom)
+                Color.clear.grain(0.2)
             }
             if let accent {
                 VStack { Spacer(); accent.frame(height: 4).opacity(0.85) }
+                    .padding(.horizontal, m.keyStyle == .round ? radius * 0.6 : 0)
             }
             VStack(spacing: 3) {
                 Image(systemName: symbol)
@@ -173,12 +173,12 @@ struct MechKey: View {
                     .font(.system(size: min(8.5, height * 0.13), weight: .heavy))
                     .tracking(0.8)
             }
-            .foregroundStyle(Color.black.opacity(0.72))
-            .shadow(color: .white.opacity(0.55), radius: 0, y: 0.8)
+            .foregroundStyle(m.keyStyle == .metal ? Color.black.opacity(0.72) : m.keyLegend)
+            .shadow(color: m.keyLegend.luminance > 0.5 ? .black.opacity(0.5) : .white.opacity(0.55), radius: 0, y: 0.8)
         }
         .frame(height: height)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.8), .black.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(m.keyStyle == .rubber ? 0.25 : 0.8), .black.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
         .shadow(color: .black.opacity(isDown ? 0.2 : 0.55), radius: isDown ? 1 : 3, y: isDown ? 1 : 4)
         .brightness(isDown ? -0.06 : 0)
     }
@@ -203,79 +203,157 @@ struct TransportKeys: View {
 
 // MARK: - VU meter
 
+/// Needle VU meter. The face is drawn once; only the needle (a plain shape) moves.
 struct VUMeter: View {
     let channel: String
-    @Environment(DeckController.self) var deck
-    @Environment(MotionLight.self) var light
+    var lit = true
 
     var body: some View {
-        let value = channel == "L" ? deck.motion.needleL : deck.motion.needleR
-        let lit = deck.hasTape
-        let tilt = light.tilt
+        ZStack {
+            VUFace(channel: channel, lit: lit).equatable().drawingGroup()
+            VUNeedle(channel: channel)
+            VUGlass()
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.7), lineWidth: 2.5))
+        .overlay(RoundedRectangle(cornerRadius: 7).inset(by: -2).strokeBorder(LinearGradient(colors: [.black.opacity(0.5), .white.opacity(0.5)], startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
+        .accessibilityHidden(true)
+    }
+
+    // Shared geometry: -20 … +3 VU, position = voltage ratio as on a real meter.
+    static func pivot(_ size: CGSize) -> CGPoint { CGPoint(x: size.width / 2, y: size.height * 1.18) }
+    static func radius(_ size: CGSize) -> CGFloat { size.height * 0.98 }
+    static func angle(_ pos: Double) -> Double { (-130 + 80 * pos) * .pi / 180 }
+    static func pos(_ db: Double) -> Double { pow(10, db / 20) / 1.4125 }
+}
+
+private struct VUFace: View, Equatable {
+    let channel: String
+    let lit: Bool
+
+    var body: some View {
         Canvas { ctx, size in
             let w = size.width, h = size.height
-            let face = Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerRadius: 6)
+            let face = Path(CGRect(x: 0, y: 0, width: w, height: h))
             if let skin = Skin.image("vu_face") {
                 ctx.draw(Image(uiImage: skin), in: CGRect(x: 0, y: 0, width: w, height: h))
             } else {
                 ctx.fill(face, with: .linearGradient(Gradient(colors: [Color(red: 0.98, green: 0.9, blue: 0.7), Color(red: 0.9, green: 0.76, blue: 0.5)]),
                                                      startPoint: .zero, endPoint: CGPoint(x: 0, y: h)))
             }
-            // Backlight: warm incandescent glow from below.
             if lit {
-                ctx.fill(face, with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.75, blue: 0.35).opacity(0.45), .clear]),
+                ctx.fill(face, with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.75, blue: 0.35).opacity(0.4), .clear]),
                                                      center: CGPoint(x: w / 2, y: h * 1.05), startRadius: 0, endRadius: h * 1.1))
             }
-            let pivot = CGPoint(x: w / 2, y: h * 1.18)
-            let radius = h * 0.98
-            let a0 = Angle.degrees(-130), a1 = Angle.degrees(-50)
-            func angle(_ pos: Double) -> Angle { .radians(a0.radians + (a1.radians - a0.radians) * pos) }
-            func point(_ pos: Double, _ r: CGFloat) -> CGPoint {
-                let a = angle(pos).radians
+            let pivot = VUMeter.pivot(size), radius = VUMeter.radius(size)
+            func point(_ p: Double, _ r: CGFloat) -> CGPoint {
+                let a = VUMeter.angle(p)
                 return CGPoint(x: pivot.x + cos(a) * r, y: pivot.y + sin(a) * r)
             }
-            // Scale: -20 … +3 VU. Position = voltage ratio, as on a real VU meter.
-            let marks: [(Double, String)] = [(-20, "20"), (-10, "10"), (-7, "7"), (-5, "5"), (-3, "3"), (-1, "1"), (0, "0"), (1, "+1"), (2, "2"), (3, "3")]
-            func pos(_ db: Double) -> Double { pow(10, db / 20) / 1.4125 }
             var arc = Path()
-            arc.addArc(center: pivot, radius: radius, startAngle: angle(pos(-20)), endAngle: angle(pos(0)), clockwise: false)
+            arc.addArc(center: pivot, radius: radius, startAngle: .radians(VUMeter.angle(VUMeter.pos(-20))), endAngle: .radians(VUMeter.angle(VUMeter.pos(0))), clockwise: false)
             ctx.stroke(arc, with: .color(.black.opacity(0.75)), lineWidth: 1.2)
             var red = Path()
-            red.addArc(center: pivot, radius: radius + 1.5, startAngle: angle(pos(0)), endAngle: angle(pos(3)), clockwise: false)
+            red.addArc(center: pivot, radius: radius + 1.5, startAngle: .radians(VUMeter.angle(VUMeter.pos(0))), endAngle: .radians(VUMeter.angle(VUMeter.pos(3))), clockwise: false)
             ctx.stroke(red, with: .color(Color(red: 0.8, green: 0.1, blue: 0.08)), lineWidth: 4)
+            let marks: [(Double, String)] = [(-20, "20"), (-10, "10"), (-7, "7"), (-5, "5"), (-3, "3"), (-1, "1"), (0, "0"), (1, "+1"), (2, "2"), (3, "3")]
             for (db, txt) in marks {
-                let p = pos(db)
+                let p = VUMeter.pos(db)
                 var tick = Path()
                 tick.move(to: point(p, radius))
                 tick.addLine(to: point(p, radius - (db == 0 ? 8 : 5)))
-                ctx.stroke(tick, with: .color(db > 0 ? Color(red: 0.75, green: 0.08, blue: 0.06) : .black.opacity(0.8)), lineWidth: 1)
-                ctx.draw(Text(txt).font(.system(size: max(6, h * 0.12), weight: .semibold)).foregroundColor(db > 0 ? Color(red: 0.75, green: 0.08, blue: 0.06) : .black.opacity(0.75)),
-                         at: point(p, radius + h * 0.12))
+                let col = db > 0 ? Color(red: 0.75, green: 0.08, blue: 0.06) : Color.black.opacity(0.8)
+                ctx.stroke(tick, with: .color(col), lineWidth: 1)
+                ctx.draw(Text(txt).font(.system(size: max(6, h * 0.12), weight: .semibold)).foregroundColor(col), at: point(p, radius + h * 0.12))
             }
             ctx.draw(Text("VU").font(.system(size: h * 0.2, weight: .heavy, design: .serif)).foregroundColor(.black.opacity(0.7)),
                      at: CGPoint(x: w / 2, y: h * 0.62))
             ctx.draw(Text(channel).font(.system(size: h * 0.12, weight: .bold)).foregroundColor(.black.opacity(0.55)),
                      at: CGPoint(x: w * 0.12, y: h * 0.82))
-            // Needle with a soft shadow on the face.
-            let tip = point(value, radius + 2)
-            var needle = Path()
-            needle.move(to: pivot)
-            needle.addLine(to: tip)
-            var sh = ctx
-            sh.translateBy(x: 1.5, y: 2)
-            sh.stroke(needle, with: .color(.black.opacity(0.18)), lineWidth: 1.6)
-            ctx.stroke(needle, with: .color(Color(white: 0.08)), lineWidth: 1.3)
-            // Glass.
-            ctx.fill(face, with: .linearGradient(Gradient(stops: [
-                .init(color: .white.opacity(0.0), location: 0.3),
-                .init(color: .white.opacity(0.28), location: 0.42),
-                .init(color: .white.opacity(0.0), location: 0.55),
-            ]), startPoint: CGPoint(x: w * (0.2 + 0.3 * tilt.x), y: 0), endPoint: CGPoint(x: w * (0.6 + 0.3 * tilt.x), y: h)))
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.7), lineWidth: 2.5))
-        .overlay(RoundedRectangle(cornerRadius: 7).inset(by: -2).strokeBorder(LinearGradient(colors: [.black.opacity(0.5), .white.opacity(0.5)], startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
+    }
+}
+
+private struct VUNeedle: View {
+    let channel: String
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        let value = channel == "L" ? deck.motion.needleL : deck.motion.needleR
+        NeedleShape(angle: VUMeter.angle(value))
+            .stroke(Color(white: 0.08), lineWidth: 1.3)
+            .shadow(color: .black.opacity(0.2), radius: 0, x: 1.5, y: 2)
+    }
+}
+
+private struct NeedleShape: Shape {
+    var angle: Double
+    func path(in rect: CGRect) -> Path {
+        let pivot = VUMeter.pivot(rect.size), r = VUMeter.radius(rect.size) + 2
+        var p = Path()
+        p.move(to: pivot)
+        p.addLine(to: CGPoint(x: pivot.x + cos(angle) * r, y: pivot.y + sin(angle) * r))
+        return p
+    }
+}
+
+private struct VUGlass: View {
+    @Environment(MotionLight.self) var light
+    var body: some View {
+        let t = light.tilt.x
+        LinearGradient(stops: [
+            .init(color: .white.opacity(0.0), location: 0.3),
+            .init(color: .white.opacity(0.28), location: 0.42),
+            .init(color: .white.opacity(0.0), location: 0.55),
+        ], startPoint: UnitPoint(x: 0.2 + 0.3 * t, y: 0), endPoint: UnitPoint(x: 0.6 + 0.3 * t, y: 1))
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - LED meters
+
+/// Two rows of LED (or fluorescent) segments.
+struct LEDMeters: View {
+    var color: Color? = nil
+
+    var body: some View {
+        VStack(spacing: 5) {
+            LEDRow(channel: "L", color: color)
+            LEDRow(channel: "R", color: color)
+        }
         .accessibilityHidden(true)
+    }
+}
+
+private struct LEDRow: View {
+    let channel: String
+    let color: Color?
+    @Environment(DeckController.self) var deck
+    @Environment(\.panelDark) var panelDark
+    static let count = 16
+
+    var body: some View {
+        let value = channel == "L" ? deck.motion.needleL : deck.motion.needleR
+        let lit = Int((value * Double(Self.count) * 1.08).rounded(.down))
+        HStack(spacing: 3) {
+            Text(channel)
+                .font(.system(size: 8, weight: .heavy))
+                .foregroundStyle(panelDark == false ? Color.black.opacity(0.6) : Color.white.opacity(0.6))
+                .frame(width: 10)
+            ForEach(0..<Self.count, id: \.self) { i in
+                let c = segmentColor(i)
+                RoundedRectangle(cornerRadius: 1.2)
+                    .fill(i < lit ? c : c.mix(.black, 0.82))
+                    .shadow(color: i < lit ? c.opacity(0.8) : .clear, radius: 3)
+            }
+        }
+    }
+
+    private func segmentColor(_ i: Int) -> Color {
+        if let color { return i >= Self.count - 3 ? Color(red: 1, green: 0.25, blue: 0.15) : color }
+        if i >= Self.count - 3 { return Color(red: 1, green: 0.22, blue: 0.15) }
+        if i >= Self.count - 6 { return Color(red: 1, green: 0.75, blue: 0.15) }
+        return Color(red: 0.3, green: 0.95, blue: 0.4)
     }
 }
 

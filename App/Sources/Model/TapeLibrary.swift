@@ -43,6 +43,11 @@ final class TapeLibrary {
               let stored = try? JSONDecoder().decode(Stored.self, from: data) else { return }
         tapes = stored.tapes
         looseTracks = stored.looseTracks
+        // Every tape is Type IV metal.
+        if tapes.contains(where: { $0.tapeType != .metal }) {
+            for i in tapes.indices { tapes[i].tapeType = .metal }
+            save()
+        }
     }
 
     func save() {
@@ -118,6 +123,52 @@ final class TapeLibrary {
         return img
     }
 
+    /// Any image stored in the artwork folder (album art, scans of original cassettes).
+    func image(named name: String) -> UIImage? {
+        if let img = artCache[name] { return img }
+        let img = UIImage(contentsOfFile: artworkDir.appendingPathComponent(name).path)
+        artCache[name] = img
+        return img
+    }
+
+    func saveImage(_ image: UIImage, name: String, maxSide: CGFloat = 1600) -> String? {
+        let scale = min(1, maxSide / max(image.size.width, image.size.height, 1))
+        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let data = resized.jpegData(compressionQuality: 0.86) else { return nil }
+        do { try data.write(to: artworkDir.appendingPathComponent(name)) } catch { return nil }
+        artCache[name] = resized
+        return name
+    }
+
+    /// First scan of the original cassette whose type matches, e.g. "Front" or "Medium".
+    func originalImage(for tape: Tape?, _ types: String...) -> UIImage? {
+        guard let imgs = tape?.original?.images else { return nil }
+        for t in types {
+            if let hit = imgs.first(where: { $0.types.contains(t) }) { return image(named: hit.file) }
+        }
+        return nil
+    }
+
+    @ObservationIgnored private var paletteCache: [String: TapePalette] = [:]
+
+    /// Colours taken from the tape's artwork, for printed labels and J-card spines.
+    func palette(for tape: Tape?) -> TapePalette {
+        let key = tape?.artworkFile ?? tape?.shell.rawValue ?? "none"
+        if let p = paletteCache[key] { return p }
+        let p: TapePalette
+        if let art = artwork(for: tape) {
+            p = TapePalette(image: art)
+        } else {
+            let base = tape?.shell.color ?? Color(white: 0.2)
+            p = TapePalette(background: base, accent: Color(red: 0.91, green: 0.42, blue: 0.18))
+        }
+        paletteCache[key] = p
+        return p
+    }
+
     // MARK: demo
 
     private func installDemoTape() {
@@ -145,7 +196,7 @@ final class TapeLibrary {
         let tape = Tape(title: "Demo Tape", artist: "Spindle House Band", source: .files,
                         sideA: [refs[0], refs[1]], sideB: [refs[2]],
                         minutesPerSide: ceil((longest + 6) / 6) / 10, // a short "C2.6" so the reels visibly move
-                        shell: .clear, label: .stripes, tapeType: .chrome, ink: .ballpoint)
+                        shell: .clear, label: .stripes, tapeType: .metal, ink: .ballpoint)
         tapes = [tape]
         save()
     }

@@ -17,9 +17,10 @@ struct RootView: View {
                 Backdrop()
                 if expanded {
                     StudioLayout(size: geo.size, showSettings: { showSettings = true })
+                        .frame(width: geo.size.width, height: geo.size.height)
                         .transition(.opacity)
                 } else {
-                    WalkmanFace(fullBleed: true, showTapes: { showShelf = true }, showSettings: { showSettings = true })
+                    PlayerFace(fullBleed: true, showTapes: { showShelf = true }, showSettings: { showSettings = true })
                         .dropDestination(for: String.self) { items, _ in drop(items) }
                         .transition(.opacity)
                 }
@@ -51,6 +52,10 @@ struct RootView: View {
         .onAppear {
             if settings.motionLighting { light.start() }
             deck.restore()
+            // Find the original cassette editions of albums recorded before 1.2.
+            Originals.backfill(library: library, deck: deck) { t in
+                Task { await showToast("Found the original cassette of \(t.title)") }
+            }
             if UserDefaults.standard.bool(forKey: "screenshotPlay") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     if deck.tape == nil, let t = library.tapes.first { deck.insert(t, silent: true) }
@@ -93,25 +98,32 @@ struct RootView: View {
     @MainActor private func adopt() async {
         let n = await AudioImporter.adoptLooseDocuments(into: library)
         guard n > 0 else { return }
-        withAnimation { toast = "Added \(n) song\(n == 1 ? "" : "s") — tap + in your tapes to record one" }
+        await showToast("Added \(n) song\(n == 1 ? "" : "s") — tap + in your tapes to record one")
+    }
+
+    @MainActor private func showToast(_ text: String) async {
+        withAnimation { toast = text }
         try? await Task.sleep(nanoseconds: 3_500_000_000)
-        withAnimation { toast = nil }
+        if toast == text { withAnimation { toast = nil } }
     }
 }
 
-/// What the deck sits on.
+/// What the deck sits on. Drawn as a background so a photo that is taller than the
+/// screen can never stretch the layout (that pushed the keys off the bottom in 1.1).
 private struct Backdrop: View {
     var body: some View {
-        Group {
-            if let skin = Skin.image("backdrop") {
-                Image(uiImage: skin).resizable().scaledToFill()
-            } else {
-                RadialGradient(colors: [Color(red: 0.16, green: 0.15, blue: 0.17), Color(red: 0.04, green: 0.04, blue: 0.05)],
-                               center: .top, startRadius: 0, endRadius: 900)
-                    .grain(0.2)
+        Color.black
+            .overlay {
+                if let skin = Skin.image("backdrop") {
+                    Image(uiImage: skin).resizable().scaledToFill()
+                } else {
+                    RadialGradient(colors: [Color(red: 0.16, green: 0.15, blue: 0.17), Color(red: 0.04, green: 0.04, blue: 0.05)],
+                                   center: .top, startRadius: 0, endRadius: 900)
+                        .grain(0.2)
+                }
             }
-        }
-        .ignoresSafeArea()
+            .clipped()
+            .ignoresSafeArea()
     }
 }
 
@@ -119,32 +131,40 @@ private struct Backdrop: View {
 private struct StudioLayout: View {
     let size: CGSize
     let showSettings: () -> Void
+    @Environment(AppSettings.self) var settings
     @Environment(DeckController.self) var deck
     @Environment(TapeLibrary.self) var library
 
     var body: some View {
         let wide = size.width >= size.height * 0.95
+        let family = settings.player.family
+        // Boomboxes and home decks are landscape machines: give them more width.
+        let faceShare: CGFloat = family == .portable ? 0.5 : 0.6
         Group {
             if wide {
-                let faceW = min(size.width * 0.5, size.height * 0.78)
+                let faceW = family == .portable ? min(size.width * faceShare, size.height * 0.78) : size.width * faceShare
                 HStack(spacing: 0) {
                     CatalogView()
-                    face.frame(width: faceW)
+                        .frame(width: size.width - faceW, height: size.height)
+                    face
                         .padding(12)
+                        .frame(width: faceW, height: size.height)
                 }
             } else {
                 VStack(spacing: 0) {
                     CatalogView()
-                        .frame(height: size.height * 0.44)
-                    face.padding(12)
+                        .frame(width: size.width, height: size.height * 0.44)
+                    face
+                        .padding(12)
+                        .frame(width: size.width, height: size.height * 0.56)
                 }
             }
         }
-        .ignoresSafeArea(edges: .bottom)
+        .frame(width: size.width, height: size.height)
     }
 
     private var face: some View {
-        WalkmanFace(fullBleed: false, showSettings: showSettings)
+        PlayerFace(fullBleed: false, showSettings: showSettings)
             .dropDestination(for: String.self) { items, _ in
                 guard let s = items.first, let id = UUID(uuidString: s), let t = library.tape(id) else { return false }
                 deck.insert(t)

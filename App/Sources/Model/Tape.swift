@@ -70,10 +70,14 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
 }
 
 enum LabelStyle: String, Codable, CaseIterable, Identifiable {
-    case classic, stripes, kraft, artwork, minimal
+    case original, photo, classic, stripes, kraft, artwork, minimal
     var id: String { rawValue }
+    /// Printed like a shop-bought album cassette rather than written by hand.
+    var isPrinted: Bool { self == .original || self == .photo }
     var name: String {
         switch self {
+        case .original: "Pre-recorded (printed)"
+        case .photo: "Photo of the original cassette"
         case .classic: "Classic"
         case .stripes: "Sunset stripes"
         case .kraft: "Kraft paper"
@@ -142,10 +146,14 @@ struct Tape: Codable, Identifiable, Hashable {
     var minutesPerSide: Double
     var shell: ShellStyle = .smoke
     var label: LabelStyle = .classic
-    var tapeType: TapeType = .normal
+    var tapeType: TapeType = .metal
     var ink: InkStyle = .ballpoint
     var artworkFile: String?
     var created = Date()
+    /// The real cassette edition this tape is modelled on, if one was found.
+    var original: OriginalRelease?
+    /// Set once the original-cassette lookup has run, found or not.
+    var originalChecked: Bool?
 
     // Physical state — a tape remembers where it was left, like the real thing.
     /// Seconds of tape wound onto the side-A take-up reel.

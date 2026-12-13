@@ -26,37 +26,6 @@ enum AutoReverseMode: String, CaseIterable, Identifiable {
     var symbol: String { switch self { case .off: "→"; case .once: "⇄"; case .loop: "∞" } }
 }
 
-enum DeckFinish: String, CaseIterable, Identifiable {
-    case silver, graphite, sport, cobalt, pearl
-    var id: String { rawValue }
-    var name: String {
-        switch self {
-        case .silver: "Brushed silver"
-        case .graphite: "Graphite"
-        case .sport: "Sport yellow"
-        case .cobalt: "Cobalt"
-        case .pearl: "Pearl white"
-        }
-    }
-    /// Colour multiplied over the brushed-metal texture.
-    var tint: Color {
-        switch self {
-        case .silver: Color(red: 0.86, green: 0.86, blue: 0.88)
-        case .graphite: Color(red: 0.26, green: 0.26, blue: 0.29)
-        case .sport: Color(red: 0.98, green: 0.78, blue: 0.12)
-        case .cobalt: Color(red: 0.2, green: 0.33, blue: 0.62)
-        case .pearl: Color(red: 0.95, green: 0.94, blue: 0.91)
-        }
-    }
-    var engraving: Color {
-        switch self {
-        case .graphite, .cobalt: Color.white.opacity(0.78)
-        default: Color.black.opacity(0.72)
-        }
-    }
-    var isDark: Bool { self == .graphite || self == .cobalt }
-}
-
 /// User preferences, persisted to UserDefaults when `save()` is called.
 @Observable
 final class AppSettings {
@@ -64,15 +33,17 @@ final class AppSettings {
     /// Deck-style ritual: insert a tape on the inner screen, close the phone, music starts.
     var foldToPlay = true
     var unfoldToPause = false
-    var autoReverse: AutoReverseMode = .once
-    var hiss: Double = 0.35
-    var wowFlutter: Double = 0.5
+    var autoReverse: AutoReverseMode = .off
+    /// Tape character is opt-in: clean playback unless the user dials it in.
+    var hiss: Double = 0
+    var wowFlutter: Double = 0
     var tapeEQ = true
     var mechanicalSounds: Double = 0.8
     var haptics = true
     var motionLighting = true
     var keepAwake = false
-    var finish: DeckFinish = .silver
+    var playerID: String = PlayerModel.defaultID
+    var player: PlayerModel { PlayerModel.find(playerID) }
     var volume: Double = 0.85
 
     private let d = UserDefaults.standard
@@ -80,7 +51,7 @@ final class AppSettings {
     init() {
         if let v = d.string(forKey: "layoutMode").flatMap(LayoutMode.init(rawValue:)) { layoutMode = v }
         if let v = d.string(forKey: "autoReverse").flatMap(AutoReverseMode.init(rawValue:)) { autoReverse = v }
-        if let v = d.string(forKey: "finish").flatMap(DeckFinish.init(rawValue:)) { finish = v }
+        if let v = d.string(forKey: "playerID") { playerID = PlayerModel.find(v).id }
         if d.object(forKey: "foldToPlay") != nil { foldToPlay = d.bool(forKey: "foldToPlay") }
         if d.object(forKey: "unfoldToPause") != nil { unfoldToPause = d.bool(forKey: "unfoldToPause") }
         if d.object(forKey: "hiss") != nil { hiss = d.double(forKey: "hiss") }
@@ -91,12 +62,22 @@ final class AppSettings {
         if d.object(forKey: "motionLighting") != nil { motionLighting = d.bool(forKey: "motionLighting") }
         if d.object(forKey: "keepAwake") != nil { keepAwake = d.bool(forKey: "keepAwake") }
         if d.object(forKey: "volume") != nil { volume = d.double(forKey: "volume") }
+        // 1.2: hiss and wow & flutter became opt-in. Reset the old non-zero defaults once.
+        if !d.bool(forKey: "cleanByDefault") {
+            hiss = 0
+            wowFlutter = 0
+            autoReverse = .off
+            d.set(AutoReverseMode.off.rawValue, forKey: "autoReverse")
+            d.set(true, forKey: "cleanByDefault")
+            d.set(0.0, forKey: "hiss")
+            d.set(0.0, forKey: "wowFlutter")
+        }
     }
 
     func save() {
         d.set(layoutMode.rawValue, forKey: "layoutMode")
         d.set(autoReverse.rawValue, forKey: "autoReverse")
-        d.set(finish.rawValue, forKey: "finish")
+        d.set(playerID, forKey: "playerID")
         d.set(foldToPlay, forKey: "foldToPlay")
         d.set(unfoldToPause, forKey: "unfoldToPause")
         d.set(hiss, forKey: "hiss")
