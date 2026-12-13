@@ -34,7 +34,8 @@ enum ZipArchive {
             p += 46 + nameLen + extraLen + commentLen
             guard !name.hasSuffix("/"), local + 30 <= b.count, u32(local) == 0x0403_4b50 else { continue }
             let start = local + 30 + u16(local + 26) + u16(local + 28)
-            guard start + csize <= b.count else { continue }
+            // Zip64 and absurd sizes aren't for us (a forged size would ask for gigabytes).
+            guard start + csize <= b.count, usize <= 256 << 20 else { continue }
             let raw = Data(b[start..<(start + csize)])
             switch method {
             case 0: out[name] = raw

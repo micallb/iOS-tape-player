@@ -294,6 +294,8 @@ private struct TapeRack: View {
 }
 
 private struct RackSlot: View {
+    @Environment(TapeLibrary.self) var library
+    @Environment(MotionLight.self) var light
     let tape: Tape
     let pulled: Bool
     let loaded: Bool
@@ -311,7 +313,9 @@ private struct RackSlot: View {
                 .zIndex(pulled ? 1 : 0)
                 .onTapGesture { if pulled { actions.load(tape, false) } else { pull() } }
                 .draggable(tape.id.uuidString) {
+                    // Drag previews are drawn outside this view tree: hand them what they read.
                     TapeSpine(tape: tape, loaded: false).frame(width: rackW * 0.6, height: spineH * 0.8)
+                        .environment(library).environment(light)
                 }
                 .contextMenu { TapeMenu(tape: tape, actions: actions) }
             if pulled {

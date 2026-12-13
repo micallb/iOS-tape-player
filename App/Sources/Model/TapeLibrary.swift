@@ -12,7 +12,22 @@ final class TapeLibrary {
     let musicDir: URL
     let artworkDir: URL
     private let dataURL: URL
-    @ObservationIgnored private var artCache: [String: UIImage] = [:]
+    /// Decoded pictures, dropped by the system under memory pressure (and capped), so a
+    /// big collection of scans can't run the app out of memory.
+    private let artCache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.totalCostLimit = 160 << 20
+        c.countLimit = 120
+        return c
+    }()
+
+    private func cache(_ img: UIImage?, _ name: String) {
+        guard let img else { return }
+        let px = img.size.width * img.scale * img.size.height * img.scale
+        artCache.setObject(img, forKey: name as NSString, cost: Int(min(px * 4, 1e9)))
+    }
+
+    private func cached(_ name: String) -> UIImage? { artCache.object(forKey: name as NSString) }
 
     private struct Stored: Codable {
         var tapes: [Tape]
@@ -105,33 +120,33 @@ final class TapeLibrary {
 
     func saveArtwork(_ image: UIImage) -> String? {
         let name = UUID().uuidString + ".jpg"
+        guard image.size.width > 0, image.size.height > 0 else { return nil }
         let side: CGFloat = 600
         let scale = side / max(image.size.width, image.size.height, 1)
         let size = CGSize(width: image.size.width * min(scale, 1), height: image.size.height * min(scale, 1))
         let resized = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         guard let data = resized.jpegData(compressionQuality: 0.85) else { return nil }
         try? data.write(to: artworkDir.appendingPathComponent(name))
-        artCache[name] = resized
+        cache(resized, name)
         return name
     }
 
     func artwork(for tape: Tape?) -> UIImage? {
         guard let name = tape?.artworkFile else { return nil }
-        if let img = artCache[name] { return img }
-        let img = UIImage(contentsOfFile: artworkDir.appendingPathComponent(name).path)
-        artCache[name] = img
-        return img
+        return image(named: name)
     }
 
     /// Any image stored in the artwork folder (album art, scans of original cassettes).
     func image(named name: String) -> UIImage? {
-        if let img = artCache[name] { return img }
-        let img = UIImage(contentsOfFile: artworkDir.appendingPathComponent(name).path)
-        artCache[name] = img
+        if let img = cached(name) { return img }
+        // Decode now rather than lazily during a scroll or an animation.
+        let img = UIImage(contentsOfFile: artworkDir.appendingPathComponent(name).path)?.preparingForDisplay()
+        cache(img, name)
         return img
     }
 
     func saveImage(_ image: UIImage, name: String, maxSide: CGFloat = 1600) -> String? {
+        guard image.size.width > 0, image.size.height > 0 else { return nil }
         let scale = min(1, maxSide / max(image.size.width, image.size.height, 1))
         let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
         let format = UIGraphicsImageRendererFormat()
@@ -139,12 +154,12 @@ final class TapeLibrary {
         let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         guard let data = resized.jpegData(compressionQuality: 0.86) else { return nil }
         do { try data.write(to: artworkDir.appendingPathComponent(name)) } catch { return nil }
-        artCache[name] = resized
+        cache(resized, name)
         return name
     }
 
     func deleteImage(named name: String) {
-        artCache[name] = nil
+        artCache.removeObject(forKey: name as NSString)
         try? FileManager.default.removeItem(at: artworkDir.appendingPathComponent(name))
     }
 

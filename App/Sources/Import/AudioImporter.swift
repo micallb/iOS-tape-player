@@ -137,7 +137,8 @@ enum MusicLibrary {
     }
 
     static func albums() -> [Collection] {
-        (MPMediaQuery.albums().collections ?? []).compactMap { c in
+        guard isUsable, MPMediaLibrary.authorizationStatus() == .authorized else { return [] }
+        return (MPMediaQuery.albums().collections ?? []).compactMap { c in
             guard let rep = c.representativeItem else { return nil }
             return Collection(id: c.persistentID, title: rep.albumTitle ?? "Untitled",
                               artist: rep.albumArtist ?? rep.artist ?? "", count: c.count,
@@ -146,7 +147,8 @@ enum MusicLibrary {
     }
 
     static func playlists() -> [Collection] {
-        (MPMediaQuery.playlists().collections ?? []).compactMap { c in
+        guard isUsable, MPMediaLibrary.authorizationStatus() == .authorized else { return [] }
+        return (MPMediaQuery.playlists().collections ?? []).compactMap { c in
             guard let p = c as? MPMediaPlaylist, !c.items.isEmpty else { return nil }
             return Collection(id: p.persistentID, title: p.name ?? "Playlist", artist: "", count: c.count,
                               items: c.items, artwork: c.representativeItem?.artwork)

@@ -88,7 +88,8 @@ private struct JCardInHand: View {
 
     private func aspect(_ img: UIImage) -> CGFloat { img.size.width / max(1, img.size.height) }
 
-    private func fit(_ aspect: CGFloat, _ room: CGSize) -> CGSize {
+    private func fit(_ raw: CGFloat, _ room: CGSize) -> CGSize {
+        let aspect = raw.isFinite ? min(4, max(0.25, raw)) : 0.64
         let w = max(100, min(room.width, room.height * aspect))
         return CGSize(width: w, height: w / aspect)
     }

@@ -132,10 +132,20 @@ final class FileTapeBackend: TapeBackend {
         }
     }
 
-    private func startEngine() {
+    /// Starts the engine if it isn't running. Returns whether it runs: starting a player
+    /// node on a stopped engine raises an exception and kills the app.
+    @discardableResult
+    private func startEngine() -> Bool {
         idleFrames = 0
-        guard !engine.isRunning else { return }
-        do { try engine.start() } catch { print("Spindle: engine start failed", error) }
+        if engine.isRunning { return true }
+        do {
+            try engine.start()
+        } catch {
+            // Usually the audio session lost its route for a moment: ask for it and try once more.
+            try? AVAudioSession.sharedInstance().setActive(true)
+            do { try engine.start() } catch { print("Spindle: engine start failed", error) }
+        }
+        return engine.isRunning
     }
 
     private func same(_ a: AVAudioFormat, _ b: AVAudioFormat) -> Bool {
@@ -185,11 +195,12 @@ final class FileTapeBackend: TapeBackend {
         return nil
     }
 
-    func play(at t: Double) {
+    func play(at requested: Double) {
         generation += 1
         let gen = generation
         player.stop()
         isPlaying = false
+        let t = requested.isFinite ? max(0, requested) : 0
         guard var idx = trackIndex(at: t) else {
             pausedAt = t
             return
@@ -213,19 +224,25 @@ final class FileTapeBackend: TapeBackend {
             connectChain(format)
         }
         let sr = format.sampleRate
+        guard sr > 0, offset.isFinite else { pausedAt = t; return }
         let startFrame = min(AVAudioFramePosition(offset * sr), max(0, first.length - 1))
         playStart = starts[idx] + Double(startFrame) / sr
         pausedAt = playStart
-        schedule(first, from: startFrame, count: AVAudioFrameCount(first.length - startFrame), index: idx, gen: gen)
+        // The engine must run before anything is scheduled on or played from the player.
+        guard startEngine() else { return }
+        schedule(first, from: startFrame, count: frames(first.length - startFrame), index: idx, gen: gen)
         var j = idx + 1
         while j < durations.count, let f = file(j), same(f.processingFormat, format) {
-            schedule(f, from: 0, count: AVAudioFrameCount(f.length), index: j, gen: gen)
+            schedule(f, from: 0, count: frames(f.length), index: j, gen: gen)
             j += 1
         }
         lastScheduled = j - 1
-        startEngine()
         player.play()
         isPlaying = true
+    }
+
+    private func frames(_ n: AVAudioFramePosition) -> AVAudioFrameCount {
+        AVAudioFrameCount(clamping: max(0, n))
     }
 
     private func schedule(_ f: AVAudioFile, from: AVAudioFramePosition, count: AVAudioFrameCount, index: Int, gen: Int) {
@@ -261,6 +278,7 @@ final class FileTapeBackend: TapeBackend {
     }
 
     func setRate(_ rate: Float) {
+        guard rate.isFinite else { return }
         varispeed.rate = min(4, max(0.25, rate))
     }
 

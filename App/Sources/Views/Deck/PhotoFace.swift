@@ -32,7 +32,7 @@ struct PlateAssets {
               layout.size.count == 2, layout.window.count == 4 else { return nil }
         var keys = Skin.image("keys_\(m.id)")
         var keyLayout = Skin.decode(KeyStripLayout.self, "keys_\(m.id)")
-        let usable = keyLayout.map { l in l.keys.count >= 5 && l.keys.allSatisfy { r in r.count == 4 } } ?? false
+        let usable = keyLayout.map { l in l.size.count == 2 && l.keys.count >= 5 && l.keys.allSatisfy { r in r.count == 4 } } ?? false
         if !usable {
             keys = nil
             keyLayout = nil

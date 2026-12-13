@@ -170,7 +170,7 @@ struct PlayerSwatch: View {
     let model: PlayerModel
 
     var body: some View {
-        if let plate = Skin.image("face_\(model.id)") {
+        if let plate = Skin.thumbnail("face_\(model.id)") {
             // The photographed machine itself.
             Image(uiImage: plate).resizable().scaledToFit()
                 .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
@@ -221,7 +221,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     /// nil is the primary icon.
     var iconName: String? { self == .classic ? nil : "AppIcon-\(rawValue)" }
-    var preview: UIImage? { Skin.image("icon_\(rawValue.lowercased())") }
+    var preview: UIImage? { Skin.thumbnail("icon_\(rawValue.lowercased())") }
 
     @MainActor static var current: AppIconChoice {
         let name = UIApplication.shared.alternateIconName

@@ -306,6 +306,8 @@ struct PageCurlBook: UIViewControllerRepresentable {
         pvc.delegate = context.coordinator
         pvc.view.backgroundColor = .clear
         pvc.isDoubleSided = false
+        // The curl's tap-to-turn recognisers fire mid-turn and crash UIKit; drag to turn.
+        for g in pvc.gestureRecognizers where g is UITapGestureRecognizer { g.isEnabled = false }
         if count > 0 {
             pvc.setViewControllers([context.coordinator.host(min(index, count - 1))], direction: .forward, animated: false)
         }
@@ -314,12 +316,13 @@ struct PageCurlBook: UIViewControllerRepresentable {
 
     func updateUIViewController(_ pvc: UIPageViewController, context: Context) {
         context.coordinator.parent = self
-        guard count > 0 else { return }
+        // Never swap pages under a turn that's still in progress.
+        guard count > 0, !context.coordinator.turning else { return }
         let target = min(max(index, 0), count - 1)
         if let current = pvc.viewControllers?.first as? PageHost {
             if current.index != target {
                 pvc.setViewControllers([context.coordinator.host(target)], direction: target > current.index ? .forward : .reverse,
-                                       animated: true)
+                                       animated: false)
             } else {
                 current.rootView = page(target)
             }
@@ -335,10 +338,13 @@ struct PageCurlBook: UIViewControllerRepresentable {
     @MainActor
     final class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
         var parent: PageCurlBook
+        var turning = false
+        private var turnID = 0
 
         init(_ parent: PageCurlBook) { self.parent = parent }
 
         func host(_ i: Int) -> UIViewController {
+            let i = min(max(i, 0), max(0, parent.count - 1))
             let h = PageHost(rootView: parent.page(i))
             h.index = i
             h.view.backgroundColor = UIColor(red: 0.965, green: 0.955, blue: 0.93, alpha: 1)
@@ -346,19 +352,32 @@ struct PageCurlBook: UIViewControllerRepresentable {
         }
 
         func pageViewController(_ pvc: UIPageViewController, viewControllerBefore vc: UIViewController) -> UIViewController? {
-            guard let h = vc as? PageHost, h.index > 0 else { return nil }
+            guard !turning, let h = vc as? PageHost, h.index > 0 else { return nil }
             return host(h.index - 1)
         }
 
         func pageViewController(_ pvc: UIPageViewController, viewControllerAfter vc: UIViewController) -> UIViewController? {
-            guard let h = vc as? PageHost, h.index < parent.count - 1 else { return nil }
+            guard !turning, let h = vc as? PageHost, h.index < parent.count - 1 else { return nil }
             return host(h.index + 1)
+        }
+
+        func pageViewController(_ pvc: UIPageViewController, willTransitionTo pending: [UIViewController]) {
+            turning = true
+            turnID += 1
+            let id = turnID
+            // UIKit occasionally skips the "finished" callback; don't stay locked if it does.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                if let self, self.turnID == id { self.turning = false }
+            }
         }
 
         func pageViewController(_ pvc: UIPageViewController, didFinishAnimating finished: Bool,
                                 previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
-            guard completed, let h = pvc.viewControllers?.first as? PageHost else { return }
-            parent.index = h.index
+            turning = false
+            guard completed, let h = pvc.viewControllers?.first as? PageHost, parent.index != h.index else { return }
+            let i = h.index
+            // Report the new page after this UIKit callback, not during it.
+            DispatchQueue.main.async { [weak self] in self?.parent.index = i }
         }
     }
 }

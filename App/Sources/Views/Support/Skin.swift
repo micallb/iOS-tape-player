@@ -6,20 +6,47 @@ import Observation
 /// Optional photographic artwork. Any PNG placed in App/Resources/Skin replaces the
 /// procedurally drawn version of that part (see ASSETS.md for the list and prompts).
 enum Skin {
-    private static var cache: [String: UIImage] = [:]
+    /// Decoded photographs, dropped under memory pressure rather than held forever.
+    private static let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.totalCostLimit = 140 << 20
+        return c
+    }()
+    private static let thumbs = NSCache<NSString, UIImage>()
     private static var missing: Set<String> = []
 
-    static func image(_ name: String) -> UIImage? {
-        if let img = cache[name] { return img }
-        if missing.contains(name) { return nil }
-        let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Skin")
+    private static func url(_ name: String) -> URL? {
+        Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Skin")
             ?? Bundle.main.url(forResource: name, withExtension: "jpg", subdirectory: "Skin")
             ?? Bundle.main.url(forResource: name, withExtension: "webp", subdirectory: "Skin")
-        guard let url, let img = UIImage(contentsOfFile: url.path) else {
+    }
+
+    static func image(_ name: String) -> UIImage? {
+        if let img = cache.object(forKey: name as NSString) { return img }
+        if missing.contains(name) { return nil }
+        guard let url = url(name), let raw = UIImage(contentsOfFile: url.path) else {
             missing.insert(name)
             return nil
         }
-        cache[name] = img
+        let img = raw.preparingForDisplay() ?? raw
+        let px = img.size.width * img.scale * img.size.height * img.scale
+        cache.setObject(img, forKey: name as NSString, cost: Int(min(px * 4, 1e9)))
+        return img
+    }
+
+    /// A small copy for lists and pickers, so a page of swatches doesn't decode every
+    /// full-size photograph.
+    static func thumbnail(_ name: String, maxPixels: CGFloat = 480) -> UIImage? {
+        if let img = thumbs.object(forKey: name as NSString) { return img }
+        if missing.contains(name) { return nil }
+        guard let url = url(name), let raw = UIImage(contentsOfFile: url.path) else {
+            missing.insert(name)
+            return nil
+        }
+        let w = raw.size.width * raw.scale, h = raw.size.height * raw.scale
+        let k = min(1, maxPixels / max(w, h, 1))
+        let img = raw.preparingThumbnail(of: CGSize(width: max(1, w * k), height: max(1, h * k))) ?? raw
+        thumbs.setObject(img, forKey: name as NSString)
         return img
     }
 

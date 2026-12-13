@@ -25,6 +25,8 @@ final class SystemMusicBackend: TapeBackend {
     }
 
     static func item(for id: UInt64) -> MPMediaItem? {
+        // Querying the library without permission (or without the usage string) is fatal.
+        guard MusicLibrary.isUsable, MPMediaLibrary.authorizationStatus() == .authorized else { return nil }
         let q = MPMediaQuery.songs()
         q.addFilterPredicate(MPMediaPropertyPredicate(value: NSNumber(value: id), forProperty: MPMediaItemPropertyPersistentID))
         return q.items?.first
@@ -59,7 +61,7 @@ final class SystemMusicBackend: TapeBackend {
             isPlaying = false
             return
         }
-        let offset = max(0, t - starts[idx])
+        let offset = t.isFinite ? max(0, t - starts[idx]) : 0
         player.nowPlayingItem = item
         player.play()
         player.currentPlaybackTime = offset

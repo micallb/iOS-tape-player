@@ -112,6 +112,7 @@ final class DeckController {
     }
 
     private func setPositionInSide(_ p: Double) {
+        guard p.isFinite else { return }
         let c = min(sideLength, max(0, p))
         motion.x = playingSide == .a ? c : sideLength - c
     }
@@ -385,7 +386,7 @@ final class DeckController {
     /// Jump to a song on either side (from the tracklist).
     func select(side: Side, track: Int) {
         wake()
-        guard let tape, track < tape.tracks(side).count else { return }
+        guard let tape, track >= 0, track < tape.tracks(side).count else { return }
         if doorOpen { closeDoor() }
         if playingSide != side {
             if transport != .stopped { halt() }
@@ -393,10 +394,13 @@ final class DeckController {
             fx.play(.reverse)
             loadSide()
         }
-        seek(to: trackStarts[track], play: true)
+        let starts = trackStarts
+        guard track < starts.count else { return }
+        seek(to: starts[track], play: true)
     }
 
     private func seek(to target: Double, play: Bool) {
+        guard target.isFinite else { return }
         let p = positionInSide
         if abs(target - p) < 0.3 {
             if play, !isRunning { pressPlay() }
@@ -700,7 +704,7 @@ final class DeckController {
             motion.angularSpeed = abs(spin)
             return
         }
-        let L = tape.sideLength
+        let L = max(1, tape.sideLength)
         // Tape held by the reel on the right as you look at the cassette.
         let rightAmount = faceUp == .a ? motion.x : L - motion.x
         let dRight = faceUp == .a ? dx : -dx
@@ -719,8 +723,13 @@ final class DeckController {
             dL *= k
             dR *= k
         }
-        motion.leftAngle += dL
-        motion.rightAngle += dR
+        // Never let a bad number reach the reels: a NaN angle takes the drawing down with it.
+        if dL.isFinite, dR.isFinite {
+            motion.leftAngle += dL
+            motion.rightAngle += dR
+        }
+        if !motion.angularSpeed.isFinite { motion.angularSpeed = 0 }
+        if !motion.counter.isFinite { motion.counter = 0 }
     }
 
     private func updateMeters(_ dt: Double) {
@@ -742,8 +751,9 @@ final class DeckController {
             let tau = target > v ? 0.075 : 0.11
             return v + (target - v) * (1 - exp(-dt / tau))
         }
-        motion.needleL = ballistic(motion.needleL, targetL)
-        motion.needleR = ballistic(motion.needleR, targetR)
+        let l = ballistic(motion.needleL, targetL), r = ballistic(motion.needleR, targetR)
+        motion.needleL = l.isFinite ? l : 0
+        motion.needleR = r.isFinite ? r : 0
     }
 
     /// RMS (0...1) → needle position (0...1) on a -20...+3 VU scale, 0 VU = -16 dBFS.
@@ -831,6 +841,11 @@ final class DeckController {
         }
     }
 
+    /// Built outside any actor: the system asks for the image on a background queue.
+    private static func artwork(_ art: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: art.size) { @Sendable _ in art }
+    }
+
     private func updateNowPlaying() {
         guard let tape, tape.source == .files else {
             if tape == nil { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
@@ -852,7 +867,7 @@ final class DeckController {
         info[MPMediaItemPropertyAlbumTitle] = "\(tape.title) · Side \(playingSide.letter)"
         info[MPNowPlayingInfoPropertyPlaybackRate] = isRunning ? 1.0 : 0.0
         if let art = library.artwork(for: tape) {
-            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: art.size) { _ in art }
+            info[MPMediaItemPropertyArtwork] = Self.artwork(art)
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = isRunning ? .playing : (transport == .stopped ? .stopped : .paused)

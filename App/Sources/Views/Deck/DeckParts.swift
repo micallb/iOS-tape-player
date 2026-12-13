@@ -334,7 +334,7 @@ private struct LEDRow: View {
 
     var body: some View {
         let value = channel == "L" ? deck.motion.needleL : deck.motion.needleR
-        let lit = Int((value * Double(Self.count) * 1.08).rounded(.down))
+        let lit = value.isFinite ? Int((min(2, max(0, value)) * Double(Self.count) * 1.08).rounded(.down)) : 0
         HStack(spacing: 3) {
             Text(channel)
                 .font(.system(size: 8, weight: .heavy))

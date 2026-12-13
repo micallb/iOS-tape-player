@@ -10,6 +10,8 @@ struct TapeCrate: View {
     @Binding var focused: UUID?
     let actions: TapeActions
     @Environment(DeckController.self) var deck
+    @Environment(TapeLibrary.self) var library
+    @Environment(MotionLight.self) var light
     /// How far the current drag has flicked, in cases (+ = toward the back of the crate).
     @State private var drag: CGFloat = 0
     @State private var tick = 0
@@ -100,6 +102,7 @@ struct TapeCrate: View {
             .contextMenu { if isTop { TapeMenu(tape: tape, actions: actions) } }
             .draggable(tape.id.uuidString) {
                 TapeCaseView(tape: tape, loaded: false).frame(width: m.cardW * 0.6, height: m.cardH * 0.6)
+                    .environment(library).environment(light)
             }
             .allowsHitTesting(pos > -0.5)
             .accessibilityHidden(!isTop)
@@ -175,7 +178,7 @@ private struct CrateFront: View {
             Rectangle().fill(wood)
             Canvas { ctx, size in
                 // Grain: long, slightly wavy lines of darker late-wood.
-                for n in 0..<Int(size.height / 3) {
+                for n in 0..<max(0, Int(size.height / 3)) {
                     let y = CGFloat(n) * 3 + 1.5
                     var p = Path()
                     p.move(to: CGPoint(x: 0, y: y))

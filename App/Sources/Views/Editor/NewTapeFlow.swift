@@ -132,7 +132,7 @@ struct LooseTrackPicker: View {
                     }
                 }
                 .onDelete { idx in
-                    let ids = idx.map { library.looseTracks[$0].id }
+                    let ids = idx.filter { library.looseTracks.indices.contains($0) }.map { library.looseTracks[$0].id }
                     for id in ids { library.removeLoose(id) }
                 }
             } footer: {
