@@ -58,7 +58,8 @@ struct LabelTapeStrip: View {
 struct BlankCardStock: View {
     var body: some View {
         if let photo = Skin.image("jcard_blank") {
-            Color.clear.overlay(Image(uiImage: photo).resizable().scaledToFill()).clipped()
+            // Pinned to the top so the printed red rule along the card's edge always shows.
+            Color.clear.overlay(alignment: .top) { Image(uiImage: photo).resizable().scaledToFill() }.clipped()
         } else {
             drawn
         }
