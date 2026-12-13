@@ -166,7 +166,7 @@ struct TrackStrip: View {
             if let t = deck.currentTrackRef {
                 return "\(t.title)" + (t.artist.isEmpty || t.artist == tape.artist ? "" : " — \(t.artist)")
             }
-            return deck.positionInSide < 1 ? "\(tape.title) · side \(deck.playingSide.letter)" : "· · · blank tape · · ·"
+            return deck.isRunning ? "· · · blank tape · · ·" : "\(tape.title) · side \(deck.playingSide.letter)"
         }()
         HStack(spacing: 8) {
             Text(deck.currentTrack.map { "\($0 + 1)." } ?? "")

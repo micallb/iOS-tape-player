@@ -129,6 +129,13 @@ private struct CassetteInternals: View {
     private func drawPack(_ c: GraphicsContext, center: CGPoint, radius r: CGFloat, oxide: Color) {
         let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
         let disc = Path(ellipseIn: rect)
+        if let skin = Skin.image("tape_pack") {
+            // Photographed pack: rotation-invariant, so it is only scaled with the radius.
+            var p = c
+            p.clip(to: disc)
+            p.draw(Image(uiImage: skin), in: rect)
+            return
+        }
         c.fill(disc, with: .radialGradient(
             Gradient(stops: [
                 .init(color: oxide.opacity(1), location: 0),
@@ -168,6 +175,16 @@ private struct CassetteInternals: View {
         h.translateBy(x: center.x, y: center.y)
         h.rotate(by: .radians(angle))
         let hubRect = CGRect(x: -rh, y: -rh, width: rh * 2, height: rh * 2)
+        if let skin = Skin.image("hub") {
+            h.draw(Image(uiImage: skin), in: hubRect)
+            if blur > 0 {
+                h.fill(Path(ellipseIn: hubRect.insetBy(dx: 2, dy: 2)), with: .color(Color(white: 0.75).opacity(0.6 * blur)))
+            }
+            if spindle {
+                h.fill(Path(ellipseIn: CGRect(x: -2.7, y: -2.7, width: 5.4, height: 5.4)), with: .color(Color(white: 0.5)))
+            }
+            return
+        }
         h.fill(Path(ellipseIn: hubRect), with: .radialGradient(
             Gradient(colors: [Color(white: 0.97), Color(white: 0.86), Color(white: 0.72)]),
             center: CGPoint(x: -2, y: -2), startRadius: 0, endRadius: rh * 1.2))
