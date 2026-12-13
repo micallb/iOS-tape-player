@@ -21,7 +21,7 @@ enum CassetteGeometry {
     static func fullRadius(minutesPerSide m: Double) -> CGFloat {
         // Longer tapes use thinner tape, so a C90 isn't three times fatter than a C30.
         let r = 15.6 + 2.2 * log2(max(0.5, m) / 15)
-        return CGFloat(min(20.6, max(13.2, r)))
+        return CGFloat(min(20.6, max(16.8, r)))
     }
 
     /// Radius of a pack holding `fraction` (0...1) of the tape. Area is conserved,

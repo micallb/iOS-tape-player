@@ -16,13 +16,10 @@ struct RootView: View {
             ZStack {
                 Backdrop()
                 if expanded {
-                    StudioLayout(size: geo.size, showShelf: { showShelf = true }, showSettings: { showSettings = true })
+                    StudioLayout(size: geo.size, showSettings: { showSettings = true })
                         .transition(.opacity)
                 } else {
-                    DeckFace(layout: geo.size.width > geo.size.height ? .landscape : .portrait,
-                             showShelf: { showShelf = true }, showSettings: { showSettings = true })
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
+                    WalkmanFace(fullBleed: true, showTapes: { showShelf = true }, showSettings: { showSettings = true })
                         .dropDestination(for: String.self) { items, _ in drop(items) }
                         .transition(.opacity)
                 }
@@ -41,16 +38,25 @@ struct RootView: View {
             .animation(.easeInOut(duration: 0.25), value: expanded)
             .onChange(of: expanded) { _, now in deck.foldChanged(expanded: now) }
         }
+        .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
         .sheet(isPresented: $showShelf) {
-            ShelfView(compact: true) { showShelf = false }
-                .presentationDetents([.medium, .large])
+            CatalogView { showShelf = false }
+                .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .presentationBackground(.black)
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .preferredColorScheme(.dark)
         .onAppear {
             if settings.motionLighting { light.start() }
             deck.restore()
+            if UserDefaults.standard.bool(forKey: "screenshotPlay") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    if deck.tape == nil, let t = library.tapes.first { deck.insert(t, silent: true) }
+                    deck.pressPlay()
+                }
+            }
         }
         .onChange(of: phase) { _, p in
             switch p {
@@ -87,7 +93,7 @@ struct RootView: View {
     @MainActor private func adopt() async {
         let n = await AudioImporter.adoptLooseDocuments(into: library)
         guard n > 0 else { return }
-        withAnimation { toast = "Added \(n) song\(n == 1 ? "" : "s") — tap + on the shelf to make a tape" }
+        withAnimation { toast = "Added \(n) song\(n == 1 ? "" : "s") — tap + in your tapes to record one" }
         try? await Task.sleep(nanoseconds: 3_500_000_000)
         withAnimation { toast = nil }
     }
@@ -109,10 +115,9 @@ private struct Backdrop: View {
     }
 }
 
-/// The Duo opened up: shelf of tapes, the deck, and the J-card with every song.
+/// The Duo opened up: your tapes on one side, the player on the other, both live.
 private struct StudioLayout: View {
     let size: CGSize
-    let showShelf: () -> Void
     let showSettings: () -> Void
     @Environment(DeckController.self) var deck
     @Environment(TapeLibrary.self) var library
@@ -121,32 +126,25 @@ private struct StudioLayout: View {
         let wide = size.width >= size.height * 0.95
         Group {
             if wide {
-                HStack(spacing: 14) {
-                    ShelfView()
-                        .frame(width: min(360, size.width * 0.33))
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    VStack(spacing: 14) {
-                        deckFace.frame(height: min(size.height * 0.56, 470))
-                        JCardTracklist()
-                    }
+                let faceW = min(size.width * 0.5, size.height * 0.78)
+                HStack(spacing: 0) {
+                    CatalogView()
+                    face.frame(width: faceW)
+                        .padding(12)
                 }
             } else {
-                VStack(spacing: 14) {
-                    deckFace.frame(height: min(size.height * 0.46, 480))
-                    HStack(spacing: 14) {
-                        ShelfView()
-                            .frame(width: size.width * 0.42)
-                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        JCardTracklist()
-                    }
+                VStack(spacing: 0) {
+                    CatalogView()
+                        .frame(height: size.height * 0.44)
+                    face.padding(12)
                 }
             }
         }
-        .padding(14)
+        .ignoresSafeArea(edges: .bottom)
     }
 
-    private var deckFace: some View {
-        DeckFace(layout: .landscape, showShelf: showShelf, showSettings: showSettings)
+    private var face: some View {
+        WalkmanFace(fullBleed: false, showSettings: showSettings)
             .dropDestination(for: String.self) { items, _ in
                 guard let s = items.first, let id = UUID(uuidString: s), let t = library.tape(id) else { return false }
                 deck.insert(t)

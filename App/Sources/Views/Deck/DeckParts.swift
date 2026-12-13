@@ -14,7 +14,9 @@ struct DeckHousing: View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
             if let skin = Skin.image("deck_\(finish.rawValue)") {
-                Image(uiImage: skin).resizable()
+                Color.clear.overlay(Image(uiImage: skin).resizable().scaledToFill())
+                LinearGradient(colors: [.white.opacity(0.12), .clear, .black.opacity(0.18)],
+                               startPoint: .top, endPoint: .bottom)
             } else {
                 Image(uiImage: Texture.brushedMetal())
                     .resizable()
@@ -39,7 +41,7 @@ struct DeckHousing: View {
                                               startPoint: .top, endPoint: .bottom), lineWidth: 2)
         )
         .overlay(shape.inset(by: 3).strokeBorder(.black.opacity(0.25), lineWidth: 1))
-        .shadow(color: .black.opacity(0.6), radius: 18, y: 12)
+        .shadow(color: .black.opacity(cornerRadius > 0 ? 0.6 : 0), radius: 18, y: 12)
     }
 }
 
@@ -192,7 +194,6 @@ struct TransportKeys: View {
                     down: { deck.pressRewind(down: true) }, up: { deck.pressRewind(down: false) })
             MechKey(symbol: "play.fill", label: "PLAY", latched: deck.transport == .playing,
                     accent: Color(red: 0.2, green: 0.75, blue: 0.35)) { deck.pressPlay() }
-                .layoutPriority(1)
             MechKey(symbol: "forward.fill", label: "FF", latched: deck.transport == .fastForward || deck.cue == 1,
                     down: { deck.pressFastForward(down: true) }, up: { deck.pressFastForward(down: false) })
             MechKey(symbol: "pause.fill", label: "PAUSE", latched: deck.isPaused) { deck.togglePause() }

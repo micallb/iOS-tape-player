@@ -43,7 +43,6 @@ targets:
         LSSupportsOpeningDocumentsInPlace: false
         ITSAppUsesNonExemptEncryption: false
         UIApplicationSupportsIndirectInputEvents: true
-        UIRequiresFullScreen: false
         UIStatusBarStyle: UIStatusBarStyleLightContent
         NSAppleMusicUsageDescription: Spindle can turn albums and playlists from your music library into cassettes.
         UISupportedInterfaceOrientations:

@@ -25,18 +25,21 @@ ROOT = os.path.join(os.path.dirname(__file__), "..")
 OUT = os.path.join(ROOT, "App", "Resources", "Skin")
 
 # name -> (size, mode)  mode: shell | label | disc | key | opaque
+# Sizes are chosen for ~3x phone displays while keeping the IPA small.
+SHELL_OUT = (1406, 893)    # 14 px/mm
+LABEL_OUT = (1154, 580)
 SPECS = {
-    r"shell_(smoke|black|clear|white|red|cobalt|amber|mint|pink)": (g.SHELL_SIZE, "shell"),
-    r"label_(classic|stripes|kraft|minimal)": (g.LABEL_SIZE, "label"),
-    r"deck_(silver|graphite|sport|cobalt|pearl)": ((1200, 2000), "opaque"),
-    r"key_(up|down)": ((400, 400), "key"),
+    r"shell_(smoke|black|clear|white|red|cobalt|amber|mint|pink)": (SHELL_OUT, "shell"),
+    r"label_(classic|stripes|kraft|minimal)": (LABEL_OUT, "label"),
+    r"deck_(silver|graphite|sport|cobalt|pearl)": ((1000, 1500), "opaque"),
+    r"key_(up|down)": ((360, 360), "key"),
     r"vu_face": ((800, 440), "opaque"),
-    r"hub": ((600, 600), "disc"),
-    r"tape_pack": ((900, 900), "disc"),
-    r"shelf_wood": ((1200, 2400), "opaque"),
-    r"backdrop": ((1600, 2400), "opaque"),
-    r"jcard_paper": ((1600, 1600), "opaque"),
-    r"brushed_metal": ((1024, 1024), "opaque"),
+    r"hub": ((420, 420), "disc"),
+    r"tape_pack": ((700, 700), "disc"),
+    r"shelf_wood": ((1000, 1500), "opaque"),
+    r"backdrop": ((1200, 1800), "opaque"),
+    r"jcard_paper": ((1000, 1000), "opaque"),
+    r"brushed_metal": ((900, 900), "opaque"),
 }
 
 
@@ -129,7 +132,13 @@ def main(src):
             continue
         size, mode = match[1]
         out = process(Image.open(io.BytesIO(data)), size, mode)
-        out.save(os.path.join(OUT, stem + ".png"), optimize=True)
+        for old in (".png", ".jpg"):
+            if os.path.exists(os.path.join(OUT, stem + old)):
+                os.remove(os.path.join(OUT, stem + old))
+        if mode == "opaque":
+            out.save(os.path.join(OUT, stem + ".jpg"), quality=86, optimize=True, progressive=True)
+        else:
+            out.save(os.path.join(OUT, stem + ".png"), optimize=True)
         done.append(stem)
     print("imported:", ", ".join(sorted(done)) or "nothing")
     if skipped:

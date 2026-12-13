@@ -1,9 +1,11 @@
 name: Build IPA
 
-# Builds an unsigned Spindle.ipa on every push. Pushes to the default branch,
-# main / the working branch, or a manual run) also publish a GitHub Release containing the IPA and a SideStore /
-# AltStore source. Add this URL as a source in SideStore:
+# Builds an unsigned Spindle.ipa on every push, with Xcode 27 / the iOS 27 SDK so the
+# iPhone Duo gives the app its full inner screen (older SDKs get letterboxed there).
+# Pushes to the default branch, main or the working branch also publish a GitHub
+# Release with the IPA and a SideStore / AltStore source:
 #   https://github.com/<owner>/<repo>/releases/latest/download/source.json
+# A second job screenshots the app on the iPhone Duo simulator (release "ci-screens").
 
 on:
   push:
@@ -19,17 +21,21 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  VERSION: "1.1.0"
+
 jobs:
   build:
-    runs-on: macos-latest
-    env:
-      VERSION: "1.0.0"
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
+      - name: Select newest Xcode 27
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
 
       - name: Generate Xcode project
         run: |
@@ -43,8 +49,14 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD (SUCCEEDED|FAILED)" || true
+            build 2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+
+      - name: Check SDK (Duo full-screen needs iOS 27.1+)
+        run: |
+          SDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" build/Build/Products/Release-iphoneos/Spindle.app/Info.plist)
+          echo "Built with $SDK"
+          python3 -c "import sys,re; v=tuple(map(int,re.findall(r'\d+','$SDK')[:2])); sys.exit(0 if v>=(27,1) else 'SDK too old for iPhone Duo inner screen')"
 
       - name: Package IPA
         run: |
@@ -89,3 +101,30 @@ jobs:
           gh release delete ci-log -y --cleanup-tag || true
           gh release create ci-log errors.txt --prerelease --target "$GITHUB_SHA" \
             --title "CI log (last failed build)" --notes "Build failed at ${GITHUB_SHA}. See errors.txt."
+
+  screens:
+    runs-on: xcode-27
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode 27
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+      - name: Build for simulator
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          set -o pipefail
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath simbuild \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -n 5
+      - name: Screenshot on simulators
+        run: bash scripts/ci_screens.sh simbuild/Build/Products/Debug-iphonesimulator/Spindle.app shots
+      - name: Publish screenshots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la shots || true
+          gh release delete ci-screens -y --cleanup-tag || true
+          gh release create ci-screens shots/* --prerelease --target "$GITHUB_SHA" \
+            --title "CI simulator screenshots" --notes "Screenshots of ${GITHUB_SHA}" || true

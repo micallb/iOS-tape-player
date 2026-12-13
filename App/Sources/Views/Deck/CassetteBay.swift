@@ -1,5 +1,27 @@
 import SwiftUI
 
+/// Sizes the compartment around a cassette and stands it upright when the space is tall.
+struct CassetteWindow: View {
+    var onEmptyTap: () -> Void = {}
+
+    var body: some View {
+        GeometryReader { geo in
+            let ratio = CassetteGeometry.width / CassetteGeometry.height
+            let vertical = geo.size.height > geo.size.width * 1.08
+            let availLong = vertical ? geo.size.height : geo.size.width
+            let availShort = vertical ? geo.size.width : geo.size.height
+            let tapeLong = max(40, min(availLong - 26, (availShort - 26) * ratio))
+            let doorLong = tapeLong + 26
+            let doorShort = tapeLong / ratio + 26
+            CassetteBay(onEmptyTap: onEmptyTap)
+                .frame(width: doorLong, height: doorShort)
+                .rotationEffect(.degrees(vertical ? -90 : 0))
+                .frame(width: vertical ? doorShort : doorLong, height: vertical ? doorLong : doorShort)
+                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+    }
+}
+
 /// The cassette compartment: a smoked-glass door holding the tape, with the heads,
 /// pinch roller and drive spindles behind it. The door swings open on EJECT.
 struct CassetteBay: View {
@@ -12,7 +34,7 @@ struct CassetteBay: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            let cassetteW = min(w * 0.9, (h * 0.86) * CassetteGeometry.width / CassetteGeometry.height)
+            let cassetteW = min(w - 26, (h - 26) * CassetteGeometry.width / CassetteGeometry.height)
             let cassetteH = cassetteW * CassetteGeometry.height / CassetteGeometry.width
             ZStack {
                 BayInterior(cassetteSize: CGSize(width: cassetteW, height: cassetteH))

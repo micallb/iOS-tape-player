@@ -1,21 +1,38 @@
 import SwiftUI
 
-/// The whole player. `.portrait` is the pocket player for the Duo's cover screen
-/// (or any iPhone); `.landscape` is the wide face used in the studio layout.
-struct DeckFace: View {
-    enum Layout { case portrait, landscape }
-    let layout: Layout
-    var showShelf: () -> Void = {}
+/// The face of the player. It fills whatever it is given: the whole cover screen when
+/// the Duo is folded (the phone *is* the Walkman), or one half of the inner screen.
+/// The cassette window turns the tape upright when the space is tall, like a real
+/// vertical-loading portable.
+struct WalkmanFace: View {
+    /// Full-bleed (cover screen) or a free-standing device (inner screen).
+    var fullBleed: Bool
+    var showTapes: (() -> Void)? = nil
     var showSettings: () -> Void = {}
 
     var body: some View {
         ZStack {
-            DeckHousing(cornerRadius: layout == .portrait ? 38 : 30)
-            corners
-            switch layout {
-            case .portrait: portrait
-            case .landscape: landscape
+            DeckHousing(cornerRadius: fullBleed ? 0 : 30)
+                .ignoresSafeArea()
+            if !fullBleed { corners }
+            VStack(spacing: 12) {
+                FaceHeader(showTapes: showTapes, showSettings: showSettings)
+                HStack(spacing: 10) {
+                    CassetteWindow(onEmptyTap: showTapes ?? {})
+                    VStack(spacing: 6) {
+                        Engraved(text: "VOL", size: 7, tracking: 1)
+                        VolumeWheel().frame(width: 18)
+                        Engraved(text: "MAX", size: 6, tracking: 0.8)
+                    }
+                    .frame(maxHeight: 190)
+                }
+                TrackStrip()
+                TransportKeys()
+                    .frame(height: 76)
             }
+            .padding(.horizontal, fullBleed ? 16 : 22)
+            .padding(.top, fullBleed ? 6 : 22)
+            .padding(.bottom, fullBleed ? 6 : 20)
         }
     }
 
@@ -25,91 +42,43 @@ struct DeckFace: View {
             Spacer()
             HStack { Screw(angle: 40); Spacer(); Screw(angle: 101) }
         }
-        .padding(13)
+        .padding(11)
         .allowsHitTesting(false)
-    }
-
-    private var portrait: some View {
-        VStack(spacing: 12) {
-            DeckHeader(showShelf: showShelf, showSettings: showSettings)
-            HStack(alignment: .center, spacing: 10) {
-                CassetteBay(onEmptyTap: showShelf)
-                VolumeWheel()
-                    .frame(width: 20)
-                    .padding(.vertical, 30)
-            }
-            .layoutPriority(1)
-            HStack(spacing: 10) {
-                VUMeter(channel: "L")
-                VStack(spacing: 6) {
-                    TapeCounter()
-                    StatusLights()
-                }
-                VUMeter(channel: "R")
-            }
-            .frame(height: 66)
-            TrackStrip()
-            TransportKeys()
-                .frame(height: 82)
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 28)
-        .padding(.bottom, 24)
-    }
-
-    private var landscape: some View {
-        VStack(spacing: 12) {
-            DeckHeader(showShelf: showShelf, showSettings: showSettings)
-            HStack(spacing: 16) {
-                CassetteBay(onEmptyTap: showShelf)
-                VStack(spacing: 12) {
-                    HStack(spacing: 8) {
-                        VUMeter(channel: "L")
-                        VUMeter(channel: "R")
-                    }
-                    .frame(height: 74)
-                    HStack {
-                        TapeCounter()
-                        Spacer()
-                        StatusLights()
-                    }
-                    TrackStrip()
-                    Spacer(minLength: 0)
-                    HStack(spacing: 10) {
-                        Engraved(text: "VOLUME", size: 8)
-                            .rotationEffect(.degrees(-90))
-                            .fixedSize()
-                            .frame(width: 12)
-                        VolumeWheel().frame(width: 20, height: 70)
-                        Spacer()
-                    }
-                }
-                .frame(maxWidth: 300)
-            }
-            TransportKeys()
-                .frame(height: 78)
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 24)
-        .padding(.bottom, 22)
     }
 }
 
-private struct DeckHeader: View {
-    let showShelf: () -> Void
+private struct FaceHeader: View {
+    let showTapes: (() -> Void)?
     let showSettings: () -> Void
+    @Environment(DeckController.self) var deck
+    @Environment(AppSettings.self) var settings
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 1) {
-                Engraved(text: "SPINDLE", size: 17, weight: .black, tracking: 5)
-                Engraved(text: "SP-1  STEREO CASSETTE PLAYER", size: 6.5, weight: .semibold, tracking: 1.2)
+            VStack(alignment: .leading, spacing: 2) {
+                Engraved(text: "SPINDLE", size: 18, weight: .black, tracking: 5)
+                HStack(spacing: 6) {
+                    Engraved(text: "STEREO CASSETTE PLAYER", size: 6.5, weight: .semibold, tracking: 1.2)
+                    LED(on: deck.isRunning, color: Color(red: 1, green: 0.28, blue: 0.18), size: 5)
+                }
             }
             Spacer()
-            EngravedButton(symbol: "square.stack.3d.down.right", label: "Tape shelf", action: showShelf)
+            VStack(alignment: .trailing, spacing: 3) {
+                Engraved(text: "AUTO REVERSE", size: 6, weight: .heavy, tracking: 1)
+                HStack(spacing: 5) {
+                    Image(systemName: "arrowtriangle.left.fill")
+                        .foregroundStyle(deck.hasTape && deck.direction == .reverse ? Color(red: 1, green: 0.35, blue: 0.2) : settings.finish.engraving.opacity(0.35))
+                    Image(systemName: "arrowtriangle.right.fill")
+                        .foregroundStyle(deck.hasTape && deck.direction == .forward ? Color(red: 1, green: 0.35, blue: 0.2) : settings.finish.engraving.opacity(0.35))
+                }
+                .font(.system(size: 8))
+            }
+            if let showTapes {
+                EngravedButton(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes)
+            }
             EngravedButton(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 6)
     }
 }
 
