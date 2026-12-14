@@ -209,7 +209,9 @@ struct CatalogView: View {
                 library.update(t)
             },
             delete: { confirmDelete = $0 },
-            new: { showNew = true }
+            new: { showNew = true },
+            unload: { t in if deck.tape?.id == t.id { deck.unload() } },
+            isLoaded: { deck.tape?.id == $0.id }
         )
     }
 
@@ -276,13 +278,21 @@ struct TapeActions {
     var rewind: (Tape) -> Void
     var delete: (Tape) -> Void
     var new: () -> Void
+    /// Take this tape out of the deck, if it is the one in there.
+    var unload: (Tape) -> Void = { _ in }
+    var isLoaded: (Tape) -> Bool = { _ in false }
 }
 
 struct TapeMenu: View {
     let tape: Tape
     let actions: TapeActions
     var body: some View {
-        Button { actions.load(tape, true) } label: { Label("Load & play", systemImage: "play.fill") }
+        if actions.isLoaded(tape) {
+            Button { actions.unload(tape) } label: { Label("Take out of the deck", systemImage: "eject") }
+        } else {
+            Button { actions.load(tape, false) } label: { Label("Put in the deck", systemImage: "square.and.arrow.down") }
+        }
+        Button { actions.load(tape, true) } label: { Label(actions.isLoaded(tape) ? "Play" : "Load & play", systemImage: "play.fill") }
         Button { actions.liner(tape) } label: { Label("Liner notes", systemImage: "doc.richtext") }
         Button { actions.imagine(tape) } label: {
             Label(tape.original?.imagined == true ? "Imagine the original again" : "Imagine the original", systemImage: "wand.and.stars")

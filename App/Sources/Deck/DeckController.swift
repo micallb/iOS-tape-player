@@ -138,6 +138,7 @@ final class DeckController {
 
     func applySettings() {
         fx.volume = Float(settings.mechanicalSounds)
+        if fx.muted != settings.mutedSounds { fx.muted = settings.mutedSounds }
         haptics.enabled = settings.haptics
         backend?.setVolume(Float(settings.volume))
         if let tape { backend?.applyTone(tape.tapeType, enabled: settings.tapeEQ) }
@@ -265,6 +266,7 @@ final class DeckController {
             if autoplay { pressPlay() }
             return
         }
+        let swapping = tape != nil
         if transport != .stopped { halt() }
         persist()
         backend?.unload()
@@ -290,10 +292,25 @@ final class DeckController {
             doorOpen = false
             return
         }
-        fx.play(.insert)
-        haptics.tap()
+        // As by hand: eject if the door is shut, take the old tape out, push the new one
+        // in, shut the door.
+        var at = 0.0
+        if !doorOpen {
+            fx.play(.doorOpen)
+            haptics.release()
+            at += 0.3
+        }
         withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { doorOpen = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { [weak self] in
+        if swapping {
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in self?.fx.play(.remove) }
+            at += 0.4
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in
+            self?.fx.play(.insert)
+            self?.haptics.tap()
+        }
+        at += 0.45
+        DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in
             self?.closeDoor()
             if autoplay {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.pressPlay() }
@@ -304,6 +321,26 @@ final class DeckController {
     func eject() {
         if transport != .stopped { fx.play(.stop); halt() }
         openDoor()
+    }
+
+    /// Take the tape out by hand: eject if the door is shut, pull the cassette out of
+    /// the door, then let the empty door fall shut.
+    func unload() {
+        wake()
+        guard tape != nil, !flipping else { return }
+        let wasClosed = !doorOpen
+        if transport != .stopped { fx.play(.stop); haptics.latch(); halt() }
+        if wasClosed { openDoor() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (wasClosed ? 0.45 : 0.05)) { [weak self] in
+            guard let self, self.tape != nil else { return }
+            self.fx.play(.remove)
+            self.haptics.release()
+            withAnimation(.easeIn(duration: 0.25)) { self.removeTape() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
+                guard let self, self.tape == nil else { return }
+                self.closeDoor()
+            }
+        }
     }
 
     func removeTape() {

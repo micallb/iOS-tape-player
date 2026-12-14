@@ -39,6 +39,8 @@ final class AppSettings {
     var wowFlutter: Double = 0
     var tapeEQ = true
     var mechanicalSounds: Double = 0.8
+    /// Individual sounds switched off (SoundFX file names).
+    var mutedSounds: Set<String> = []
     var haptics = true
     var motionLighting = true
     var keepAwake = false
@@ -66,6 +68,7 @@ final class AppSettings {
         if d.object(forKey: "keepAwake") != nil { keepAwake = d.bool(forKey: "keepAwake") }
         if d.object(forKey: "pocketMode") != nil { pocketMode = d.bool(forKey: "pocketMode") }
         if d.object(forKey: "volume") != nil { volume = d.double(forKey: "volume") }
+        if let m = d.stringArray(forKey: "mutedSounds") { mutedSounds = Set(m) }
         // 1.2: hiss and wow & flutter became opt-in. Reset the old non-zero defaults once.
         if !d.bool(forKey: "cleanByDefault") {
             hiss = 0
@@ -93,5 +96,6 @@ final class AppSettings {
         d.set(keepAwake, forKey: "keepAwake")
         d.set(pocketMode, forKey: "pocketMode")
         d.set(volume, forKey: "volume")
+        d.set(Array(mutedSounds).sorted(), forKey: "mutedSounds")
     }
 }

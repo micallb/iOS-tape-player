@@ -35,6 +35,8 @@ struct CassetteBay: View {
     @Environment(MotionLight.self) var light
     @State var shownSide: Side = .a
     @State var flipAngle: Double = 0
+    /// How far the cassette has been pulled up out of the open door by a finger.
+    @State var pull: CGFloat = 0
     /// Strip of door frame above the tape that carries the SIDE and FWD markings,
     /// so they never sit over the cassette's screws.
     static let markerBand: CGFloat = 14
@@ -63,7 +65,12 @@ struct CassetteBay: View {
         }
         .onAppear { shownSide = deck.faceUp }
         .onChange(of: deck.flipCount) { _, _ in animateFlip() }
-        .onChange(of: deck.tape?.id) { _, _ in shownSide = deck.faceUp }
+        .onChange(of: deck.tape?.id) { _, _ in
+            shownSide = deck.faceUp
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { pull = 0 }
+        }
     }
 
     private func door(w: CGFloat, h: CGFloat, cassetteW: CGFloat, cassetteH: CGFloat, upright: Bool = false) -> some View {
@@ -82,15 +89,19 @@ struct CassetteBay: View {
                     .rotation3DEffect(.degrees(flipAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.35)
                     .scaleEffect(deck.doorOpen ? 1.03 : 1)
                     .shadow(color: .black.opacity(0.7), radius: deck.doorOpen ? 14 : 4, y: deck.doorOpen ? 10 : 2)
+                    .offset(y: pull)
                     .contentShape(Rectangle())
-                    // Tap, or swipe sideways, to turn the tape over.
+                    // Tap, or swipe sideways, to turn the tape over. Push up to eject; with
+                    // the door open, pull the cassette up and out, or push the door shut.
                     .onTapGesture { deck.flip() }
-                    .gesture(DragGesture(minimumDistance: 24).onEnded { g in
-                        if abs(g.translation.width) > abs(g.translation.height) { deck.flip() }
-                    })
+                    .gesture(handling(cassetteH: cassetteH))
                     .accessibilityLabel("\(tape.title), side \(shownSide.letter)")
-                    .accessibilityHint("Turns the tape over")
+                    .accessibilityHint("Turns the tape over. Swipe up to eject it.")
                     .accessibilityAddTraits(.isButton)
+                    .accessibilityAction(named: deck.doorOpen ? "Take the tape out" : "Eject") {
+                        if deck.doorOpen { deck.unload() } else { deck.eject() }
+                    }
+                    .accessibilityAction(named: "Close the door") { deck.closeDoor() }
             } else {
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture { onEmptyTap() }
@@ -147,6 +158,53 @@ struct CassetteBay: View {
         .rotation3DEffect(.degrees(deck.doorOpen && !bare ? 24 : 0), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.55)
         .offset(y: deck.doorOpen && !bare ? h * 0.05 : 0)
         .shadow(color: .black.opacity(deck.doorOpen && !bare ? 0.6 : 0), radius: 20, y: 18)
+    }
+
+    /// The hand on the cassette: sideways turns it over; up ejects, and with the door
+    /// open the tape follows the finger out and comes away past a third of its height;
+    /// down pushes the open door shut.
+    private func handling(cassetteH: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 14)
+            .onChanged { g in
+                let dy = g.translation.height
+                guard abs(dy) > abs(g.translation.width) else { return }
+                if deck.doorOpen {
+                    // Up follows the finger; down only gives a little against the door.
+                    pull = dy < 0 ? dy : dy * 0.12
+                } else {
+                    // A shut door resists: the tape only rocks in its seat.
+                    pull = max(-6, min(3, dy * 0.08))
+                }
+            }
+            .onEnded { g in
+                let dx = g.translation.width, dy = g.translation.height
+                let vy = g.predictedEndTranslation.height
+                if abs(dx) > abs(dy) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { pull = 0 }
+                    if abs(dx) > 24 { deck.flip() }
+                    return
+                }
+                if dy < -24 || vy < -80 {
+                    if deck.doorOpen, -dy > cassetteH * 0.33 || vy < -cassetteH * 0.9 {
+                        withAnimation(.easeIn(duration: 0.22)) { pull = -cassetteH * 1.6 }
+                        deck.unload()
+                        // If the deck refused (mid-flip), the tape drops back in.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                            if deck.tape != nil { withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { pull = 0 } }
+                        }
+                    } else if deck.doorOpen {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.6)) { pull = 0 }
+                    } else {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { pull = 0 }
+                        deck.eject()
+                    }
+                } else if (dy > 24 || vy > 80), deck.doorOpen {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { pull = 0 }
+                    deck.closeDoor()
+                } else {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { pull = 0 }
+                }
+            }
     }
 
     /// Turn the cassette about its long axis; the side swaps when it is edge-on.

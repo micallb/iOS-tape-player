@@ -53,7 +53,9 @@ struct TapeObjectViewer: View {
     private var hint: String {
         switch mode {
         case .packed: "Tap the cassette to take it out · tap the J-card to read it"
-        case .out: "Drag to turn it round · tap it to flip it over"
+        case .out: deck.tape?.id == tape.id
+            ? "This one's in the deck · drag to turn it round"
+            : "Drag to turn it round · tap it to flip it over"
         }
     }
 
@@ -73,7 +75,17 @@ struct TapeObjectViewer: View {
                 Label(mode == .packed ? "Take it out" : "Put it back",
                       systemImage: mode == .packed ? "arrow.up.forward.square" : "arrow.uturn.backward.square")
             }
-            Button { reading = .jcard } label: { Label("J-card", systemImage: "menucard") }
+            if mode == .out {
+                if deck.tape?.id == tape.id {
+                    Button { deck.unload() } label: { Label("Out of the deck", systemImage: "eject") }
+                } else {
+                    Button {
+                        deck.insert(tape, autoplay: false)
+                    } label: { Label("Into the deck", systemImage: "square.and.arrow.down") }
+                }
+            } else {
+                Button { reading = .jcard } label: { Label("J-card", systemImage: "menucard") }
+            }
             Button { reading = .booklet } label: { Label("Booklet", systemImage: "book.pages") }
         }
         .font(.footnote.weight(.semibold))

@@ -7,11 +7,36 @@ import UIKit
 final class SoundFX {
     enum Effect: String, CaseIterable {
         case keyDown = "key_down", keyUp = "key_up", stop, pause
-        case doorOpen = "door_open", doorClose = "door_close", insert, flip
+        case doorOpen = "door_open", doorClose = "door_close", insert, remove, flip
         case autostop, click, reverse
     }
 
+    /// Every sound the deck makes, as Settings lists them to switch off one by one.
+    static let catalogue: [(id: String, name: String, detail: String)] = [
+        ("key_down", "Keys going down", "Play, fast wind"),
+        ("key_up", "Keys springing up", "Releasing a key"),
+        ("stop", "Stop key", "Stop, with the keys popping up"),
+        ("pause", "Pause key", "Pausing and carrying on"),
+        ("insert", "Loading a tape", "The cassette sliding into the door"),
+        ("remove", "Taking a tape out", "The cassette pulled out of the door"),
+        ("door_open", "Eject", "The door springing open"),
+        ("door_close", "Door shutting", "The door latching closed"),
+        ("flip", "Turning the tape over", "Out, over and back in"),
+        ("reverse", "Auto-reverse", "The head turning round at the end of a side"),
+        ("autostop", "Auto-stop", "The mechanism letting go at the end of the tape"),
+        ("click", "Clicks", "Small switches, the counter, flicking through cases"),
+        ("wind_loop", "Fast winding", "Reels spinning on fast forward and rewind"),
+        ("motor_loop", "Motor hum", "Under the music, with tape hiss turned up"),
+    ]
+
     var volume: Float = 0.8
+    /// Sounds switched off in Settings (by file name).
+    var muted: Set<String> = [] {
+        didSet {
+            if muted.contains("wind_loop") { stopWind() }
+            if muted.contains("motor_loop") { stopMotor() }
+        }
+    }
     private var pools: [Effect: [AVAudioPlayer]] = [:]
     private var next: [Effect: Int] = [:]
     private var wind: AVAudioPlayer?
@@ -43,7 +68,7 @@ final class SoundFX {
     }
 
     func play(_ e: Effect, gain: Float = 1) {
-        guard volume > 0, let pool = pools[e], !pool.isEmpty else { return }
+        guard volume > 0, !muted.contains(e.rawValue), let pool = pools[e], !pool.isEmpty else { return }
         let i = (next[e] ?? 0) % pool.count
         next[e] = i + 1
         let p = pool[i]
@@ -53,8 +78,23 @@ final class SoundFX {
         p.play()
     }
 
+    /// Play one sound by its file name, to hear it in Settings (even when it's off).
+    func preview(_ id: String) {
+        if let e = Effect(rawValue: id), let p = pools[e]?.first {
+            p.currentTime = 0
+            p.rate = 1
+            p.volume = max(0.3, volume)
+            p.play()
+        } else if let p = id == "wind_loop" ? wind : (id == "motor_loop" ? motor : nil) {
+            fade(p, to: max(0.3, volume) * 0.6, duration: 0.15)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self, weak p] in
+                if let self, let p { self.fade(p, to: 0, duration: 0.25) }
+            }
+        }
+    }
+
     func startWind(speed: Float = 1) {
-        guard let wind else { return }
+        guard let wind, !muted.contains("wind_loop") else { return }
         wind.rate = 0.9 + 0.2 * speed
         fade(wind, to: volume * 0.55, duration: 0.25)
     }
@@ -67,7 +107,7 @@ final class SoundFX {
     /// The capstan motor's hum under the music. It's noise, so it follows the Tape hiss
     /// setting (level 0...1) and is silent unless you ask for hiss.
     func startMotor(level: Float) {
-        guard let motor else { return }
+        guard let motor, !muted.contains("motor_loop") else { return }
         fade(motor, to: volume * 0.16 * max(0, min(1, level)), duration: 0.3)
     }
 

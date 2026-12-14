@@ -50,6 +50,11 @@ struct SettingsView: View {
                         ForEach(AutoReverseMode.allCases) { Text($0.name).tag($0) }
                     }
                     labeled("Mechanical sounds", value: $s.mechanicalSounds)
+                    NavigationLink {
+                        SoundEffectsSettings()
+                    } label: {
+                        LabeledContent("Sound effects", value: settings.mutedSounds.isEmpty ? "All on" : "\(SoundFX.catalogue.count - settings.mutedSounds.count) of \(SoundFX.catalogue.count) on")
+                    }
                     Toggle("Haptics", isOn: $s.haptics)
                     Toggle("Light follows tilt", isOn: $s.motionLighting)
                     Toggle("Keep screen on while playing", isOn: $s.keepAwake)
@@ -92,6 +97,7 @@ struct SettingsView: View {
         .onChange(of: settings.hiss) { _, _ in deck.applySettings() }
         .onChange(of: settings.tapeEQ) { _, _ in deck.applySettings() }
         .onChange(of: settings.mechanicalSounds) { _, _ in deck.applySettings() }
+        .onChange(of: settings.mutedSounds) { _, _ in deck.applySettings() }
         .onChange(of: settings.haptics) { _, _ in deck.applySettings() }
         .onChange(of: settings.pocketMode) { _, _ in deck.applySettings() }
         .onChange(of: settings.playerID) { _, _ in deck.applySettings() }
@@ -105,32 +111,95 @@ struct SettingsView: View {
     }
 }
 
+/// Every mechanical sound the deck makes, each one switchable on its own.
+struct SoundEffectsSettings: View {
+    @Environment(AppSettings.self) var settings
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(SoundFX.catalogue, id: \.id) { item in
+                    HStack(spacing: 12) {
+                        Button {
+                            deck.fx.preview(item.id)
+                        } label: {
+                            Image(systemName: "speaker.wave.2.fill")
+                                .frame(width: 30, height: 30)
+                                .background(Circle().fill(.tint.opacity(0.12)))
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Listen to \(item.name)")
+                        Toggle(isOn: binding(item.id)) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name)
+                                Text(item.detail).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                Text("Tap the speaker to hear one, even when it's off. The overall level is the \"Mechanical sounds\" slider.")
+            }
+            Section {
+                Button("Turn all on") { settings.mutedSounds = [] }
+                    .disabled(settings.mutedSounds.isEmpty)
+                Button("Turn all off") { settings.mutedSounds = Set(SoundFX.catalogue.map(\.id)) }
+                    .disabled(settings.mutedSounds.count == SoundFX.catalogue.count)
+            }
+        }
+        .navigationTitle("Sound effects")
+        .onChange(of: settings.mutedSounds) { _, _ in
+            settings.save()
+            deck.applySettings()
+        }
+    }
+
+    private func binding(_ id: String) -> Binding<Bool> {
+        Binding {
+            !settings.mutedSounds.contains(id)
+        } set: { on in
+            if on { settings.mutedSounds.remove(id) } else { settings.mutedSounds.insert(id) }
+        }
+    }
+}
+
 /// Every player you can use, grouped by kind.
 struct PlayerPicker: View {
     @Environment(AppSettings.self) var settings
+    @State private var looking: PlayerModel?
 
     var body: some View {
         List {
             ForEach(PlayerFamily.allCases, id: \.self) { family in
                 Section(family.name) {
                     ForEach(PlayerModel.all.filter { $0.family == family }) { m in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.3)) { settings.playerID = m.id }
-                            settings.save()
-                        } label: {
-                            HStack(spacing: 14) {
-                                PlayerSwatch(model: m).frame(width: 72, height: 52)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("\(m.name)  ·  \(String(m.year))").font(.body.weight(.semibold)).foregroundStyle(.primary)
-                                    Text("Modelled on the \(m.inspiredBy)").font(.caption).foregroundStyle(.secondary)
-                                    Text(features(m)).font(.caption2).foregroundStyle(.tertiary)
+                        HStack(spacing: 10) {
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.3)) { settings.playerID = m.id }
+                                settings.save()
+                            } label: {
+                                HStack(spacing: 14) {
+                                    PlayerSwatch(model: m).frame(width: 72, height: 52)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("\(m.name)  ·  \(String(m.year))").font(.body.weight(.semibold)).foregroundStyle(.primary)
+                                        Text("Modelled on the \(m.inspiredBy)").font(.caption).foregroundStyle(.secondary)
+                                        Text(features(m)).font(.caption2).foregroundStyle(.tertiary)
+                                    }
+                                    Spacer()
+                                    if settings.playerID == m.id {
+                                        Image(systemName: "checkmark").foregroundStyle(.tint)
+                                    }
                                 }
-                                Spacer()
-                                if settings.playerID == m.id {
-                                    Image(systemName: "checkmark").foregroundStyle(.tint)
-                                }
+                                .padding(.vertical, 4)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.vertical, 4)
+                            .buttonStyle(.borderless)
+                            Button { looking = m } label: {
+                                Image(systemName: "rotate.3d").font(.title3)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Look at the \(m.name) in 3D")
                         }
                     }
                 }
@@ -143,6 +212,9 @@ struct PlayerPicker: View {
         }
         .navigationTitle("Player")
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(item: $looking) { m in
+            PlayerObjectViewer(model: m)
+        }
     }
 
     private func features(_ m: PlayerModel) -> String {

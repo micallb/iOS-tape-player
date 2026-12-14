@@ -53,6 +53,7 @@ struct PhotoFace: View {
     let showTapes: (() -> Void)?
     let showSettings: () -> Void
     @Environment(AppSettings.self) var settings
+    @State private var looking = false
 
     var body: some View {
         let m = settings.player
@@ -96,18 +97,28 @@ struct PhotoFace: View {
             .padding(.top, fullBleed ? 8 : 4)
             .padding(.bottom, fullBleed ? 10 : 4)
         }
+        .fullScreenCover(isPresented: $looking) {
+            PlayerObjectViewer(model: settings.player)
+        }
     }
 
     private func header(_ m: PlayerModel) -> some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text("SPINDLE \(m.code)")
-                    .font(.system(size: 12, weight: .black)).tracking(3)
-                    .foregroundStyle(.white.opacity(0.75))
-                Text(m.name.uppercased() + " · \(String(m.year))")
+            Button { looking = true } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("SPINDLE \(m.code)")
+                        .font(.system(size: 12, weight: .black)).tracking(3)
+                        .foregroundStyle(.white.opacity(0.75))
+                    HStack(spacing: 4) {
+                        Text(m.name.uppercased() + " · \(String(m.year))")
+                        Image(systemName: "rotate.3d")
+                    }
                     .font(.system(size: 9, weight: .semibold)).tracking(1.5)
                     .foregroundStyle(.white.opacity(0.4))
+                }
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(m.name): look at it in 3D")
             Spacer()
             if let showTapes { RoundIcon(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
             RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
