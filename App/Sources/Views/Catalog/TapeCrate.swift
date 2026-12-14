@@ -62,7 +62,7 @@ struct TapeCrate: View {
                         .tapeDrag(tapes.indices.contains(i) ? tapes[i].id : nil) {
                             if tapes.indices.contains(i) {
                                 CassetteView(tape: tapes[i], side: tapes[i].faceUp).frame(width: 200, height: 127)
-                                    .environment(library)
+                                    .environment(library).environment(deck).environment(light)
                             }
                         }
                 }

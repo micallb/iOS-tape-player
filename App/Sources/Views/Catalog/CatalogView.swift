@@ -528,6 +528,7 @@ private struct TapeRack: View {
 private struct RackSlot: View {
     @Environment(TapeLibrary.self) var library
     @Environment(MotionLight.self) var light
+    @Environment(DeckController.self) var deck
     let tape: Tape
     let pulled: Bool
     let loaded: Bool
@@ -548,7 +549,7 @@ private struct RackSlot: View {
                     // Drag previews are drawn outside this view tree: hand them what they read.
                     // Out of its case, the cassette itself is what you carry to the deck.
                     CassetteView(tape: tape, side: tape.faceUp).frame(width: 200, height: 127)
-                        .environment(library)
+                        .environment(library).environment(deck).environment(light)
                 }
                 .contextMenu { TapeMenu(tape: tape, actions: actions) }
             if pulled {
@@ -750,6 +751,7 @@ private struct RackCap: View {
 // MARK: - List
 
 private struct TapeList: View {
+    @Environment(MotionLight.self) var light
     let tapes: [Tape]
     let actions: TapeActions
     @Environment(TapeLibrary.self) var library
@@ -785,7 +787,7 @@ private struct TapeList: View {
                 .onTapGesture { actions.load(tape, true) }
                 .tapeDrag(tape.id) {
                     CassetteView(tape: tape, side: tape.faceUp).frame(width: 200, height: 127)
-                        .environment(library)
+                        .environment(library).environment(deck).environment(light)
                 }
                 .contextMenu { TapeMenu(tape: tape, actions: actions) }
                 .swipeActions {
