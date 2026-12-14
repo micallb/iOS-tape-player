@@ -74,6 +74,9 @@ struct RootView: View {
                 }
             }
         }
+        // Opening or closing a screen takes the keyboard with it.
+        .onChange(of: showShelf) { _, _ in Keyboard.dismiss() }
+        .onChange(of: showSettings) { _, _ in Keyboard.dismiss() }
         .onChange(of: phase) { _, p in
             switch p {
             case .active:

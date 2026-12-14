@@ -174,12 +174,9 @@ struct TunerDial: View {
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.black.opacity(0.7), .white.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
         .overlay(alignment: .bottomLeading) {
             if let line = caption(radio) {
-                Text(line)
-                    .font(.system(size: 7, weight: .semibold))
-                    .foregroundStyle(lit.opacity(0.85))
-                    .lineLimit(1)
+                RunningText(text: line, font: .system(size: 7, weight: .semibold), color: lit.opacity(0.9))
                     .padding(.leading, 6).padding(.bottom, 1)
-                    .frame(maxWidth: size.width * 0.5, alignment: .leading)
+                    .frame(maxWidth: size.width * 0.62, alignment: .leading)
                     .allowsHitTesting(false)
             }
         }
@@ -194,6 +191,7 @@ struct TunerDial: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("FM").font(.system(size: 7, weight: .heavy))
                 Text("ST").font(.system(size: 7, weight: .heavy)).opacity(radio.signal > 0.6 ? 1 : 0.12)
+                Text("RDS").font(.system(size: 6, weight: .heavy)).opacity(radio.onAir != nil ? 1 : 0.12)
             }
             ZStack(alignment: .trailing) {
                 Text("888.8").foregroundStyle(ghost)
@@ -205,7 +203,7 @@ struct TunerDial: View {
                 Text((radio.tuned?.name ?? (radio.stations.isEmpty ? "No stations · tap" : "· · · · ·")).uppercased())
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
                 if let line = caption(radio) {
-                    Text(line.uppercased()).font(.system(size: 8, design: .monospaced)).opacity(0.8)
+                    RunningText(text: line.uppercased(), font: .system(size: 8, design: .monospaced), color: ink.opacity(0.85))
                 }
             }
             .lineLimit(1)
@@ -237,7 +235,8 @@ struct TunerDial: View {
     private func caption(_ radio: RadioTuner) -> String? {
         if let p = radio.problem { return p }
         if radio.buffering && radio.tuned != nil { return "Tuning in…" }
-        return radio.nowPlaying ?? radio.tuned?.slogan.nilIfEmpty
+        if let on = radio.onAir { return "♪ " + on.line }
+        return radio.tuned?.slogan.nilIfEmpty
     }
 }
 
@@ -258,6 +257,23 @@ struct RadioStationsView: View {
         let radio = deck.radio
         NavigationStack {
             List {
+                if radio.isOn, let tuned = radio.tuned {
+                    Section {
+                        OnAirCard(on: radio.onAir, station: tuned, problem: radio.problem)
+                        if tuned.kind == .appleMusic && radio.problem != nil {
+                            Button { radio.openInMusic() } label: {
+                                Label("Listen to \(tuned.name) in Music", systemImage: "arrow.up.forward.app")
+                            }
+                        }
+                        ForEach(radio.earlier) { song in EarlierRow(song: song) }
+                    } header: {
+                        Text(String(format: "On the air · %.1f", tuned.frequency))
+                    } footer: {
+                        if radio.onAir == nil && tuned.kind == .stream && radio.problem == nil {
+                            Text("This station isn't saying what's on. Many do; when it does, the song shows here and runs along the dial.")
+                        }
+                    }
+                }
                 if !radio.stations.isEmpty {
                     Section {
                         ForEach(radio.stations) { s in StationRow(station: s) }
@@ -448,5 +464,137 @@ private struct AddStreamView: View {
                              frequency: deck.radio.freeFrequency()))
             dismiss()
         }
+    }
+}
+
+/// A line of text that runs along when it's too long for its window, the way a car
+/// radio's RDS text does.
+struct RunningText: View {
+    let text: String
+    let font: Font
+    let color: Color
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        label
+            .hidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .leading) {
+                label.hidden().background(GeometryReader { g in
+                    Color.clear.preference(key: RunningTextWidth.self, value: g.size.width)
+                })
+            }
+            .onPreferenceChange(RunningTextWidth.self) { width = $0 }
+            .overlay(alignment: .leading) {
+                GeometryReader { geo in
+                    let room = geo.size.width
+                    let runs = width > room + 1
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !runs)) { tl in
+                        let gap: CGFloat = 36
+                        let cycle = Double(width + gap)
+                        // Rest at the start for a moment each time round.
+                        let speed = 20.0, rest = 1.6
+                        let period = cycle / speed + rest
+                        let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period)
+                        let x = runs ? -CGFloat(max(0, t - rest) * speed) : 0
+                        HStack(spacing: gap) {
+                            label
+                            if runs { label }
+                        }
+                        .offset(x: x)
+                        .frame(width: room, alignment: .leading)
+                    }
+                }
+                .clipped()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text)
+    }
+
+    private var label: some View {
+        Text(text).font(font).foregroundStyle(color).lineLimit(1).fixedSize()
+    }
+}
+
+private struct RunningTextWidth: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// What's on now: the record's sleeve, the song and who it's by.
+private struct OnAirCard: View {
+    let on: OnAir?
+    let station: RadioStation
+    let problem: String?
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Sleeve(image: on?.artwork, size: 64)
+            VStack(alignment: .leading, spacing: 3) {
+                if let on {
+                    Text(on.title).font(.headline).lineLimit(2)
+                    if let a = on.artist { Text(a).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                } else {
+                    Text(station.name).font(.headline)
+                    Text(problem ?? (station.slogan.isEmpty ? "Live" : station.slogan))
+                        .font(.subheadline).foregroundStyle(problem == nil ? Color.secondary : Color.orange).lineLimit(2)
+                }
+                if on != nil {
+                    Text(station.name).font(.caption).foregroundStyle(.tertiary)
+                }
+            }
+            Spacer(minLength: 0)
+            if let link = on?.link {
+                Link(destination: link) {
+                    Image(systemName: "music.note").font(.title3)
+                }
+                .accessibilityLabel("Find it in Apple Music")
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// Something the station played before.
+private struct EarlierRow: View {
+    let song: OnAir
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Sleeve(image: song.artwork, size: 36)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(song.title).font(.subheadline).lineLimit(1)
+                if let a = song.artist { Text(a).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 4)
+            Text(song.at.formatted(date: .omitted, time: .shortened)).font(.caption2).foregroundStyle(.tertiary)
+            if let link = song.link {
+                Link(destination: link) { Image(systemName: "music.note") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Find it in Apple Music")
+            }
+        }
+    }
+}
+
+private struct Sleeve: View {
+    let image: UIImage?
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    Color(white: 0.12)
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .font(.system(size: size * 0.36))
+                        .foregroundStyle(.white.opacity(0.4))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.08))
     }
 }

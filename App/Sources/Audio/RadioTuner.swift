@@ -1,5 +1,6 @@
 import AVFoundation
 import MediaPlayer
+import StoreKit
 import UIKit
 
 /// A station on the dial: one of Apple Music's live stations, or any internet radio
@@ -84,6 +85,51 @@ enum AppleMusicRadio {
     static func link(_ id: String) -> URL? { URL(string: "https://music.apple.com/station/\(id)") }
 }
 
+/// What a station says is on: the song (artist and title) or the show.
+struct OnAir: Equatable, Identifiable {
+    var id = UUID()
+    var title: String
+    var artist: String?
+    var artwork: UIImage?
+    /// The song's page in Apple Music, once it's been found there.
+    var link: URL?
+    var at = Date()
+
+    /// One line, the way a radio's text display runs it.
+    var line: String { artist.map { "\($0) — \(title)" } ?? title }
+
+    /// "Artist - Title" as Icecast and Shoutcast send it.
+    init?(raw: String, station: String) {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Some servers wrap it in quotes or send StreamTitle='…';
+        if let r = text.range(of: #"StreamTitle='(.*?)';"#, options: .regularExpression) {
+            text = String(text[r]).replacingOccurrences(of: "StreamTitle='", with: "").replacingOccurrences(of: "';", with: "")
+        }
+        text = text.trimmingCharacters(in: CharacterSet(charactersIn: "\"' ").union(.whitespacesAndNewlines))
+        let junk = ["", "-", "unknown", "untitled", "n/a", "live", "on air", station.lowercased()]
+        guard !junk.contains(text.lowercased()) else { return nil }
+        if let dash = text.range(of: " - ") {
+            let a = text[..<dash.lowerBound].trimmingCharacters(in: .whitespaces)
+            let t = text[dash.upperBound...].trimmingCharacters(in: .whitespaces)
+            if !a.isEmpty && !t.isEmpty {
+                artist = a
+                title = t
+                return
+            }
+        }
+        title = text
+        artist = nil
+    }
+
+    init(title: String, artist: String?, artwork: UIImage?) {
+        self.title = title
+        self.artist = artist
+        self.artwork = artwork
+    }
+
+    static func == (a: OnAir, b: OnAir) -> Bool { a.title == b.title && a.artist == b.artist && a.artwork === b.artwork && a.link == b.link }
+}
+
 /// The radio in every player: a band of stations on a dial, static between them.
 /// Turning the dial fades the static against the station as it comes into tune, the
 /// way a real tuner's capture does.
@@ -98,8 +144,11 @@ final class RadioTuner {
     private(set) var signal: Double = 0
     /// The station the dial is on, once it is coming in at all.
     private(set) var tuned: RadioStation?
-    /// The song or show the station says is on (streams that send titles).
-    private(set) var nowPlaying: String?
+    /// The song or show the station says is on (streams that send titles, Apple Music).
+    private(set) var onAir: OnAir?
+    /// What it played before, newest first, since you tuned in.
+    private(set) var earlier: [OnAir] = []
+    var nowPlaying: String? { onAir?.line }
     /// A word on trouble tuning in.
     private(set) var problem: String?
     private(set) var buffering = false
@@ -113,8 +162,11 @@ final class RadioTuner {
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var musicStation: UUID?
     @ObservationIgnored private var musicStarted = false
+    /// Whichever player took the Apple Music station (Spindle's own, or the Music app's).
+    @ObservationIgnored private var musicPlayer: MPMusicPlayerController?
+    @ObservationIgnored private var musicObserver: NSObjectProtocol?
     @ObservationIgnored private var request = 0
-    private let music = MPMusicPlayerController.applicationQueuePlayer
+    @ObservationIgnored private var titlesSeen = false
 
     init() {
         let d = UserDefaults.standard
@@ -190,21 +242,30 @@ final class RadioTuner {
         stopMusic()
         fx?.setStatic(0)
         tuned = nil
-        nowPlaying = nil
+        onAir = nil
+        earlier = []
         problem = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
     func toggle() { isOn ? turnOff() : turnOn() }
 
+    /// Turning the dial. A station holds the pointer a little either side of it (a
+    /// detent), so it's easy to land on and takes a deliberate push to leave.
     func tune(to f: Double) {
-        frequency = min(Self.band.upperBound, max(Self.band.lowerBound, f))
+        let raw = min(Self.band.upperBound, max(Self.band.lowerBound, f))
+        if let s = nearest(to: raw), abs(s.frequency - raw) <= 0.22 {
+            frequency = s.frequency
+        } else {
+            frequency = raw
+        }
         refresh()
     }
 
-    /// Let go of the dial: settle on the station if it is close, else on the nearest tenth.
+    /// Let go of the dial: a station within a couple of ticks pulls the pointer onto it
+    /// (further still when nothing else is near), else it rests on the nearest tenth.
     func settle() {
-        if let s = nearest(), abs(s.frequency - frequency) < 0.3 {
+        if let s = nearest(), abs(s.frequency - frequency) <= reach(of: s) {
             frequency = s.frequency
         } else {
             frequency = (frequency * 10).rounded() / 10
@@ -220,8 +281,16 @@ final class RadioTuner {
         if !isOn { turnOn() } else { refresh() }
     }
 
-    func nearest() -> RadioStation? {
-        stations.min { abs($0.frequency - frequency) < abs($1.frequency - frequency) }
+    func nearest() -> RadioStation? { nearest(to: frequency) }
+
+    private func nearest(to f: Double) -> RadioStation? {
+        stations.min { abs($0.frequency - f) < abs($1.frequency - f) }
+    }
+
+    /// How far a station pulls the pointer when the dial is let go.
+    private func reach(of s: RadioStation) -> Double {
+        let neighbour = stations.filter { $0.id != s.id }.map { abs($0.frequency - s.frequency) }.min() ?? 99
+        return neighbour > 2 ? 0.7 : min(0.45, neighbour / 2 - 0.05)
     }
 
     /// Re-read the dial: how strong the nearest station is, what to play and how loud.
@@ -235,7 +304,8 @@ final class RadioTuner {
         let station = s > 0.08 ? near : nil
         if station?.id != tuned?.id {
             tuned = station
-            nowPlaying = nil
+            onAir = nil
+            earlier = []
             problem = nil
         }
         // Between stations there's only static; as one comes in it gives way.
@@ -282,10 +352,11 @@ final class RadioTuner {
                 return
             }
             let item = AVPlayerItem(url: url)
+            self.titlesSeen = false
             let tap = MetadataTap { [weak self] title in
                 guard let self, self.playerStation == station.id else { return }
-                self.nowPlaying = title
-                self.updateNowPlaying()
+                self.titlesSeen = true
+                self.heard(title, on: station)
             }
             let output = AVPlayerItemMetadataOutput(identifiers: nil)
             output.setDelegate(tap, queue: .main)
@@ -307,7 +378,116 @@ final class RadioTuner {
             }
             self.player = p
             p.play()
+            self.askServer(url, station: station, token: token)
         }
+    }
+
+    /// A new title from the station: it goes up on the display, what was on goes on the
+    /// list of what it played, and its record sleeve is looked for.
+    private func heard(_ raw: String, on station: RadioStation) {
+        guard let now = OnAir(raw: raw, station: station.name) else { return }
+        if let on = onAir, on.title == now.title, on.artist == now.artist { return }
+        setOnAir(now, station: station)
+    }
+
+    private func setOnAir(_ now: OnAir, station: RadioStation) {
+        if let on = onAir {
+            earlier.insert(on, at: 0)
+            if earlier.count > 15 { earlier.removeLast() }
+        }
+        onAir = now
+        updateNowPlaying()
+        let id = now.id
+        Task { @MainActor [weak self] in
+            guard let found = await Self.sleeve(for: now) else { return }
+            guard let self, self.onAir?.id == id else { return }
+            if self.onAir?.artwork == nil { self.onAir?.artwork = found.artwork }
+            self.onAir?.link = found.link
+            self.updateNowPlaying()
+        }
+    }
+
+    /// The song in Apple's catalogue: its artwork and its page.
+    private static func sleeve(for song: OnAir) async -> (artwork: UIImage?, link: URL?)? {
+        let term = [song.artist, song.title].compactMap { $0 }.joined(separator: " ")
+        var c = URLComponents(string: "https://itunes.apple.com/search")
+        c?.queryItems = [URLQueryItem(name: "term", value: term), URLQueryItem(name: "media", value: "music"),
+                         URLQueryItem(name: "entity", value: "song"), URLQueryItem(name: "limit", value: "1")]
+        guard song.artist != nil, let url = c?.url,
+              let reply = try? await URLSession.shared.data(from: url),
+              let obj = try? JSONSerialization.jsonObject(with: reply.0) as? [String: Any],
+              let first = (obj["results"] as? [[String: Any]])?.first else { return nil }
+        let link = (first["trackViewUrl"] as? String).flatMap(URL.init(string:))
+        var art: UIImage?
+        if let small = first["artworkUrl100"] as? String,
+           let big = URL(string: small.replacingOccurrences(of: "100x100", with: "600x600")),
+           let img = try? await URLSession.shared.data(from: big) {
+            art = UIImage(data: img.0)
+        }
+        return (art, link)
+    }
+
+    /// Streams that don't send titles in the stream itself often say what's on to anyone
+    /// who asks the server (Icecast's status page, Shoutcast's current song).
+    private func askServer(_ url: URL, station: RadioStation, token: Int) {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            while let self, self.request == token, self.playerStation == station.id, !self.titlesSeen {
+                if let title = await Self.serverTitle(for: url) {
+                    guard self.request == token, !self.titlesSeen else { return }
+                    self.heard(title, on: station)
+                }
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+            }
+        }
+    }
+
+    static func serverTitle(for stream: URL) async -> String? {
+        guard var c = URLComponents(url: stream, resolvingAgainstBaseURL: false) else { return nil }
+        let mount = c.path
+        c.query = nil
+        func fetch(_ u: URL?) async -> Data? {
+            guard let u else { return nil }
+            var req = URLRequest(url: u)
+            req.timeoutInterval = 8
+            guard let reply = try? await URLSession.shared.data(for: req),
+                  (reply.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return reply.0
+        }
+        // Icecast.
+        c.path = "/status-json.xsl"
+        if let data = await fetch(c.url),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let stats = obj["icestats"] as? [String: Any] {
+            var sources: [[String: Any]] = []
+            if let a = stats["source"] as? [[String: Any]] { sources = a }
+            else if let o = stats["source"] as? [String: Any] { sources = [o] }
+            let mine = sources.first { ($0["listenurl"] as? String).flatMap(URL.init(string:))?.path == mount }
+                ?? (sources.count == 1 ? sources.first : nil)
+            if let m = mine {
+                let title = m["title"].map { "\($0)" } ?? ""
+                let artist = m["artist"].map { "\($0)" } ?? ""
+                if !title.isEmpty { return artist.isEmpty ? title : "\(artist) - \(title)" }
+            }
+        }
+        // Shoutcast 2, then 1.
+        c.path = "/currentsong"
+        c.queryItems = [URLQueryItem(name: "sid", value: "1")]
+        if let data = await fetch(c.url), let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !text.isEmpty, !text.contains("<"), text.count < 300 {
+            return text
+        }
+        c.queryItems = nil
+        c.path = "/7.html"
+        if let data = await fetch(c.url), let html = String(data: data, encoding: .utf8) {
+            let body = html.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            let parts = body.components(separatedBy: ",")
+            if parts.count >= 7 {
+                let title = parts[6...].joined(separator: ",").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !title.isEmpty { return title }
+            }
+        }
+        return nil
     }
 
     private func stopStream() {
@@ -340,34 +520,104 @@ final class RadioTuner {
 
     // MARK: Apple Music
 
+    /// Play an Apple Music station: in Spindle's own player if Apple Music lets it, else
+    /// through the Music app's player (which takes live stations more readily).
     private func startMusic(_ station: RadioStation) {
         musicStation = station.id
         musicStarted = false
         buffering = true
         request += 1
         let token = request
-        music.setQueue(with: MPMusicPlayerStoreQueueDescriptor(storeIDs: [station.address]))
-        music.prepareToPlay { [weak self] error in
-            DispatchQueue.main.async {
-                guard let self, self.request == token, self.musicStation == station.id else { return }
+        Task { @MainActor [weak self] in
+            let blocker = await Self.appleMusicBlocker()
+            guard let self, self.request == token, self.musicStation == station.id else { return }
+            if let blocker {
                 self.buffering = false
-                if error != nil {
-                    self.problem = "Apple Music wouldn't play it here"
-                } else {
-                    self.music.play()
-                    self.musicStarted = true
-                }
+                self.problem = blocker
                 self.refresh()
+                return
+            }
+            let players: [MPMusicPlayerController] = [MPMusicPlayerController.applicationQueuePlayer, MPMusicPlayerController.systemMusicPlayer]
+            for player in players {
+                let ok = await Self.prepare(player, station.address)
+                guard self.request == token, self.musicStation == station.id else { return }
+                if ok {
+                    player.play()
+                    self.musicPlayer = player
+                    self.musicStarted = true
+                    self.buffering = false
+                    self.watch(player, station: station)
+                    self.refresh()
+                    return
+                }
+            }
+            self.buffering = false
+            self.problem = "Apple Music won't play this station here · open it in Music"
+            self.refresh()
+        }
+    }
+
+    /// Why Apple Music can't play here, if it can't: permission, or no subscription.
+    private static func appleMusicBlocker() async -> String? {
+        guard MusicLibrary.isUsable else { return "Apple Music isn't available to this copy of Spindle" }
+        var status = SKCloudServiceController.authorizationStatus()
+        if status == .notDetermined {
+            status = await withCheckedContinuation { c in
+                SKCloudServiceController.requestAuthorization { c.resume(returning: $0) }
             }
         }
+        guard status == .authorized else { return "Allow Spindle to use Apple Music, in Settings › Spindle" }
+        let controller = SKCloudServiceController()
+        let caps: SKCloudServiceCapability? = await withCheckedContinuation { c in
+            controller.requestCapabilities { caps, error in c.resume(returning: error == nil ? caps : nil) }
+        }
+        if let caps, !caps.contains(.musicCatalogPlayback) { return "Apple Music radio needs an Apple Music subscription" }
+        return nil
+    }
+
+    /// Queue the station and wait (not forever) for the player to say it's ready.
+    private static func prepare(_ player: MPMusicPlayerController, _ id: String) async -> Bool {
+        player.setQueue(with: MPMusicPlayerStoreQueueDescriptor(storeIDs: [id]))
+        return await withCheckedContinuation { c in
+            let once = Once()
+            player.prepareToPlay { error in once.run { c.resume(returning: error == nil) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12) { once.run { c.resume(returning: false) } }
+        }
+    }
+
+    /// What the station is playing, as the player reports it.
+    private func watch(_ player: MPMusicPlayerController, station: RadioStation) {
+        if let musicObserver { NotificationCenter.default.removeObserver(musicObserver) }
+        player.beginGeneratingPlaybackNotifications()
+        let read: () -> Void = { [weak self] in
+            guard let self, self.musicStation == station.id, let item = player.nowPlayingItem,
+                  let title = item.title, !title.isEmpty else { return }
+            let art = item.artwork?.image(at: CGSize(width: 600, height: 600))
+            let now = OnAir(title: title, artist: item.artist, artwork: art)
+            if let on = self.onAir, on.title == now.title, on.artist == now.artist { return }
+            self.setOnAir(now, station: station)
+        }
+        musicObserver = NotificationCenter.default.addObserver(forName: .MPMusicPlayerControllerNowPlayingItemDidChange,
+                                                               object: player, queue: .main) { _ in read() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { read() }
     }
 
     private func stopMusic() {
         guard musicStation != nil else { return }
-        if musicStarted { music.pause() }
+        if musicStarted { musicPlayer?.pause() }
+        musicPlayer?.endGeneratingPlaybackNotifications()
+        if let musicObserver { NotificationCenter.default.removeObserver(musicObserver) }
+        musicObserver = nil
+        musicPlayer = nil
         musicStation = nil
         musicStarted = false
         buffering = false
+    }
+
+    /// The tuned Apple Music station, in the Music app.
+    @MainActor func openInMusic() {
+        guard let tuned, tuned.kind == .appleMusic, let url = AppleMusicRadio.link(tuned.address) else { return }
+        UIApplication.shared.open(url)
     }
 
     // MARK: Lock Screen
@@ -375,8 +625,12 @@ final class RadioTuner {
     private func updateNowPlaying() {
         guard isOn, let tuned, tuned.kind == .stream else { return }
         var info: [String: Any] = [:]
-        info[MPMediaItemPropertyTitle] = nowPlaying ?? tuned.name
-        info[MPMediaItemPropertyArtist] = nowPlaying == nil ? String(format: "FM %.1f", tuned.frequency) : tuned.name
+        info[MPMediaItemPropertyTitle] = onAir?.title ?? tuned.name
+        info[MPMediaItemPropertyArtist] = onAir.map { [$0.artist, tuned.name].compactMap { $0 }.joined(separator: " · ") }
+            ?? String(format: "FM %.1f", tuned.frequency)
+        if let art = onAir?.artwork {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: art.size) { _ in art }
+        }
         info[MPNowPlayingInfoPropertyIsLiveStream] = true
         info[MPNowPlayingInfoPropertyPlaybackRate] = 1.0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
@@ -397,5 +651,15 @@ final class MetadataTap: NSObject, AVPlayerItemMetadataOutputPushDelegate {
             onTitle(text)
             return
         }
+    }
+}
+
+/// Runs its work the first time only (a callback racing a timeout).
+private final class Once {
+    private var done = false
+    func run(_ work: () -> Void) {
+        guard !done else { return }
+        done = true
+        work()
     }
 }

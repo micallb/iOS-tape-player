@@ -22,6 +22,10 @@ struct SpindleApp: App {
                 .environment(settings)
                 .environment(deck)
                 .environment(light)
+                .scrollDismissesKeyboard(.immediately)
+                .onAppear { Keyboard.install() }
+                .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in Keyboard.install() }
+                .onReceive(NotificationCenter.default.publisher(for: UIWindow.didBecomeKeyNotification)) { _ in Keyboard.install() }
         }
     }
 }
