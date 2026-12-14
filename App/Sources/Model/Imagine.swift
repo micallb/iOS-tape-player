@@ -304,28 +304,51 @@ enum Imagine {
         return out
     }
 
-    /// Crop away a flat magenta surround (ChatGPT's label sheet).
+    /// Cut the label out of the sheet it was drawn on: whatever plain colour fills the
+    /// corners (the magenta we ask for, or white, grey, transparent…) plus its shadow.
     private static func trimMagenta(_ img: UIImage) -> UIImage? {
         guard let cg = img.cgImage else { return nil }
         let w = cg.width, h = cg.height
+        guard w > 16, h > 16, w * h <= 40_000_000 else { return nil }
         var px = [UInt8](repeating: 0, count: w * h * 4)
         guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
                                   space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        func magenta(_ x: Int, _ y: Int) -> Bool {
+        func rgba(_ x: Int, _ y: Int) -> (Int, Int, Int, Int) {
             let i = (y * w + x) * 4
-            let r = Int(px[i]), g = Int(px[i + 1]), b = Int(px[i + 2])
-            return r > 170 && b > 170 && g < 110 && abs(r - b) < 80
+            return (Int(px[i]), Int(px[i + 1]), Int(px[i + 2]), Int(px[i + 3]))
         }
-        // A row/column belongs to the label when most of it isn't magenta.
-        func rowSolid(_ y: Int) -> Bool { (0..<w).lazy.filter { !magenta($0, y) }.count > w / 3 }
+        // The sheet's colour: the four corners, if they agree.
+        let k = max(2, min(w, h) / 64)
+        var corners: [(Int, Int, Int)] = []
+        for (cx, cy) in [(0, 0), (w - k, 0), (0, h - k), (w - k, h - k)] {
+            var r = 0, g = 0, b = 0
+            for y in cy..<(cy + k) { for x in cx..<(cx + k) { let p = rgba(x, y); r += p.0; g += p.1; b += p.2 } }
+            let n = k * k
+            corners.append((r / n, g / n, b / n))
+        }
+        let bg = corners[0]
+        let agree = corners.allSatisfy { abs($0.0 - bg.0) + abs($0.1 - bg.1) + abs($0.2 - bg.2) < 90 }
+        let magentaSheet = bg.0 - bg.1 > 70 && bg.2 - bg.1 > 70
+        func background(_ x: Int, _ y: Int) -> Bool {
+            let (r, g, b, a) = rgba(x, y)
+            if a < 24 { return true }
+            // Magenta and its shadow share the hue, whatever their brightness.
+            if r - g > 50 && b - g > 50 && abs(r - b) < 90 { return true }
+            guard agree, !magentaSheet else { return false }
+            return abs(r - bg.0) + abs(g - bg.1) + abs(b - bg.2) < 60
+        }
+        // A row/column belongs to the label when most of it isn't the sheet.
+        func rowSolid(_ y: Int) -> Bool { (0..<w).lazy.filter { !background($0, y) }.count > w / 3 }
         func colSolid(_ x: Int, _ y0: Int, _ y1: Int) -> Bool {
-            (y0...y1).lazy.filter { !magenta(x, $0) }.count > (y1 - y0) / 2
+            (y0...y1).lazy.filter { !background(x, $0) }.count > (y1 - y0) / 2
         }
         guard let top = (0..<h).first(where: rowSolid), let bottom = (0..<h).last(where: rowSolid), top < bottom,
               let left = (0..<w).first(where: { colSolid($0, top, bottom) }),
               let right = (0..<w).last(where: { colSolid($0, top, bottom) }), left < right else { return nil }
+        // Nothing to cut away: the picture is the label already.
+        if top < 3, left < 3, bottom > h - 4, right > w - 4 { return nil }
         // Rows are counted from the top in the bitmap we drew.
         let rect = CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1).insetBy(dx: 2, dy: 2)
         return cg.cropping(to: rect).map { UIImage(cgImage: $0) }
@@ -333,15 +356,29 @@ enum Imagine {
 
     // MARK: images
 
-    /// Crop a 16:9 label image to the label's real proportions (about 2:1), keeping the middle.
+    /// Fit the label to the shell's label area (about 2:1). It is drawn stretched to that
+    /// area, so only a shape far from it loses its edges, and then only the excess beyond
+    /// a slight stretch — never the title along the top.
     private static func cropToLabel(_ img: UIImage) -> UIImage? {
         guard let cg = img.cgImage else { return nil }
         let lr = CassettePaths.labelRect()
+        let target = lr.width / lr.height
         let w = CGFloat(cg.width), h = CGFloat(cg.height)
-        let targetH = min(h, w * lr.height / lr.width)
-        let targetW = min(w, targetH * lr.width / lr.height)
-        let rect = CGRect(x: (w - targetW) / 2, y: (h - targetH) / 2, width: targetW, height: targetH).integral
-        return cg.cropping(to: rect).map { UIImage(cgImage: $0) }
+        guard w > 0, h > 0 else { return nil }
+        let aspect = w / h
+        let slack: CGFloat = 1.15
+        var rect = CGRect(x: 0, y: 0, width: w, height: h)
+        if aspect > target * slack {
+            let cw = h * target * slack
+            rect = CGRect(x: (w - cw) / 2, y: 0, width: cw, height: h)
+        } else if aspect < target / slack {
+            // Too tall: keep the top (where the title is printed) and lose the bottom.
+            let ch = w / (target / slack)
+            rect = CGRect(x: 0, y: 0, width: w, height: ch)
+        } else {
+            return img
+        }
+        return cg.cropping(to: rect.integral).map { UIImage(cgImage: $0) }
     }
 }
 

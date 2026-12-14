@@ -377,7 +377,7 @@ struct CassetteShell: View {
             a.clip(to: labelPath.applying(CGAffineTransform(scaleX: s, y: s)))
             a.draw(Image(uiImage: labelArt), in: CGRect(x: lr.minX * s, y: lr.minY * s, width: lr.width * s, height: lr.height * s))
             c.stroke(CassettePaths.window(), with: .color(.black.opacity(0.3)), lineWidth: 0.3)
-            let artPal = TapePalette(image: labelArt)
+            let artPal = LabelPalettes.palette(for: labelArt)
             let dot = CGRect(x: 11.6, y: 24.0, width: 7.2, height: 7.2)
             c.fill(Path(ellipseIn: dot), with: .color(artPal.ink.opacity(0.85)))
             ctx.draw(Text(side.letter).font(.system(size: 5.2 * s, weight: .black)).foregroundColor(artPal.isDark ? .black : .white),
@@ -615,5 +615,19 @@ private struct CassetteGlass: View {
                        with: .color(.black.opacity(0.35)), lineWidth: 0.6)
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Colours read from a printed label, worked out once per picture rather than on every
+/// frame the cassette is drawn.
+private enum LabelPalettes {
+    private final class Box { let palette: TapePalette; init(_ p: TapePalette) { palette = p } }
+    private static let cache = NSCache<UIImage, Box>()
+
+    static func palette(for image: UIImage) -> TapePalette {
+        if let hit = cache.object(forKey: image) { return hit.palette }
+        let p = TapePalette(image: image)
+        cache.setObject(Box(p), forKey: image)
+        return p
     }
 }
