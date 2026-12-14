@@ -59,10 +59,10 @@ struct TapeCrate: View {
                                     .environment(library).environment(light)
                             }
                         }
-                        .draggable(tapes.indices.contains(i) ? tapes[i].id.uuidString : "") {
+                        .tapeDrag(tapes.indices.contains(i) ? tapes[i].id : nil) {
                             if tapes.indices.contains(i) {
-                                TapeCaseView(tape: tapes[i], loaded: false).frame(width: 110, height: 172)
-                                    .environment(library).environment(light)
+                                CassetteView(tape: tapes[i], side: tapes[i].faceUp).frame(width: 200, height: 127)
+                                    .environment(library)
                             }
                         }
                 }

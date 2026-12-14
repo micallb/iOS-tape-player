@@ -53,7 +53,8 @@ struct PhotoFace: View {
     let showTapes: (() -> Void)?
     let showSettings: () -> Void
     @Environment(AppSettings.self) var settings
-    @State private var looking = false
+    /// The machine turned solid, to spin round and look at closely, in place.
+    @State private var spatial = false
 
     var body: some View {
         let m = settings.player
@@ -66,7 +67,13 @@ struct PhotoFace: View {
             VStack(spacing: FaceMetrics.gap) {
                 header(m).frame(height: FaceMetrics.header - FaceMetrics.gap)
                 Group {
-                    if plan.keysBeside, let img = assets.keys, let layout = assets.keyLayout {
+                    if spatial {
+                        VStack(spacing: FaceMetrics.gap) {
+                            PlayerSpace(model: m, onEmptyWindow: showTapes ?? {}, onDone: { setSpatial(false) })
+                            SourceStrip(style: m.display).frame(height: FaceMetrics.strip)
+                        }
+                        .transition(.opacity)
+                    } else if plan.keysBeside, let img = assets.keys, let layout = assets.keyLayout {
                         HStack(alignment: .center, spacing: FaceMetrics.gap + 4) {
                             VStack(spacing: FaceMetrics.gap) {
                                 plate(plan)
@@ -97,14 +104,16 @@ struct PhotoFace: View {
             .padding(.top, fullBleed ? 8 : 4)
             .padding(.bottom, fullBleed ? 10 : 4)
         }
-        .fullScreenCover(isPresented: $looking) {
-            PlayerObjectViewer(model: settings.player)
-        }
+        .onChange(of: settings.player.id) { _, _ in spatial = false }
+    }
+
+    private func setSpatial(_ on: Bool) {
+        withAnimation(.easeInOut(duration: 0.35)) { spatial = on }
     }
 
     private func header(_ m: PlayerModel) -> some View {
         HStack(spacing: 10) {
-            Button { looking = true } label: {
+            Button { setSpatial(!spatial) } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("SPINDLE \(m.code)")
                         .font(.system(size: 12, weight: .black)).tracking(3)
@@ -120,6 +129,7 @@ struct PhotoFace: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(m.name): look at it in 3D")
             Spacer()
+            RoundIcon(symbol: spatial ? "rectangle" : "rotate.3d", label: spatial ? "Flat face" : "Turn it round in 3D") { setSpatial(!spatial) }
             if let showTapes { RoundIcon(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
             RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
         }
@@ -134,6 +144,13 @@ struct PhotoFace: View {
             .rotationEffect(.degrees(plan.rotated ? -90 : 0))
             .frame(width: plan.plate.width, height: plan.plate.height)
             .shadow(color: .black.opacity(0.6), radius: 18, y: 12)
+            // Two fingers on the machine pick it up: pinch out or twist to turn it in 3D.
+            .simultaneousGesture(MagnifyGesture().onEnded { v in
+                if v.magnification > 1.12 { setSpatial(true) }
+            })
+            .simultaneousGesture(RotateGesture().onEnded { v in
+                if abs(v.rotation.degrees) > 12 { setSpatial(true) }
+            })
     }
 }
 

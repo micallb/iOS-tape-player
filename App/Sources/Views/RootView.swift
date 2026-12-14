@@ -9,6 +9,9 @@ struct RootView: View {
     @State var showShelf = false
     @State var showSettings = false
     @State var toast: String?
+    @State var hand = TapeHand()
+    /// The shelf on the cover screen: half height while a tape is carried to the player.
+    @State var shelfDetent: PresentationDetent = .large
 
     var body: some View {
         GeometryReader { geo in
@@ -20,10 +23,11 @@ struct RootView: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                         .transition(.opacity)
                 } else {
-                    PlayerFace(fullBleed: true, showTapes: { showShelf = true }, showSettings: { showSettings = true })
-                        .dropDestination(for: String.self) { items, _ in drop(items) }
+                    PlayerFace(fullBleed: true, showTapes: { shelfDetent = .large; showShelf = true }, showSettings: { showSettings = true })
+                        .dropDestination(for: String.self) { items, _ in drop(items) } isTargeted: { deck.hoverTape($0) }
                         .transition(.opacity)
                 }
+                TapeInHand()
                 PocketDimmer()
                 if let toast {
                     VStack {
@@ -43,11 +47,14 @@ struct RootView: View {
         // The keyboard is not a fold: measuring the screen without it keeps the opened Duo
         // from "closing" (and tearing down whatever sheet is open) while you type.
         .ignoresSafeArea(.keyboard)
+        .environment(hand)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .sheet(isPresented: $showShelf) {
             CatalogView { showShelf = false }
-                .presentationDetents([.large])
+                .environment(hand)
+                .presentationDetents([.medium, .large], selection: $shelfDetent)
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationDragIndicator(.visible)
                 .presentationBackground(.black)
         }
@@ -78,6 +85,10 @@ struct RootView: View {
                 library.save()
             default: break
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .tapeDragBegan)) { _ in
+            // Carrying a tape out of the shelf: it steps down so the player is in reach.
+            if showShelf { withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { shelfDetent = .medium } }
         }
         .onReceive(NotificationCenter.default.publisher(for: .appleMusicProblem)) { n in
             if let text = n.object as? String { Task { await showToast(text) } }
@@ -110,6 +121,7 @@ struct RootView: View {
     private func drop(_ items: [String]) -> Bool {
         guard let s = items.first, let id = UUID(uuidString: s), let t = library.tape(id) else { return false }
         deck.insert(t)
+        if showShelf { showShelf = false }
         return true
     }
 
@@ -191,6 +203,6 @@ private struct StudioLayout: View {
                 guard let s = items.first, let id = UUID(uuidString: s), let t = library.tape(id) else { return false }
                 deck.insert(t)
                 return true
-            }
+            } isTargeted: { deck.hoverTape($0) }
     }
 }

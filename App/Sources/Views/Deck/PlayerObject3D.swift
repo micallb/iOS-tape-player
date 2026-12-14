@@ -20,6 +20,9 @@ final class PlayerRig {
     private let upright: Bool
     private let library: TapeLibrary
     private(set) var tapeNode: SCNNode?
+    private var tapeRest: SCNVector3?
+    /// The five transport keys, as fractions of the keys picture: stop, rew, play, ff, pause.
+    private(set) var keyRects: [CGRect] = []
 
     /// The longest side of every machine, so each fills the view the same.
     static let size: CGFloat = 160
@@ -76,6 +79,17 @@ final class PlayerRig {
             if let k = assets.layout.keys {
                 let slot = place(k, grow: W * 0.004)
                 root.addChildNode(Self.plane(assets.keys.map { $0 as Any } ?? UIColor(white: 0.08, alpha: 1), rect: slot, z: fz + 0.1, order: 2, name: "keys"))
+            } else if let keys = assets.keys, let kl = assets.keyLayout {
+                // Keys of their own: along the top, piano-style, the way portables and
+                // boomboxes carry them.
+                let ka = kl.aspect
+                let kw = min(W * 0.8, D * 0.85 * ka)
+                let top = (CGFloat(outline.height) / 2 - CGFloat(outline.topRow)) * unit
+                let strip = Self.plane(keys, rect: CGRect(x: -kw / 2, y: -kw / ka / 2, width: kw, height: kw / ka),
+                                       z: 0, order: 2, name: "keys")
+                strip.eulerAngles.x = -.pi / 2
+                strip.position = SCNVector3(0, Float(top) + 0.15, 0)
+                root.addChildNode(strip)
             }
             // The clear pane in the window.
             let pane = SCNPlane(width: win.width, height: win.height)
@@ -130,6 +144,30 @@ final class PlayerRig {
         scene.rootNode.addChildNode(camera)
 
         if let tape { tapeNode = makeTape(tape, side: side) }
+        if let kl = assets?.keyLayout {
+            keyRects = kl.keys.prefix(5).compactMap { r in
+                r.count == 4 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) : nil
+            }
+        }
+    }
+
+    /// Which key a touch on the keys picture landed on (u, v from its top-left corner).
+    func keyIndex(at uv: CGPoint) -> Int? {
+        if let i = keyRects.firstIndex(where: { $0.contains(uv) }) { return i }
+        // Between keys: the nearest one along the row.
+        guard !keyRects.isEmpty else { return nil }
+        return keyRects.indices.min { abs(keyRects[$0].midX - uv.x) < abs(keyRects[$1].midX - uv.x) }
+    }
+
+    /// EJECT: the tape lifts out of the window toward you; shut, it drops back.
+    func setDoor(_ open: Bool) {
+        guard let node = tapeNode, let rest = tapeRest else { return }
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = open ? 0.35 : 0.25
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: open ? .easeOut : .easeIn)
+        let rise = Float(upright ? 0 : window.height * 0.08), side = Float(upright ? -window.width * 0.08 : 0)
+        node.position = open ? SCNVector3(rest.x + side, rest.y + rise, rest.z + 1.6) : rest
+        SCNTransaction.commit()
     }
 
     /// The cassette, sized to fill the window the way the 2D face does.
@@ -144,6 +182,7 @@ final class PlayerRig {
                                            width: size.width, height: size.height),
                               z: frontZ + 0.1, order: 2, name: "tape")
         root.addChildNode(node)
+        tapeRest = node.position
         return node
     }
 
@@ -330,6 +369,8 @@ struct PlateOutline {
     /// Size of the traced grid; the path is in its cells, centred.
     let width: Int
     let height: Int
+    /// The highest row of the body across its middle (for things that sit on top).
+    let topRow: Int
     /// The body's colour, from just inside its edge.
     let edgeColour: UIColor
 
@@ -432,6 +473,11 @@ struct PlateOutline {
         path.usesEvenOddFillRule = true
         self.path = path
         width = w
+        var top = 0
+        search: for y in 0..<h {
+            for x in (w * 3 / 8)..<(w * 5 / 8) where solid[y * w + x] { top = y; break search }
+        }
+        topRow = top
         height = h
 
         // Colour of the body just inside its edge.
@@ -554,11 +600,13 @@ struct PlayerStage: UIViewRepresentable {
     let side: Side
     let resets: Int
     var onWindow: () -> Void
+    var doorOpen = false
+    var onKey: ((Int) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> SCNView {
-        let v = SCNView(frame: .zero)
+        let v = FittingSCNView(frame: .zero)
         v.backgroundColor = .clear
         v.isOpaque = false
         v.antialiasingMode = .multisampling4X
@@ -580,6 +628,10 @@ struct PlayerStage: UIViewRepresentable {
         context.coordinator.tapeID = tapeID
         context.coordinator.resets = resets
         context.coordinator.onWindow = onWindow
+        context.coordinator.onKey = onKey
+        context.coordinator.rig = rig
+        context.coordinator.doorOpen = doorOpen
+        if doorOpen { rig.setDoor(true) }
         // Turn into view.
         rig.root.eulerAngles.y = -0.9
         SCNTransaction.begin()
@@ -593,9 +645,14 @@ struct PlayerStage: UIViewRepresentable {
     func updateUIView(_ v: SCNView, context: Context) {
         let c = context.coordinator
         c.onWindow = onWindow
+        c.onKey = onKey
         if c.tapeID != tapeID {
             c.tapeID = tapeID
             rig.swapTape(to: tape, side: side)
+        }
+        if c.doorOpen != doorOpen {
+            c.doorOpen = doorOpen
+            rig.setDoor(doorOpen)
         }
         if c.resets != resets {
             c.resets = resets
@@ -613,13 +670,94 @@ struct PlayerStage: UIViewRepresentable {
         var tapeID: UUID?
         var resets = 0
         var onWindow: () -> Void = {}
+        var onKey: ((Int) -> Void)?
+        var rig: PlayerRig?
+        var doorOpen = false
 
         @objc func tapped(_ g: UITapGestureRecognizer) {
             guard let v = view else { return }
             let hits = v.hitTest(g.location(in: v), options: [SCNHitTestOption.searchMode: SCNHitTestSearchMode.all.rawValue])
+            if let k = hits.first(where: { $0.node.name == "keys" }), let onKey {
+                let uv = k.textureCoordinates(withMappingChannel: 0)
+                MainActor.assumeIsolated {
+                    if let i = rig?.keyIndex(at: uv) { onKey(i) }
+                }
+                return
+            }
             if hits.contains(where: { ["bay", "tape"].contains($0.node.name ?? "") }) {
                 MainActor.assumeIsolated { onWindow() }
             }
+        }
+    }
+}
+
+/// Frames the camera on the narrower side of the view, so a wide machine still fits
+/// a tall space and a tall one a wide space.
+final class FittingSCNView: SCNView {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        pointOfView?.camera?.projectionDirection = bounds.width < bounds.height ? .horizontal : .vertical
+    }
+}
+
+/// The player itself turned into the solid machine, right where it stands on the face:
+/// drag to turn it round, pinch to look closer, press its keys, tap its window to take
+/// the tape out (or, empty, to choose one).
+struct PlayerSpace: View {
+    let model: PlayerModel
+    var onEmptyWindow: () -> Void = {}
+    var onDone: () -> Void = {}
+    @Environment(DeckController.self) private var deck
+    @Environment(TapeLibrary.self) private var library
+    @State private var rig: PlayerRig?
+    @State private var resets = 0
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if let rig {
+                PlayerStage(rig: rig, tapeID: deck.tape?.id, tape: deck.tape, side: deck.faceUp, resets: resets,
+                            onWindow: {
+                                if deck.tape != nil { deck.unload() } else { onEmptyWindow() }
+                            },
+                            doorOpen: deck.doorOpen,
+                            onKey: { press($0) })
+            } else {
+                ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            HStack(spacing: 8) {
+                Text("Drag to turn · pinch to zoom · press its keys")
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 4)
+                Button { resets += 1 } label: { Image(systemName: "scope") }
+                    .accessibilityLabel("Face on")
+                Button { onDone() } label: { Label("Flat", systemImage: "rectangle") }
+                    .accessibilityLabel("Back to the flat face")
+            }
+            .font(.footnote.weight(.semibold))
+            .buttonStyle(.bordered)
+            .tint(.white)
+            .padding(.horizontal, 6)
+        }
+        .task(id: model.id) {
+            rig = await PlayerRig(model: model, tape: deck.tape, side: deck.faceUp, library: library)
+        }
+    }
+
+    /// STOP/EJECT, REW, PLAY, FF, PAUSE, as on the photographed keys.
+    private func press(_ i: Int) {
+        switch i {
+        case 0: deck.pressStop()
+        case 1:
+            deck.pressRewind(down: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { deck.pressRewind(down: false) }
+        case 2: deck.pressPlay()
+        case 3:
+            deck.pressFastForward(down: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { deck.pressFastForward(down: false) }
+        default: deck.togglePause()
         }
     }
 }

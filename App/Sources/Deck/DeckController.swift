@@ -72,6 +72,8 @@ final class DeckController {
     @ObservationIgnored private var idleFrames = 0
     @ObservationIgnored private var simLevel: Double = 0
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var hoverOpened = false
+    @ObservationIgnored private var lastInsertAt: CFTimeInterval = 0
 
     init(library: TapeLibrary, settings: AppSettings) {
         self.library = library
@@ -294,6 +296,8 @@ final class DeckController {
             return
         }
         let swapping = tape != nil
+        lastInsertAt = CACurrentMediaTime()
+        hoverOpened = false
         if transport != .stopped { halt() }
         persist()
         backend?.unload()
@@ -348,6 +352,33 @@ final class DeckController {
     func eject() {
         if transport != .stopped { fx.play(.stop); halt() }
         openDoor()
+    }
+
+    /// The cassette pulled out of the open door by hand (the door stays open).
+    func takeOut() {
+        wake()
+        guard tape != nil else { return }
+        if transport != .stopped { fx.play(.stop); haptics.latch(); halt() }
+        if !doorOpen { openDoor() }
+        fx.play(.remove)
+        haptics.release()
+        removeTape()
+    }
+
+    /// A tape held over the player: the door springs open for it, and shuts again if it
+    /// is carried away without going in.
+    func hoverTape(_ over: Bool) {
+        if over {
+            guard !doorOpen else { hoverOpened = false; return }
+            hoverOpened = true
+            eject()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self, self.hoverOpened else { return }
+                self.hoverOpened = false
+                if self.doorOpen, CACurrentMediaTime() - self.lastInsertAt > 1.5 { self.closeDoor() }
+            }
+        }
     }
 
     /// Take the tape out by hand: eject if the door is shut, pull the cassette out of

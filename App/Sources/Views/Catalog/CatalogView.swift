@@ -520,10 +520,11 @@ private struct RackSlot: View {
                 .shadow(color: .black.opacity(pulled ? 0.7 : 0), radius: 10, x: -6, y: 6)
                 .zIndex(pulled ? 1 : 0)
                 .onTapGesture { if pulled { actions.load(tape, false) } else { pull() } }
-                .draggable(tape.id.uuidString) {
+                .tapeDrag(tape.id) {
                     // Drag previews are drawn outside this view tree: hand them what they read.
-                    TapeSpine(tape: tape, loaded: false).frame(width: rackW * 0.6, height: spineH * 0.8)
-                        .environment(library).environment(light)
+                    // Out of its case, the cassette itself is what you carry to the deck.
+                    CassetteView(tape: tape, side: tape.faceUp).frame(width: 200, height: 127)
+                        .environment(library)
                 }
                 .contextMenu { TapeMenu(tape: tape, actions: actions) }
             if pulled {
@@ -758,7 +759,10 @@ private struct TapeList: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { actions.load(tape, true) }
-                .draggable(tape.id.uuidString)
+                .tapeDrag(tape.id) {
+                    CassetteView(tape: tape, side: tape.faceUp).frame(width: 200, height: 127)
+                        .environment(library)
+                }
                 .contextMenu { TapeMenu(tape: tape, actions: actions) }
                 .swipeActions {
                     Button(role: .destructive) { actions.delete(tape) } label: { Label("Delete", systemImage: "trash") }
