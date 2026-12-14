@@ -25,6 +25,9 @@ struct PlateAssets {
     let layout: PlateLayout
     let keys: UIImage?
     let keyLayout: KeyStripLayout?
+    /// The cassette door (fractions of the plate, like the layout): the window and a
+    /// margin of the plate round it, which swings open on its hinge.
+    let door: [Double]
 
     static func find(_ m: PlayerModel) -> PlateAssets? {
         guard let img = Skin.image("face_\(m.id)"),
@@ -37,7 +40,49 @@ struct PlateAssets {
             keys = nil
             keyLayout = nil
         }
-        return PlateAssets(plate: img, layout: layout, keys: keys, keyLayout: keyLayout)
+        return PlateAssets(plate: img, layout: layout, keys: keys, keyLayout: keyLayout,
+                           door: doorRect(layout, plate: img))
+    }
+
+    /// As much of the plate round the window as makes a believable door: clear of the
+    /// key slot, inside the picture and on the body (never out over its edge).
+    private static func doorRect(_ l: PlateLayout, plate: UIImage) -> [Double] {
+        let w = l.window
+        guard w.count == 4, l.size.count == 2, l.size[0] > 0, l.size[1] > 0 else { return w }
+        let m = 0.035 * min(l.size[0], l.size[1])
+        let win = CGRect(x: w[0], y: w[1], width: w[2], height: w[3])
+        let slot: CGRect? = l.keys.flatMap { k in k.count == 4 ? CGRect(x: k[0], y: k[1], width: k[2], height: k[3]) : nil }
+        let cg = plate.cgImage
+        for k in [1.0, 0.6, 0.3, 0.12] {
+            let r = win.insetBy(dx: -k * m / l.size[0], dy: -k * m / l.size[1])
+            guard r.minX >= 0, r.minY >= 0, r.maxX <= 1, r.maxY <= 1 else { continue }
+            if let slot, r.intersects(slot) { continue }
+            if let cg {
+                let e = 0.004
+                let probes = [CGPoint(x: r.minX + e, y: r.minY + e), CGPoint(x: r.maxX - e, y: r.minY + e),
+                              CGPoint(x: r.minX + e, y: r.maxY - e), CGPoint(x: r.maxX - e, y: r.maxY - e),
+                              CGPoint(x: r.midX, y: r.minY + e), CGPoint(x: r.midX, y: r.maxY - e),
+                              CGPoint(x: r.minX + e, y: r.midY), CGPoint(x: r.maxX - e, y: r.midY)]
+                if probes.contains(where: { alpha(cg, at: $0) < 200 }) { continue }
+            }
+            return [Double(r.minX), Double(r.minY), Double(r.width), Double(r.height)]
+        }
+        return w
+    }
+
+    /// The plate's opacity at a point given as fractions of it (top-down).
+    private static func alpha(_ cg: CGImage, at p: CGPoint) -> UInt8 {
+        let x = min(cg.width - 1, max(0, Int(p.x * CGFloat(cg.width))))
+        let y = min(cg.height - 1, max(0, Int(p.y * CGFloat(cg.height))))
+        guard let one = cg.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)) else { return 255 }
+        var px = [UInt8](repeating: 0, count: 4)
+        px.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            ctx.draw(one, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return px[3]
     }
 }
 
@@ -251,19 +296,21 @@ private struct RoundIcon: View {
 struct PhotoPlate: View {
     let assets: PlateAssets
     var onEmptyTap: () -> Void = {}
+    @Environment(DeckController.self) private var deck
 
     var body: some View {
         GeometryReader { geo in
             let s = geo.size
             // Grow the openings a little so the plate's bezel always overlaps their edges.
             let win = frac(assets.layout.window, in: s).insetBy(dx: -3, dy: -3)
+            let door = frac(assets.door, in: s)
+            let upright = door.height > door.width
+            let hinge: (x: CGFloat, y: CGFloat, z: CGFloat) = upright ? (0, 1, 0) : (1, 0, 0)
             ZStack(alignment: .topLeading) {
-                Color.black
-                    .frame(width: win.width, height: win.height)
-                    .offset(x: win.minX, y: win.minY)
-                CassetteBay(onEmptyTap: onEmptyTap, bare: true)
-                    .frame(width: win.width, height: win.height)
-                    .offset(x: win.minX, y: win.minY)
+                // The compartment the door closes over, seen when it swings open.
+                LinearGradient(colors: [Color(white: 0.1), Color(white: 0.02)], startPoint: .top, endPoint: .bottom)
+                    .frame(width: door.width, height: door.height)
+                    .offset(x: door.minX, y: door.minY)
                 if let k = assets.layout.keys {
                     let slot = frac(k, in: s).insetBy(dx: -3, dy: -3)
                     Color.black
@@ -279,10 +326,50 @@ struct PhotoPlate: View {
                     .frame(width: slot.width, height: slot.height)
                     .offset(x: slot.minX, y: slot.minY)
                 }
+                // The plate, with the door cut out of it.
                 Image(uiImage: assets.plate)
                     .resizable()
                     .frame(width: s.width, height: s.height)
+                    .mask {
+                        Path { p in
+                            p.addRect(CGRect(origin: .zero, size: s))
+                            p.addRect(door)
+                        }
+                        .fill(style: FillStyle(eoFill: true))
+                    }
                     .allowsHitTesting(false)
+                // The door: its piece of the plate, holding the tape behind its window,
+                // tipping out on its hinge when the deck ejects.
+                ZStack(alignment: .topLeading) {
+                    Color.black
+                        .frame(width: win.width, height: win.height)
+                        .offset(x: win.minX - door.minX, y: win.minY - door.minY)
+                    CassetteBay(onEmptyTap: onEmptyTap, bare: true)
+                        .frame(width: win.width, height: win.height)
+                        .offset(x: win.minX - door.minX, y: win.minY - door.minY)
+                    Image(uiImage: assets.plate)
+                        .resizable()
+                        .frame(width: s.width, height: s.height)
+                        .offset(x: -door.minX, y: -door.minY)
+                        .allowsHitTesting(false)
+                    // The seam round the door.
+                    Rectangle()
+                        .strokeBorder(.black.opacity(0.45), lineWidth: 1)
+                        .mask {
+                            Image(uiImage: assets.plate)
+                                .resizable()
+                                .frame(width: s.width, height: s.height)
+                                .offset(x: -door.minX, y: -door.minY)
+                                .frame(width: door.width, height: door.height, alignment: .topLeading)
+                        }
+                        .allowsHitTesting(false)
+                }
+                .frame(width: door.width, height: door.height, alignment: .topLeading)
+                .clipped()
+                .rotation3DEffect(.degrees(deck.doorOpen ? (upright ? 26 : 22) : 0), axis: hinge,
+                                  anchor: upright ? .trailing : .bottom, perspective: 0.5)
+                .shadow(color: .black.opacity(deck.doorOpen ? 0.55 : 0), radius: 8, y: 6)
+                .offset(x: door.minX, y: door.minY)
             }
             .frame(width: s.width, height: s.height, alignment: .topLeading)
         }

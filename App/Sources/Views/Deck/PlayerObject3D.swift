@@ -21,8 +21,17 @@ final class PlayerRig {
     private let library: TapeLibrary
     private(set) var tapeNode: SCNNode?
     private var tapeRest: SCNVector3?
-    /// The five transport keys, as fractions of the keys picture: stop, rew, play, ff, pause.
-    private(set) var keyRects: [CGRect] = []
+    /// The cassette door: a piece of the face on a hinge, carrying the window's glass
+    /// and the tape in its holder. Nil on a machine with no photographed plate.
+    private var doorNode: SCNNode?
+    /// The door's opening (root space) and where its hinge is.
+    private var doorRect: CGRect = .zero
+    private var hingePoint: CGPoint = .zero
+    private var isOpen = false
+    /// The five transport keys as solid keys: stop/eject, rew, play, ff, pause.
+    private var keyNodes: [SCNNode] = []
+    private var keyDepth: CGFloat = 1.5
+    private var latched: [Bool] = []
 
     /// The longest side of every machine, so each fills the view the same.
     static let size: CGFloat = 160
@@ -56,6 +65,8 @@ final class PlayerRig {
             return CGRect(x: x, y: top - h, width: w, height: h).insetBy(dx: -grow, dy: -grow)
         }
 
+        var keys: [SCNNode] = []
+        var keysDepth: CGFloat = 1.5
         if let assets, let outline = PlateOutline(assets: assets) {
             let unit = W / CGFloat(outline.width)
             let shape = SCNShape(path: outline.path, extrusionDepth: D / unit)
@@ -72,38 +83,84 @@ final class PlayerRig {
 
             let win = place(assets.layout.window, grow: W * 0.004)
             window = win
-            upright = win.height > win.width
-            // The transport behind the window.
+            let up = win.height > win.width
+            upright = up
+            let door = place(assets.door)
+            doorRect = door
+            // The compartment behind the door, and the transport in it.
+            root.addChildNode(Self.plane(UIColor(white: 0.035, alpha: 1), rect: door, z: fz + 0.03, order: 1, name: "bay"))
             root.addChildNode(Self.plane(Self.bayImage(win.size), rect: win, z: fz + 0.05, order: 1, name: "bay"))
+            let cut = Self.cutDoor(assets.plate, door: assets.door)
+            // The door hangs from its bottom edge (an upright one from its side, like a
+            // book), at the face.
+            let hinge = SCNNode()
+            hinge.name = "door"
+            let hp = up ? CGPoint(x: door.maxX, y: door.midY) : CGPoint(x: door.midX, y: door.minY)
+            hingePoint = hp
+            hinge.position = SCNVector3(Float(hp.x), Float(hp.y), fz)
+            root.addChildNode(hinge)
+            doorNode = hinge
+            func local(_ r: CGRect) -> CGRect { r.offsetBy(dx: -hp.x, dy: -hp.y) }
+            // A slab of the face: the photograph's piece in front, the body's colour
+            // round its edges (seen when it tips open).
+            let thick: CGFloat = 0.7
+            let slab = SCNBox(width: max(door.width, 0.01), height: max(door.height, 0.01), length: thick, chamferRadius: 0)
+            let doorFace = SCNMaterial()
+            doorFace.lightingModel = .physicallyBased
+            doorFace.diffuse.contents = cut.door
+            doorFace.roughness.contents = [.chrome, .gloss].contains(m.material) ? 0.3 : 0.52
+            doorFace.metalness.contents = [.brushed, .chrome, .anodized].contains(m.material) ? 0.25 : 0.0
+            doorFace.blendMode = .alpha
+            Objects3D.smooth(doorFace)
+            let edge = Objects3D.plastic(outline.edgeColour, roughness: 0.6)
+            let inside = Objects3D.plastic(UIColor(white: 0.06, alpha: 1), roughness: 0.8)
+            slab.materials = [doorFace, edge, inside, edge, edge, edge]
+            let slabNode = SCNNode(geometry: slab)
+            let dl = local(door)
+            slabNode.position = SCNVector3(Float(dl.midX), Float(dl.midY), Float(0.2 - thick / 2))
+            slabNode.renderingOrder = 4
+            slabNode.castsShadow = false
+            slabNode.name = "face"
+            hinge.addChildNode(slabNode)
             // The keys in their slot, when the plate has one.
             if let k = assets.layout.keys {
+                // Keys standing in their slot in the face, proud of it.
                 let slot = place(k, grow: W * 0.004)
-                root.addChildNode(Self.plane(assets.keys.map { $0 as Any } ?? UIColor(white: 0.08, alpha: 1), rect: slot, z: fz + 0.1, order: 2, name: "keys"))
-            } else if let keys = assets.keys, let kl = assets.keyLayout {
+                let depth = max(1.2, min(slot.height * 0.3, 3))
+                let row = Self.keyRow(image: assets.keys, layout: assets.keyLayout, size: slot.size, depth: depth)
+                row.node.position = SCNVector3(Float(slot.midX), Float(slot.midY), fz + 0.1)
+                root.addChildNode(row.node)
+                keys = row.keys
+                keysDepth = depth
+            } else {
                 // Keys of their own: along the top, piano-style, the way portables and
                 // boomboxes carry them.
-                let ka = kl.aspect
+                let ka = assets.keyLayout?.aspect ?? 4.5
                 let kw = min(W * 0.8, D * 0.85 * ka)
+                let size = CGSize(width: kw, height: kw / ka)
+                let depth = max(1.5, min(size.height * 0.35, 4))
                 let top = (CGFloat(outline.height) / 2 - CGFloat(outline.topRow)) * unit
-                let strip = Self.plane(keys, rect: CGRect(x: -kw / 2, y: -kw / ka / 2, width: kw, height: kw / ka),
-                                       z: 0, order: 2, name: "keys")
-                strip.eulerAngles.x = -.pi / 2
-                strip.position = SCNVector3(0, Float(top) + 0.15, 0)
-                root.addChildNode(strip)
+                let row = Self.keyRow(image: assets.keys, layout: assets.keyLayout, size: size, depth: depth)
+                row.node.eulerAngles.x = -.pi / 2
+                row.node.position = SCNVector3(0, Float(top) + 0.1, 0)
+                root.addChildNode(row.node)
+                keys = row.keys
+                keysDepth = depth
             }
             // The clear pane in the window.
             let pane = SCNPlane(width: win.width, height: win.height)
             pane.materials = [Objects3D.clearPlastic(0.1, roughness: 0.06)]
             let paneNode = SCNNode(geometry: pane)
-            paneNode.position = SCNVector3(Float(win.midX), Float(win.midY), fz + 0.15)
+            let wl = local(win)
+            paneNode.position = SCNVector3(Float(wl.midX), Float(wl.midY), 0.15)
             paneNode.renderingOrder = 3
             paneNode.castsShadow = false
             paneNode.name = "glass"
-            root.addChildNode(paneNode)
+            hinge.addChildNode(paneNode)
             // The photograph: the face itself.
             let faceMat = SCNMaterial()
             faceMat.lightingModel = .physicallyBased
-            faceMat.diffuse.contents = assets.plate
+            faceMat.diffuse.contents = cut.face
             faceMat.roughness.contents = [.chrome, .gloss].contains(m.material) ? 0.3 : 0.52
             faceMat.metalness.contents = [.brushed, .chrome, .anodized].contains(m.material) ? 0.25 : 0.0
             faceMat.blendMode = .alpha
@@ -144,80 +201,265 @@ final class PlayerRig {
         scene.rootNode.addChildNode(camera)
 
         if let tape { tapeNode = makeTape(tape, side: side) }
-        if let kl = assets?.keyLayout {
-            keyRects = kl.keys.prefix(5).compactMap { r in
-                r.count == 4 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) : nil
+        keyNodes = keys
+        keyDepth = keysDepth
+        latched = Array(repeating: false, count: keys.count)
+    }
+
+    /// Which key a touch hit: the key itself, or the nearest one along the row.
+    func keyIndex(for hit: SCNHitTestResult) -> Int? {
+        var n: SCNNode? = hit.node
+        while let node = n {
+            if let name = node.name, name.hasPrefix("key"), let i = Int(name.dropFirst(3)) { return i }
+            if node.name == "keys" {
+                let x = hit.localCoordinates.x
+                return keyNodes.indices.min { abs(keyNodes[$0].position.x - x) < abs(keyNodes[$1].position.x - x) }
             }
+            n = node.parent
         }
+        return nil
     }
 
-    /// Which key a touch on the keys picture landed on (u, v from its top-left corner).
-    func keyIndex(at uv: CGPoint) -> Int? {
-        if let i = keyRects.firstIndex(where: { $0.contains(uv) }) { return i }
-        // Between keys: the nearest one along the row.
-        guard !keyRects.isEmpty else { return nil }
-        return keyRects.indices.min { abs(keyRects[$0].midX - uv.x) < abs(keyRects[$1].midX - uv.x) }
-    }
+    private func keyZ(_ down: Bool) -> Float { Float(keyDepth / 2 - (down ? keyDepth * 0.55 : 0)) }
 
-    /// EJECT: the tape lifts out of the window toward you; shut, it drops back.
-    func setDoor(_ open: Bool) {
-        guard let node = tapeNode, let rest = tapeRest else { return }
+    /// Keys the mechanism holds down (play, pause, a wind) stay down; the rest spring up.
+    func setLatched(_ state: [Bool]) {
+        guard state.count == keyNodes.count, state != latched else { return }
+        latched = state
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = open ? 0.35 : 0.25
-        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: open ? .easeOut : .easeIn)
-        let rise = Float(upright ? 0 : window.height * 0.08), side = Float(upright ? -window.width * 0.08 : 0)
-        node.position = open ? SCNVector3(rest.x + side, rest.y + rise, rest.z + 1.6) : rest
+        SCNTransaction.animationDuration = 0.12
+        for (i, key) in keyNodes.enumerated() { key.position.z = keyZ(state[i]) }
         SCNTransaction.commit()
     }
 
-    /// The cassette, sized to fill the window the way the 2D face does.
+    /// A press under the finger: the key goes down, then sits wherever the mechanism leaves it.
+    func press(_ i: Int) {
+        guard keyNodes.indices.contains(i) else { return }
+        let key = keyNodes[i]
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0.06
+        key.position.z = keyZ(true)
+        SCNTransaction.completionBlock = { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                MainActor.assumeIsolated {
+                    guard let self, self.keyNodes.indices.contains(i) else { return }
+                    SCNTransaction.begin()
+                    SCNTransaction.animationDuration = 0.1
+                    key.position.z = self.keyZ(self.latched.indices.contains(i) && self.latched[i])
+                    SCNTransaction.commit()
+                }
+            }
+        }
+        SCNTransaction.commit()
+    }
+
+    /// Which way a tape leaves the door, in the door's own space: up out of a door
+    /// hinged at its bottom, out of the free side of one hinged at its side.
+    private func outward(_ d: CGFloat) -> SCNVector3 {
+        upright ? SCNVector3(Float(-d), 0, 0) : SCNVector3(0, Float(d), 0)
+    }
+
+    private func shifted(_ v: SCNVector3, _ by: SCNVector3) -> SCNVector3 {
+        SCNVector3(v.x + by.x, v.y + by.y, v.z + by.z)
+    }
+
+    /// How far the eject spring pushes the tape up in its holder.
+    private var pop: SCNVector3 {
+        doorNode == nil ? SCNVector3(0, 0, 1.6) : outward((upright ? window.width : window.height) * 0.07)
+    }
+
+    /// EJECT: the door tips open on its hinge with the tape in it, pushed up a little in
+    /// its holder; shut, it swings back and the tape drops onto the spindles.
+    func setDoor(_ open: Bool) {
+        isOpen = open
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = open ? 0.42 : 0.26
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: open ? .easeOut : .easeIn)
+        if let hinge = doorNode {
+            if upright {
+                hinge.eulerAngles.y = open ? 0.5 : 0
+            } else {
+                hinge.eulerAngles.x = open ? 0.42 : 0
+            }
+        }
+        if let node = tapeNode, let rest = tapeRest {
+            node.position = open ? shifted(rest, pop) : rest
+        }
+        SCNTransaction.commit()
+    }
+
+    /// The cassette, sized to fill the window the way the 2D face does, standing in the
+    /// door's holder (only as much of it as the door holds).
     func makeTape(_ tape: Tape, side: Side) -> SCNNode {
         let ratio = CassetteGeometry.width / CassetteGeometry.height
         let long = max(upright ? window.height : window.width, (upright ? window.width : window.height) * ratio) * 1.02
         let size = upright ? CGSize(width: long / ratio, height: long) : CGSize(width: long, height: long / ratio)
         var img = Self.cassetteImage(tape, side: side, library: library)
         if upright { img = Objects3D.rotatedClockwise(img, counter: true) }
-        let node = Self.plane(img.map { $0 as Any } ?? UIColor(white: 0.15, alpha: 1),
-                              rect: CGRect(x: window.midX - size.width / 2, y: window.midY - size.height / 2,
-                                           width: size.width, height: size.height),
-                              z: frontZ + 0.1, order: 2, name: "tape")
-        root.addChildNode(node)
+        var rect = CGRect(x: window.midX - size.width / 2, y: window.midY - size.height / 2,
+                          width: size.width, height: size.height)
+        var z = frontZ + 0.1
+        let parent = doorNode ?? root
+        if doorNode != nil {
+            let held = rect.intersection(doorRect)
+            if !held.isNull, held.width > 0.5, held.height > 0.5 {
+                if let whole = img, held.size != rect.size { img = Self.crop(whole, from: rect, to: held) }
+                rect = held
+            }
+            rect = rect.offsetBy(dx: -hingePoint.x, dy: -hingePoint.y)
+            z = 0.1
+        }
+        let node = Self.plane(img.map { $0 as Any } ?? UIColor(white: 0.15, alpha: 1), rect: rect, z: z, order: 2, name: "tape")
+        parent.addChildNode(node)
         tapeRest = node.position
         return node
     }
 
-    /// Slide the tape out of the window and away, or a new one in.
-    func swapTape(to tape: Tape?, side: Side) {
-        let lift = Float(window.height * 1.4)
+    /// Take the old tape out of the open door and drop the new one in, timed to the
+    /// deck's own sounds (it waits for the door, and for the old tape to come out).
+    /// With the door staying shut (a tape put back on launch) it simply is there.
+    func swapTape(to tape: Tape?, side: Side, opening: Bool) {
+        guard opening || isOpen else {
+            tapeNode?.removeFromParentNode()
+            tapeNode = nil
+            if let tape { tapeNode = makeTape(tape, side: side) }
+            return
+        }
+        let away = outward((upright ? max(doorRect.width, window.width) : max(doorRect.height, window.height)) * 1.3)
+        let wasOpen = isOpen
+        let hadOld = tapeNode != nil
         if let old = tapeNode {
             tapeNode = nil
-            SCNTransaction.begin()
-            SCNTransaction.animationDuration = 0.45
-            SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeIn)
-            SCNTransaction.completionBlock = { old.removeFromParentNode() }
-            old.position.y += upright ? 0 : lift
-            old.position.x -= upright ? lift : 0
-            old.opacity = 0
-            SCNTransaction.commit()
+            let to = shifted(old.position, away)
+            DispatchQueue.main.asyncAfter(deadline: .now() + (wasOpen ? 0 : 0.3)) {
+                SCNTransaction.begin()
+                SCNTransaction.animationDuration = 0.36
+                SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeIn)
+                SCNTransaction.completionBlock = { old.removeFromParentNode() }
+                old.position = to
+                old.opacity = 0
+                SCNTransaction.commit()
+            }
         }
         guard let tape else { return }
         let node = makeTape(tape, side: side)
         let rest = node.position
-        node.position.y += upright ? 0 : lift
-        node.position.x -= upright ? lift : 0
+        let held = shifted(rest, pop)
+        node.position = shifted(rest, away)
         node.opacity = 0
         tapeNode = node
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            SCNTransaction.begin()
-            SCNTransaction.animationDuration = 0.5
-            SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeOut)
-            node.position = rest
-            node.opacity = 1
-            SCNTransaction.commit()
+        let at = (wasOpen ? 0.0 : 0.3) + (hadOld ? 0.4 : 0.0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.05, at - 0.22)) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.tapeNode === node else { return }
+                SCNTransaction.begin()
+                SCNTransaction.animationDuration = 0.34
+                SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeOut)
+                node.position = self.isOpen ? held : rest
+                node.opacity = 1
+                SCNTransaction.commit()
+            }
         }
     }
 
+    /// The part of a picture covering `whole` (model space, y up) that lies in `part`.
+    private static func crop(_ img: UIImage, from whole: CGRect, to part: CGRect) -> UIImage {
+        let sx = img.size.width / max(whole.width, 0.01), sy = img.size.height / max(whole.height, 0.01)
+        let r = CGRect(x: (part.minX - whole.minX) * sx, y: (whole.maxY - part.maxY) * sy,
+                       width: part.width * sx, height: part.height * sy)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = img.scale
+        return UIGraphicsImageRenderer(size: r.size, format: format).image { _ in
+            img.draw(at: CGPoint(x: -r.minX, y: -r.minY))
+        }
+    }
+
+    /// The face photograph with the door cut out of it, and the door's piece with a
+    /// hairline seam round its edge.
+    private static func cutDoor(_ plate: UIImage, door f: [Double]) -> (face: UIImage, door: UIImage) {
+        guard f.count == 4 else { return (plate, plate) }
+        let size = plate.size
+        let r = CGRect(x: CGFloat(f[0]) * size.width, y: CGFloat(f[1]) * size.height,
+                       width: max(1, CGFloat(f[2]) * size.width), height: max(1, CGFloat(f[3]) * size.height))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = plate.scale
+        format.opaque = false
+        let face = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            plate.draw(at: .zero)
+            ctx.cgContext.clear(r)
+        }
+        let door = UIGraphicsImageRenderer(size: r.size, format: format).image { ctx in
+            plate.draw(at: CGPoint(x: -r.minX, y: -r.minY))
+            // The seam darkens only the plate itself, never the window or the air.
+            ctx.cgContext.setBlendMode(.sourceAtop)
+            let line = max(1.5, min(r.width, r.height) * 0.012)
+            UIColor(white: 0, alpha: 0.45).setStroke()
+            let edge = UIBezierPath(rect: CGRect(origin: .zero, size: r.size).insetBy(dx: line / 2, dy: line / 2))
+            edge.lineWidth = line
+            edge.stroke()
+        }
+        return (face, door)
+    }
+
     // MARK: parts
+
+    /// Five solid keys in a row on a dark well, each wearing its own part of the keys
+    /// photograph. The row lies in x/y and the keys stand out along +z.
+    private static func keyRow(image: UIImage?, layout: KeyStripLayout?, size: CGSize, depth: CGFloat) -> (node: SCNNode, keys: [SCNNode]) {
+        let row = SCNNode()
+        let well = SCNPlane(width: size.width, height: size.height)
+        well.materials = [Objects3D.plastic(UIColor(white: 0.05, alpha: 1), roughness: 0.8)]
+        let wellNode = SCNNode(geometry: well)
+        wellNode.name = "keys"
+        wellNode.castsShadow = false
+        row.addChildNode(wellNode)
+        var rects: [CGRect] = (layout?.keys ?? []).prefix(5).compactMap { r in
+            r.count == 4 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) : nil
+        }
+        if rects.count < 5 {
+            rects = (0..<5).map { i in CGRect(x: 0.02 + CGFloat(i) * 0.196, y: 0.1, width: 0.18, height: 0.8) }
+        }
+        let cg = image?.cgImage
+        var keys: [SCNNode] = []
+        for (i, r) in rects.enumerated() {
+            let w = r.width * size.width, h = r.height * size.height
+            let box = SCNBox(width: w * 0.97, height: h * 0.97, length: depth, chamferRadius: min(w, h) * 0.07)
+            var face: UIImage?
+            if let cg, let crop = cg.cropping(to: CGRect(x: r.minX * CGFloat(cg.width), y: r.minY * CGFloat(cg.height),
+                                                       width: r.width * CGFloat(cg.width), height: r.height * CGFloat(cg.height)).integral) {
+                face = UIImage(cgImage: crop)
+            }
+            let tone = face.map(averageColour) ?? UIColor(white: 0.7, alpha: 1)
+            let front = Objects3D.plastic(UIColor(white: 0.7, alpha: 1), roughness: 0.45)
+            front.diffuse.contents = face ?? tone
+            Objects3D.smooth(front)
+            let side = Objects3D.plastic(tone, roughness: 0.5)
+            // SCNBox: front, right, back, left, top, bottom.
+            box.materials = [front, side, side, side, side, side]
+            let key = SCNNode(geometry: box)
+            key.name = "key\(i)"
+            key.position = SCNVector3(Float((r.midX - 0.5) * size.width), Float((0.5 - r.midY) * size.height), Float(depth / 2))
+            row.addChildNode(key)
+            keys.append(key)
+        }
+        return (row, keys)
+    }
+
+    private static func averageColour(_ img: UIImage) -> UIColor {
+        guard let cg = img.cgImage else { return .gray }
+        var px = [UInt8](repeating: 0, count: 4)
+        let ok: Bool = px.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .medium
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        guard ok, px[3] > 0 else { return .gray }
+        let a = CGFloat(px[3]) / 255
+        return UIColor(red: CGFloat(px[0]) / 255 / a, green: CGFloat(px[1]) / 255 / a, blue: CGFloat(px[2]) / 255 / a, alpha: 1)
+    }
 
     private static func plane(_ contents: Any, rect: CGRect, z: Float, order: Int, name: String) -> SCNNode {
         let p = SCNPlane(width: max(rect.width, 0.01), height: max(rect.height, 0.01))
@@ -514,9 +756,13 @@ struct PlayerObjectViewer: View {
             RadialGradient(colors: [Color(white: 0.2), Color(white: 0.04)], center: .center, startRadius: 40, endRadius: 600)
                 .ignoresSafeArea()
             if let rig {
-                PlayerStage(rig: rig, tapeID: deck.tape?.id, tape: deck.tape, side: deck.faceUp, resets: resets) {
-                    if deck.tape != nil { deck.unload() } else { choosing = true }
-                }
+                PlayerStage(rig: rig, tapeID: deck.tape?.id, tape: deck.tape, side: deck.faceUp, resets: resets,
+                            onWindow: {
+                                if deck.tape != nil { deck.unload() } else { choosing = true }
+                            },
+                            doorOpen: deck.doorOpen,
+                            onKey: { deck.pressKey($0) },
+                            latched: deck.latchedKeys)
                 .ignoresSafeArea()
             } else {
                 ProgressView().tint(.white)
@@ -537,8 +783,8 @@ struct PlayerObjectViewer: View {
                 }
                 Spacer()
                 Text(deck.tape == nil
-                     ? "Drag to spin it round · pinch to look closer · tap the window to put a tape in"
-                     : "Drag to spin it round · pinch to look closer · tap the window to take the tape out")
+                     ? "Drag to spin it round · pinch to look closer · press its keys · tap the window to put a tape in"
+                     : "Drag to spin it round · pinch to look closer · press its keys · tap the window to take the tape out")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.55))
                     .multilineTextAlignment(.center)
@@ -602,6 +848,8 @@ struct PlayerStage: UIViewRepresentable {
     var onWindow: () -> Void
     var doorOpen = false
     var onKey: ((Int) -> Void)? = nil
+    /// Which keys the mechanism is holding down.
+    var latched: [Bool] = []
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -632,6 +880,7 @@ struct PlayerStage: UIViewRepresentable {
         context.coordinator.rig = rig
         context.coordinator.doorOpen = doorOpen
         if doorOpen { rig.setDoor(true) }
+        rig.setLatched(latched)
         // Turn into view.
         rig.root.eulerAngles.y = -0.9
         SCNTransaction.begin()
@@ -648,12 +897,13 @@ struct PlayerStage: UIViewRepresentable {
         c.onKey = onKey
         if c.tapeID != tapeID {
             c.tapeID = tapeID
-            rig.swapTape(to: tape, side: side)
+            rig.swapTape(to: tape, side: side, opening: doorOpen)
         }
         if c.doorOpen != doorOpen {
             c.doorOpen = doorOpen
             rig.setDoor(doorOpen)
         }
+        rig.setLatched(latched)
         if c.resets != resets {
             c.resets = resets
             v.defaultCameraController.target = SCNVector3Zero
@@ -677,12 +927,21 @@ struct PlayerStage: UIViewRepresentable {
         @objc func tapped(_ g: UITapGestureRecognizer) {
             guard let v = view else { return }
             let hits = v.hitTest(g.location(in: v), options: [SCNHitTestOption.searchMode: SCNHitTestSearchMode.all.rawValue])
-            if let k = hits.first(where: { $0.node.name == "keys" }), let onKey {
-                let uv = k.textureCoordinates(withMappingChannel: 0)
-                MainActor.assumeIsolated {
-                    if let i = rig?.keyIndex(at: uv) { onKey(i) }
+            if let onKey, let rig {
+                let pressed: Int? = MainActor.assumeIsolated {
+                    // The nearest thing under the finger that is a key (looking through glass).
+                    for h in hits where h.node.name != "glass" && h.node.name != "face" {
+                        if let i = rig.keyIndex(for: h) { return i }
+                    }
+                    return nil
                 }
-                return
+                if let i = pressed {
+                    MainActor.assumeIsolated {
+                        rig.press(i)
+                        onKey(i)
+                    }
+                    return
+                }
             }
             if hits.contains(where: { ["bay", "tape"].contains($0.node.name ?? "") }) {
                 MainActor.assumeIsolated { onWindow() }
@@ -720,7 +979,8 @@ struct PlayerSpace: View {
                                 if deck.tape != nil { deck.unload() } else { onEmptyWindow() }
                             },
                             doorOpen: deck.doorOpen,
-                            onKey: { press($0) })
+                            onKey: { deck.pressKey($0) },
+                            latched: deck.latchedKeys)
             } else {
                 ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -745,19 +1005,27 @@ struct PlayerSpace: View {
             rig = await PlayerRig(model: model, tape: deck.tape, side: deck.faceUp, library: library)
         }
     }
+}
 
-    /// STOP/EJECT, REW, PLAY, FF, PAUSE, as on the photographed keys.
-    private func press(_ i: Int) {
+extension DeckController {
+    /// STOP/EJECT, REW, PLAY, FF, PAUSE pressed on a solid machine: a tap, so the
+    /// winding keys let go again by themselves.
+    func pressKey(_ i: Int) {
         switch i {
-        case 0: deck.pressStop()
+        case 0: pressStop()
         case 1:
-            deck.pressRewind(down: true)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { deck.pressRewind(down: false) }
-        case 2: deck.pressPlay()
+            pressRewind(down: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.pressRewind(down: false) }
+        case 2: pressPlay()
         case 3:
-            deck.pressFastForward(down: true)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { deck.pressFastForward(down: false) }
-        default: deck.togglePause()
+            pressFastForward(down: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.pressFastForward(down: false) }
+        default: togglePause()
         }
+    }
+
+    /// Which of the five keys the mechanism is holding down.
+    var latchedKeys: [Bool] {
+        [false, transport == .rewind || cue == -1, transport == .playing, transport == .fastForward || cue == 1, isPaused]
     }
 }

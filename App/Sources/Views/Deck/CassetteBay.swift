@@ -43,6 +43,9 @@ struct CassetteBay: View {
     /// carries on after the deck lets go of it.
     @State private var holding: Tape?
     @State private var grab: CGSize = .zero
+    /// The tape the door is showing: it follows the deck's, a beat behind, so a new
+    /// tape is seen dropping into the open door and an old one lifting out of it.
+    @State private var shown: Tape?
     /// Strip of door frame above the tape that carries the SIDE and FWD markings,
     /// so they never sit over the cassette's screws.
     static let markerBand: CGFloat = 14
@@ -69,10 +72,13 @@ struct CassetteBay: View {
             // Only behind a plate: a free-standing door swings out past its frame.
             .clipShape(Rectangle().inset(by: bare ? 0 : -2000))
         }
-        .onAppear { shownSide = deck.faceUp }
+        .onAppear {
+            shownSide = deck.faceUp
+            shown = deck.tape
+        }
         .onChange(of: deck.flipCount) { _, _ in animateFlip() }
         .onChange(of: deck.tape?.id) { _, _ in
-            shownSide = deck.faceUp
+            follow(deck.tape)
         }
     }
 
@@ -84,7 +90,7 @@ struct CassetteBay: View {
                 shape.fill(Color(white: 0.07))
                 shape.inset(by: 6).fill(Color(white: 0.02).opacity(0.25))
             }
-            if let tape = holding ?? deck.tape {
+            if let tape = holding ?? (shown?.id == deck.tape?.id ? deck.tape : shown) {
                 let carried = hand?.tape != nil && holding != nil
                 CassetteView(tape: tape, side: shownSide, onSpindles: !deck.doorOpen, live: true)
                     .frame(width: cassetteW, height: cassetteH)
@@ -107,6 +113,9 @@ struct CassetteBay: View {
                         if deck.doorOpen { deck.unload() } else { deck.eject() }
                     }
                     .accessibilityAction(named: "Close the door") { deck.closeDoor() }
+                    .id(tape.id)
+                    .transition(.offset(x: upright ? -cassetteH * 1.25 : 0, y: upright ? 0 : -cassetteH * 1.25)
+                        .combined(with: .opacity))
             } else {
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture { onEmptyTap() }
@@ -205,22 +214,59 @@ struct CassetteBay: View {
                 if bay.contains(g.location) {
                     let wasIn = hand.stillInDeck
                     hand.settle(at: centre, angle: angle) {
-                        holding = nil
+                        let back = library.tape(tape.id) ?? tape
+                        quietly {
+                            holding = nil
+                            if !wasIn { shown = back }
+                        }
                         if wasIn {
                             deck.closeDoor()
                         } else {
-                            deck.insert(library.tape(tape.id) ?? tape)
+                            deck.insert(back)
                         }
                     }
                 } else {
                     if hand.stillInDeck { deck.takeOut() }
                     hand.putAway()
-                    holding = nil
+                    quietly {
+                        holding = nil
+                        shown = deck.tape
+                    }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
                         if deck.tape == nil { deck.closeDoor() }
                     }
                 }
             }
+    }
+
+    /// Keep the door's tape in step with the deck's. By hand the tape is already where
+    /// the finger put it; otherwise the old one lifts out of the open door and the new
+    /// one drops in as the deck's sounds say.
+    private func follow(_ tape: Tape?) {
+        guard shown?.id != tape?.id else { return }
+        if holding != nil || hand?.tape != nil || !deck.doorOpen {
+            quietly {
+                shown = tape
+                shownSide = deck.faceUp
+            }
+            return
+        }
+        let swapping = shown != nil && tape != nil
+        if shown != nil {
+            withAnimation(.easeIn(duration: 0.3)) { shown = nil }
+        }
+        guard let tape else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (swapping ? 0.42 : 0.12)) {
+            guard deck.tape?.id == tape.id else { return }
+            quietly { shownSide = deck.faceUp }
+            withAnimation(.easeOut(duration: 0.34)) { shown = deck.tape }
+        }
+    }
+
+    private func quietly(_ change: () -> Void) {
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t, change)
     }
 
     /// Turn the cassette about its long axis; the side swaps when it is edge-on.
