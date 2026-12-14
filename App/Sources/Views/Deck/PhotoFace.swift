@@ -243,8 +243,9 @@ struct FacePlan {
                 guard w > 40, h > 40 else { continue }
                 let pw = min(w, h * aspect)
                 let size = CGSize(width: pw, height: pw / aspect)
-                // Upright and keys-below read most naturally: the others must earn it.
-                let score = size.width * size.height * (rotated ? 0.7 : 1) * (beside ? 0.92 : 1)
+                // Upright reads most naturally, so lying down must earn it; keys beside are
+                // as easy to press as keys below, so the bigger machine wins.
+                let score = size.width * size.height * (rotated ? 0.7 : 1) * (beside ? 0.98 : 1)
                 if best == nil || score > best!.score {
                     best = (score, FacePlan(plate: size, rotated: rotated, keysBeside: beside, keysBelow: below))
                 }
@@ -354,7 +355,7 @@ struct PhotoPlate: View {
                         .allowsHitTesting(false)
                     // The seam round the door.
                     Rectangle()
-                        .strokeBorder(.black.opacity(0.45), lineWidth: 1)
+                        .strokeBorder(.black.opacity(0.3), lineWidth: 1)
                         .mask {
                             Image(uiImage: assets.plate)
                                 .resizable()

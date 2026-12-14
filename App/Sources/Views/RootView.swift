@@ -24,6 +24,9 @@ struct RootView: View {
                         .transition(.opacity)
                 } else {
                     PlayerFace(fullBleed: true, showTapes: { shelfDetent = .large; showShelf = true }, showSettings: { showSettings = true })
+                        // The cover screen is the player: its whole width, edge to edge (the
+                        // face keeps its own margin, so nothing sits on the very edge).
+                        .ignoresSafeArea(.container, edges: .horizontal)
                         .dropDestination(for: String.self) { items, _ in drop(items) } isTargeted: { deck.hoverTape($0) }
                         .transition(.opacity)
                 }
