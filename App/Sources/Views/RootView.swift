@@ -40,6 +40,9 @@ struct RootView: View {
             .animation(.easeInOut(duration: 0.25), value: expanded)
             .onChange(of: expanded) { _, now in deck.foldChanged(expanded: now) }
         }
+        // The keyboard is not a fold: measuring the screen without it keeps the opened Duo
+        // from "closing" (and tearing down whatever sheet is open) while you type.
+        .ignoresSafeArea(.keyboard)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .sheet(isPresented: $showShelf) {

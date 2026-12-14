@@ -10,6 +10,8 @@ struct NewTapeFlow: View {
     @State var busy = false
     @State var draft: Tape?
 
+    enum Route: Hashable { case imported, library, appleMusic }
+
     var body: some View {
         NavigationStack {
             List {
@@ -17,20 +19,14 @@ struct NewTapeFlow: View {
                     Button { importing = true } label: {
                         row("doc.badge.plus", "Import audio files", "MP3, M4A, WAV, AIFF, FLAC from Files, iCloud Drive, a USB drive…")
                     }
-                    NavigationLink {
-                        LooseTrackPicker { src in draft = NewTapeFlow.makeTape(src, library: library) }
-                    } label: {
+                    NavigationLink(value: Route.imported) {
                         row("music.note.list", "Mixtape from imported songs", "\(library.looseTracks.count) songs already in Spindle")
                     }
                     .disabled(library.looseTracks.isEmpty)
-                    NavigationLink {
-                        MusicLibraryPicker { src in draft = NewTapeFlow.makeTape(src, library: library) }
-                    } label: {
+                    NavigationLink(value: Route.library) {
                         row("music.note.house", "From your music library", "Albums and playlists synced or downloaded to this phone")
                     }
-                    NavigationLink {
-                        AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library) }
-                    } label: {
+                    NavigationLink(value: Route.appleMusic) {
                         row("magnifyingglass", "Search Apple Music", "Any album in the catalogue, streamed with your subscription")
                     }
                 } footer: {
@@ -45,6 +41,13 @@ struct NewTapeFlow: View {
                         Imagine.reopenDraft = nil
                         dismiss()
                     }
+                }
+            }
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .imported: LooseTrackPicker { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                case .library: MusicLibraryPicker { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                case .appleMusic: AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library) }
                 }
             }
             .navigationDestination(item: $draft) { t in
