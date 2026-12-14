@@ -46,16 +46,6 @@ struct TapeEditor: View {
 
     var body: some View {
         Form {
-            Section {
-                CassetteView(tape: draft, side: previewSide)
-                    .shadow(color: .black.opacity(0.5), radius: 10, y: 6)
-                    .padding(.vertical, 10)
-                    .onTapGesture { withAnimation { previewSide = previewSide.flipped } }
-                    .listRowBackground(Color(white: 0.12))
-            } footer: {
-                Text("Tap the cassette to see side \(previewSide.flipped.letter).")
-            }
-
             Section("Label") {
                 TextField("Title", text: $draft.title)
                 TextField("Artist", text: $draft.artist)
@@ -137,6 +127,8 @@ struct TapeEditor: View {
             trackSection(.a)
             trackSection(.b)
         }
+        // The tape stays in view while everything below it scrolls.
+        .safeAreaInset(edge: .top, spacing: 0) { preview }
         .navigationTitle(isNew ? "Label your tape" : "Edit tape")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -166,6 +158,32 @@ struct TapeEditor: View {
             } else {
                 zipNote = "Nothing Spindle can use in there: it needs details.json or the pictures."
             }
+        }
+    }
+
+    /// The cassette as it's being labelled, pinned above the settings. Tap to turn it over.
+    private var preview: some View {
+        VStack(spacing: 4) {
+            CassetteView(tape: draft, side: previewSide)
+                .aspectRatio(CassetteGeometry.width / CassetteGeometry.height, contentMode: .fit)
+                .shadow(color: .black.opacity(0.5), radius: 10, y: 6)
+                .frame(maxHeight: 180)
+                .contentShape(Rectangle())
+                .onTapGesture { withAnimation { previewSide = previewSide.flipped } }
+                .accessibilityLabel("Cassette preview, side \(previewSide.letter)")
+                .accessibilityHint("Double-tap to see side \(previewSide.flipped.letter).")
+            Text("Side \(previewSide.letter) · tap to see side \(previewSide.flipped.letter)")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background {
+            Color(white: 0.1)
+                .overlay(alignment: .bottom) { Divider() }
+                .ignoresSafeArea(edges: .top)
         }
     }
 
