@@ -47,8 +47,14 @@ final class SystemMusicBackend: TapeBackend {
         starting = false
         request += 1
         items = tracks.map { t in t.persistentID.flatMap(SystemMusicBackend.item(for:)) }
-        storeIDs = tracks.map { t in t.storeID.flatMap { $0.isEmpty ? nil : $0 } }
-        streaming = items.allSatisfy { $0 == nil } && storeIDs.contains { $0 != nil }
+        // A library song can stream by its catalogue ID too, so a mixtape that mixes your
+        // library with the catalogue plays as one stream.
+        storeIDs = zip(tracks, items).map { t, item in
+            if let id = t.storeID, !id.isEmpty { return id }
+            if let id = item?.playbackStoreID, !id.isEmpty, id != "0" { return id }
+            return nil
+        }
+        streaming = zip(items, storeIDs).contains { $0 == nil && $1 != nil }
         durations = zip(tracks, items).map { t, item in
             if let d = item?.playbackDuration, d > 0 { return d }
             return t.duration

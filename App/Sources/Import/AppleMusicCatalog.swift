@@ -23,6 +23,12 @@ enum AppleMusicCatalog {
         let album: String
         let albumID: Int
         let artworkURL: URL?
+        var duration: Double = 180
+
+        /// The song as it goes on a tape: streamed by its catalogue ID.
+        var track: TrackRef {
+            TrackRef(title: title, artist: artist, duration: duration, storeID: String(id))
+        }
     }
 
     // MARK: storefront
@@ -109,9 +115,25 @@ enum AppleMusicCatalog {
         let songs = songItems.compactMap { i -> Song? in
             guard let id = i.trackId, let title = i.trackName, let album = i.collectionId else { return nil }
             return Song(id: id, title: title, artist: i.artistName ?? "", album: i.collectionName ?? "",
-                        albumID: album, artworkURL: art(i.artworkUrl100, size: 120))
+                        albumID: album, artworkURL: art(i.artworkUrl100, size: 120),
+                        duration: max(1, (i.trackTimeMillis ?? 180_000) / 1000))
         }
         return (albums, songs)
+    }
+
+    /// Just songs, more of them: for picking a mixtape.
+    @MainActor
+    static func searchSongs(_ term: String) async -> [Song] {
+        let q = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return [] }
+        let country = await storefront()
+        return await get("search", ["term": q, "media": "music", "entity": "song", "limit": "50", "country": country])
+            .compactMap { i -> Song? in
+                guard let id = i.trackId, let title = i.trackName, let album = i.collectionId else { return nil }
+                return Song(id: id, title: title, artist: i.artistName ?? "", album: i.collectionName ?? "",
+                            albumID: album, artworkURL: art(i.artworkUrl100, size: 120),
+                            duration: max(1, (i.trackTimeMillis ?? 180_000) / 1000))
+            }
     }
 
     /// Everything needed to record an album onto a tape: its songs in order and its cover.

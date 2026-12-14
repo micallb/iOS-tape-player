@@ -11,7 +11,7 @@ struct NewTapeFlow: View {
     @State var busy = false
     @State var draft: Tape?
 
-    enum Route: Hashable { case imported, library, appleMusic }
+    enum Route: Hashable { case imported, library, appleMusic, mixtape }
 
     var body: some View {
         NavigationStack {
@@ -19,6 +19,9 @@ struct NewTapeFlow: View {
                 Section {
                     Button { importing = true } label: {
                         row("doc.badge.plus", "Import audio files", "MP3, M4A, WAV, AIFF, FLAC from Files, iCloud Drive, a USB drive…")
+                    }
+                    NavigationLink(value: Route.mixtape) {
+                        row("square.and.pencil", "Make a mixtape", "Pick songs from Apple Music, your library and your playlists")
                     }
                     NavigationLink(value: Route.imported) {
                         row("music.note.list", "Mixtape from imported songs", "\(library.looseTracks.count) songs already in Spindle")
@@ -51,6 +54,7 @@ struct NewTapeFlow: View {
                     MusicLibraryPicker(onPick: { src in draft = NewTapeFlow.makeTape(src, library: library) },
                                        onPickMany: recordAll)
                 case .appleMusic: AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                case .mixtape: MixtapeBuilder { src in draft = NewTapeFlow.makeTape(src, library: library) }
                 }
             }
             .navigationDestination(item: $draft) { t in

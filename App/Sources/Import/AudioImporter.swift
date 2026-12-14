@@ -155,11 +155,33 @@ enum MusicLibrary {
         }
     }
 
-    static func draft(from c: Collection) -> TapeDraftSource {
-        let tracks = c.items.map { item in
-            TrackRef(title: item.title ?? "Untitled", artist: item.artist ?? "",
-                     duration: item.playbackDuration, persistentID: item.persistentID)
+    /// A library song as it goes on a tape (with its catalogue ID, when it has one, so it
+    /// can share a tape with songs streamed from Apple Music).
+    static func track(_ item: MPMediaItem) -> TrackRef {
+        let store = item.playbackStoreID
+        return TrackRef(title: item.title ?? "Untitled", artist: item.artist ?? "",
+                        duration: item.playbackDuration, persistentID: item.persistentID,
+                        storeID: store.isEmpty || store == "0" ? nil : store)
+    }
+
+    /// Songs in the library whose title, artist or album matches.
+    static func songs(matching term: String) -> [MPMediaItem] {
+        let q = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, isUsable, MPMediaLibrary.authorizationStatus() == .authorized else { return [] }
+        var seen = Set<UInt64>(), out: [MPMediaItem] = []
+        for prop in [MPMediaItemPropertyTitle, MPMediaItemPropertyArtist, MPMediaItemPropertyAlbumTitle] {
+            let query = MPMediaQuery.songs()
+            query.addFilterPredicate(MPMediaPropertyPredicate(value: q, forProperty: prop, comparisonType: .contains))
+            for item in query.items ?? [] where seen.insert(item.persistentID).inserted {
+                out.append(item)
+                if out.count >= 100 { return out }
+            }
         }
+        return out
+    }
+
+    static func draft(from c: Collection) -> TapeDraftSource {
+        let tracks = c.items.map(track)
         return TapeDraftSource(title: c.title, artist: c.artist, tracks: tracks, source: .musicLibrary,
                                artwork: c.artwork?.image(at: CGSize(width: 600, height: 600)))
     }
