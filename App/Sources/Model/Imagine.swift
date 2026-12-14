@@ -53,7 +53,28 @@ enum Imagine {
 
     // MARK: prompts
 
-    private static func dossierPrompt(_ tape: Tape, title: String, artist: String) -> String {
+    /// What's known about the original release, for the prompt: the tape's own original
+    /// if it has one, else the earliest cassette edition MusicBrainz lists (a few seconds
+    /// at most; the prompt goes without if MusicBrainz is slow).
+    static func knownFacts(for tape: Tape) async -> String? {
+        func line(_ parts: [String?]) -> String? {
+            let f = parts.compactMap { $0 }.filter { !$0.isEmpty }
+            return f.isEmpty ? nil : f.joined(separator: ", ")
+        }
+        if let o = tape.original, o.imagined != true { return line([o.year, o.label, o.catalog, o.country]) }
+        let title = tape.original?.title ?? tape.title, artist = tape.original?.artist ?? tape.artist
+        let found: OriginalCandidate? = await withTaskGroup(of: OriginalCandidate?.self) { group in
+            group.addTask { try? await Originals.search(title: title, artist: artist).first }
+            group.addTask { try? await Task.sleep(nanoseconds: 6_000_000_000); return nil }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard let c = found else { return nil }
+        return line([c.year.map { "first cassette edition \($0)" }, c.label, c.catalog, c.country])
+    }
+
+    private static func dossierPrompt(_ tape: Tape, title: String, artist: String, facts: String?) -> String {
         let songs = tape.allTracks.enumerated().map { i, s in "\(i + 1). \(s.title) (\(s.duration.mmss))" }.joined(separator: "\n")
         let shells = ShellStyle.allCases.map(\.rawValue).joined(separator: ", ")
         return """
@@ -68,7 +89,7 @@ enum Imagine {
         Artist: \(artist)
         Songs in order (title, length):
         \(songs)
-        \(tape.original.map { o in "Known facts: " + [o.year, o.label, o.catalog, o.country].compactMap { $0 }.joined(separator: ", ") } ?? "")
+        \(facts.map { "Known facts (MusicBrainz): \($0)" } ?? "")
 
         Reply with JSON only, with exactly these keys:
         {
@@ -114,13 +135,13 @@ enum Imagine {
 
     /// One message to paste into ChatGPT (with the album art): it writes the details,
     /// paints the pictures and hands everything back as one zip for Spindle to open.
-    static func chatGPTPrompt(_ tape: Tape, insert: Bool) -> String {
+    static func chatGPTPrompt(_ tape: Tape, insert: Bool, facts: String? = nil) -> String {
         let title = Originals.cleanTitle(tape.original?.title ?? tape.title)
         let artist = tape.original?.artist ?? tape.artist
         let zip = packageName(tape)
-        let pictures = "front.png, inside.png, spine.png, label.png, photo.png, studio.png" + (insert ? " and insert.png" : "")
+        let pictures = "front.png, inside.png, spine.png, label.png" + (insert ? " and insert.png" : "")
         return """
-        \(dossierPrompt(tape, title: title, artist: artist))
+        \(dossierPrompt(tape, title: title, artist: artist, facts: facts))
 
         The picture attached to this message (if any) is the album's artwork.
 
@@ -142,6 +163,11 @@ enum Imagine {
         grunge, stains, creases, torn edges, collage clutter, and no text beyond what's listed below: no \
         slogans, taglines, quotes, stickers, fake barcodes, filler or gibberish. Spell every word exactly; \
         fewer, larger words beat a misspelled paragraph, so leave something out rather than garble it.
+        Pictures on the card: the ONLY picture allowed anywhere is the attached artwork (a real, existing \
+        image), plus the band's and the label's real logos exactly as they existed. Never make up any other \
+        image: no photographs, no band or people, no instruments, studios, stages, rooms, places, objects, \
+        landscapes, illustrations, patterns or textures. If the real cassette had a photo you can't reproduce \
+        exactly from the attached artwork, leave that area as plain card. Everything else is type on card.
         front.png: J-CARD FRONT, portrait 1024×1536, filling the frame. The attached album artwork, \
         reproduced exactly as it is (same image, same colours, same lettering; don't repaint, extend or \
         improve it), reduced to fit the panel the way that label did it, usually with a plain strip or margin \
@@ -150,7 +176,7 @@ enum Imagine {
         inside.png: J-CARD REVERSE, landscape 1536×1024, filling the frame. The back of the whole card laid \
         flat with faint fold lines (flap, spine, panel): typeset text on plain card in one or two inks. Side A \
         and Side B song titles exactly as in your JSON with their times, a short credits block, label logo, \
-        catalogue number, ℗/© line, Dolby and tape-type marks. No pictures besides a logo.
+        catalogue number, ℗/© line, Dolby and tape-type marks. No pictures besides the real logos.
         spine.png: J-CARD SPINE, landscape 1536×1024. Only the spine strip, laid flat horizontally and \
         centred: one long thin strip about eight times as long as it is tall, spanning the full width, \
         printed like the front's title strip: artist, title and catalogue number in one line of the label's \
@@ -161,16 +187,7 @@ enum Imagine {
         inks, small plain type. Keep a plain band across its middle (about the middle 60% of the width and \
         35% of the height) where the window is punched; artist, title and label logo above it, catalogue \
         number and ℗ line below. No side letter, no shell, no screws, no reels.
-        photo.png: BAND PHOTO, landscape 1536×1024. An ordinary photograph of the period as printed small on \
-        an insert: real film grain and colour of the year, on-camera flash or available light, imperfect \
-        framing, plain everyday setting; not a glamour shoot, no dramatic lighting or shallow-focus bokeh. \
-        Don't depict the real members: show their world instead, instruments and amps set up in a rehearsal \
-        room or on a small stage, no people.
-        studio.png: IN THE STUDIO, landscape 1536×1024. A candid snapshot from the sessions in your \
-        "recording": the control room or live room as it really looked then, the desk, the tape machine, \
-        instruments, cables, coffee cups, track sheets taped up; everyday mess, available light, period film. \
-        No identifiable faces.
-        \(insert ? "insert.png: INSERT, portrait 1024×1536, filling the frame. A plain paper insert from the case (the label's catalogue of other releases, a fan-club slip or a mail-order form), typeset like the inside of the card; no lyrics." : "")
+        \(insert ? "insert.png: INSERT, portrait 1024×1536, filling the frame. A plain paper insert from the case (the label's catalogue of other releases, a fan-club slip or a mail-order form), typeset like the inside of the card, text only, no pictures; no lyrics." : "")
 
         STEP 3, the package: with Python, put details.json (the JSON from step 1) and \(pictures) (the \
         pictures from step 2, full resolution, exactly those file names) into ONE zip file named \(zip), and \
@@ -295,8 +312,10 @@ enum Imagine {
         }
         let d = details(in: files)
         guard d != nil || front != nil || inside != nil || label != nil else { return nil }
+        // Band and studio scenes are never kept: only real artwork, and type, belong on the card.
+        _ = (photo, studio)
         let images = saveImported(tape, front: front, inside: inside, label: label, insert: insert,
-                                  photo: photo, studio: studio, spine: spine, library: library)
+                                  spine: spine, library: library)
         if pendingTape == tape.id { pendingTape = nil }
         return assemble(tape, details: d ?? [:], images: images, library: library)
     }

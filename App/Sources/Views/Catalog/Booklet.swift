@@ -15,7 +15,9 @@ enum BookletPage: Hashable {
     /// something to read, credits, the notes, then inserts, the label and anything else.
     static func pages(for tape: Tape, lyrics: Set<UUID>) -> [BookletPage] {
         let o = tape.original
-        let imgs = o?.images ?? []
+        // An imagined release shows only its printed card, never made-up photographs.
+        let invented: Set<String> = ["Photo", "Studio"]
+        let imgs = (o?.images ?? []).filter { o?.imagined != true || Set($0.types).isDisjoint(with: invented) }
         let jcard: Set<String> = ["Front", "Liner", "Back", "Spine", "Tray"]
         var used = Set(imgs.filter { !Set($0.types).isDisjoint(with: jcard) }.map(\.file))
         var out: [BookletPage] = []

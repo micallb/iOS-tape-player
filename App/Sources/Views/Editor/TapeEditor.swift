@@ -11,7 +11,9 @@ struct TapeEditor: View {
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
     @State var previewSide: Side = .a
-    @State private var waitingForChatGPT = false
+    @State private var sending = false
+    @State private var sentToChatGPT = false
+    @AppStorage("imagineInsert") private var withInsert = false
     @State private var importingZip = false
     @State private var zipNote: String?
 
@@ -44,18 +46,6 @@ struct TapeEditor: View {
 
     var body: some View {
         Form {
-            if waitingForChatGPT {
-                Section {
-                    Button { importingZip = true } label: {
-                        Label("Import ChatGPT's zip", systemImage: "square.and.arrow.down.fill").font(.headline)
-                    }
-                    if let zipNote { Text(zipNote).font(.footnote).foregroundStyle(.secondary) }
-                } header: {
-                    Text("Waiting for ChatGPT")
-                } footer: {
-                    Text("Your imagined original for this tape: import \(Imagine.packageName(draft)) here, or open it with Spindle from ChatGPT or Files.")
-                }
-            }
             Section {
                 CassetteView(tape: draft, side: previewSide)
                     .shadow(color: .black.opacity(0.5), radius: 10, y: 6)
@@ -87,11 +77,18 @@ struct TapeEditor: View {
                         }
                     }
                 }
-                NavigationLink {
-                    OriginalPicker(draft: $draft)
-                } label: {
-                    Label(draft.original == nil ? "Find the original cassette" : "Choose another edition", systemImage: "magnifyingglass")
+                Button { Task { await generate() } } label: {
+                    HStack {
+                        Label(sentToChatGPT ? "Copied. Paste it in a new ChatGPT chat" : "Generate with ChatGPT",
+                              systemImage: sentToChatGPT ? "checkmark.circle.fill" : "sparkles")
+                        if sending { Spacer(); ProgressView() }
+                    }
                 }
+                .disabled(sending || allTracks.isEmpty)
+                Button { importingZip = true } label: {
+                    Label("Import from ChatGPT", systemImage: "square.and.arrow.down")
+                }
+                if let zipNote { Text(zipNote).font(.footnote).foregroundStyle(.secondary) }
                 if draft.original != nil {
                     Button("Forget the original", role: .destructive) {
                         draft.original = nil
@@ -101,7 +98,7 @@ struct TapeEditor: View {
             } header: {
                 Text("Original release")
             } footer: {
-                Text("Looks up the album's real cassette edition on MusicBrainz: its J-card scans, shell, label, catalogue number and which songs were on which side.")
+                Text("Generate copies the album art and a prompt (with what MusicBrainz knows about the original cassette) and opens the ChatGPT app: start a new chat and paste. Then import the zip it gives you, \(Imagine.packageName(draft)), or open it with Spindle straight from ChatGPT.")
             }
 
             Section("Cassette") {
@@ -153,9 +150,7 @@ struct TapeEditor: View {
         }
         .onAppear {
             if draft.minutesPerSide < neededMinutes { fitLength() }
-            waitingForChatGPT = Imagine.pendingTape == draft.id
         }
-        .onChange(of: draft.original?.mbid) { _, _ in waitingForChatGPT = Imagine.pendingTape == draft.id }
         .onReceive(NotificationCenter.default.publisher(for: .imaginedOriginalArrived)) { n in
             // ChatGPT's zip was opened with Spindle while this tape was open here.
             guard let t = n.object as? Tape, t.id == draft.id else { return }
@@ -183,7 +178,16 @@ struct TapeEditor: View {
         draft.sideA = t.sideA
         draft.sideB = t.sideB
         fitLength()
-        waitingForChatGPT = false
+        sentToChatGPT = false
+    }
+
+    /// Copy the art and the prompt (with MusicBrainz's facts) and open the ChatGPT app.
+    private func generate() async {
+        guard !sending else { return }
+        sending = true
+        await ChatGPTApp.send(draft, insert: withInsert, library: library)
+        sending = false
+        sentToChatGPT = true
     }
 
     private func trackSection(_ side: Side) -> some View {

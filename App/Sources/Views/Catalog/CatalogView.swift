@@ -647,6 +647,38 @@ private struct CaseCardText: View {
     }
 }
 
+/// The front panel of the J-card as printed, without the case: the real scan when
+/// there is one, else the album art over the title strip.
+struct JCardFrontPrint: View {
+    let tape: Tape
+    @Environment(TapeLibrary.self) var library
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            if let scan = library.originalImage(for: tape, "Front") {
+                Image(uiImage: scan).resizable().scaledToFill()
+                    .frame(width: w, height: h)
+                    .clipped()
+            } else {
+                VStack(spacing: 0) {
+                    ZStack {
+                        if let art = library.artwork(for: tape) {
+                            Image(uiImage: art).resizable().scaledToFill()
+                        } else {
+                            JCardDesign(tape: tape)
+                        }
+                    }
+                    .frame(width: w, height: w)
+                    .clipped()
+                    CaseCardText(tape: tape, w: w, pal: library.palette(for: tape))
+                }
+                .frame(width: w, height: h)
+            }
+        }
+    }
+}
+
 /// Cover for tapes without album art: the tape's shell colour and label style.
 private struct JCardDesign: View {
     let tape: Tape

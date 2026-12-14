@@ -32,7 +32,7 @@ struct ImagineView: View {
                             Text(tape.artist).foregroundStyle(.secondary)
                         }
                     }
-                    Toggle("Include a poster insert too", isOn: $withInsert)
+                    Toggle("Include a paper insert too", isOn: $withInsert)
                 } footer: {
                     Text("The original cassette release of this album as it was, or would have been: label, catalogue number, year, side split, the shell and the look of its time, and what the record went on to mean. Its J-card, inside spread and shell label are printed for you to explore in Liner notes.")
                 }
@@ -54,13 +54,44 @@ struct ImagineView: View {
 
 // MARK: - ChatGPT
 
+/// Hands a tape over to the user's ChatGPT: the album art and the prompt on the
+/// clipboard, then the ChatGPT app itself (the browser only if the app isn't there).
+@MainActor
+enum ChatGPTApp {
+    /// Looks the album up on MusicBrainz, copies art and prompt, opens ChatGPT.
+    static func send(_ tape: Tape, insert: Bool, library: TapeLibrary) async {
+        let facts = await Imagine.knownFacts(for: tape)
+        Imagine.willSend(tape, library: library)
+        var items: [[String: Any]] = []
+        if let art = library.artwork(for: tape), let jpg = art.jpegData(compressionQuality: 0.9) {
+            items.append([UTType.jpeg.identifier: jpg])
+        }
+        items.append([UTType.utf8PlainText.identifier: Imagine.chatGPTPrompt(tape, insert: insert, facts: facts)])
+        UIPasteboard.general.setItems(items)
+        open()
+    }
+
+    /// The installed app: chatgpt.com as a universal link only (which the app claims),
+    /// then its own URL scheme, and only then Safari.
+    static func open() {
+        guard let web = URL(string: "https://chatgpt.com/") else { return }
+        UIApplication.shared.open(web, options: [.universalLinksOnly: true]) { inApp in
+            guard !inApp else { return }
+            guard let scheme = URL(string: "chatgpt://") else { return }
+            UIApplication.shared.open(scheme, options: [:]) { opened in
+                if !opened { UIApplication.shared.open(web) }
+            }
+        }
+    }
+}
+
 private struct ChatGPTImagine: View {
     let tape: Tape
     let withInsert: Bool
     let onDone: (Tape) -> Void
     @Environment(TapeLibrary.self) var library
-    @Environment(\.openURL) var openURL
     @State private var sent = false
+    @State private var sending = false
     @State private var importing = false
     @State private var note: String?
     @State private var picks: [PhotosPickerItem] = []
@@ -71,26 +102,21 @@ private struct ChatGPTImagine: View {
     var body: some View {
         Section {
             Button(action: send) {
-                Label(sent ? "Copied. Paste it in a new ChatGPT chat" : "Copy art & prompt, open ChatGPT",
-                      systemImage: sent ? "checkmark.circle.fill" : "paperplane.fill")
-                    .font(.headline)
+                HStack {
+                    Label(sent ? "Copied. Paste it in a new ChatGPT chat" : "Generate with ChatGPT",
+                          systemImage: sent ? "checkmark.circle.fill" : "sparkles")
+                        .font(.headline)
+                    if sending { Spacer(); ProgressView() }
+                }
             }
-        } header: {
-            Text("1 · Send to ChatGPT")
-        } footer: {
-            Text("Copies the album art and the prompt together and opens ChatGPT. Start a new chat and paste: it writes the details, the recording story and a note on every song, paints \(withInsert ? 6 : 5) pictures (J-card, inside, label, a band photo, the studio) and gives you \(Imagine.packageName(tape)) to download. Your tape is saved first, so nothing is lost while you're away.")
-        }
-
-        Section {
+            .disabled(sending)
             Button { importing = true } label: {
-                Label("Import ChatGPT's zip", systemImage: "square.and.arrow.down.fill")
+                Label("Import from ChatGPT", systemImage: "square.and.arrow.down.fill")
                     .font(.headline)
             }
             if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
-        } header: {
-            Text("2 · Bring it back")
         } footer: {
-            Text("Or skip this: in ChatGPT tap the zip, then Share › Spindle (or save it to Files and open it from there). Spindle finds this tape and dresses it by itself.")
+            Text("Generate copies the album art and a prompt (with what MusicBrainz knows about the original cassette) and opens the ChatGPT app: start a new chat and paste. It writes the details and the notes, prints the J-card, spine and label from the real artwork, and gives you \(Imagine.packageName(tape)). Import it here, or in ChatGPT tap the zip, then Share › Spindle. Your tape is saved first, so nothing is lost while you're away.")
         }
 
         Section {
@@ -122,15 +148,13 @@ private struct ChatGPTImagine: View {
     }
 
     private func send() {
-        Imagine.willSend(tape, library: library)
-        var items: [[String: Any]] = []
-        if let art = library.artwork(for: tape), let jpg = art.jpegData(compressionQuality: 0.9) {
-            items.append([UTType.jpeg.identifier: jpg])
+        guard !sending else { return }
+        sending = true
+        Task {
+            await ChatGPTApp.send(tape, insert: withInsert, library: library)
+            sending = false
+            sent = true
         }
-        items.append([UTType.utf8PlainText.identifier: prompt])
-        UIPasteboard.general.setItems(items)
-        sent = true
-        if let url = URL(string: "https://chatgpt.com/") { openURL(url) }
     }
 
     /// The system share sheet with the art and the prompt together (pick ChatGPT in it).

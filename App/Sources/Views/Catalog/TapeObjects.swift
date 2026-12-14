@@ -1,53 +1,127 @@
 import SwiftUI
 
-/// A tape as things to hold: the cassette to turn over in your fingers, the J-card to
-/// flip from its front to the inside, and the booklet to read.
+/// A tape as things to hold. It starts as the closed case standing on the table: turn
+/// it round with a drag; tap the cassette and the lid swings open and the tape comes
+/// out for you to turn over in your fingers (tap it to flip it); tap the J-card to take
+/// it out and read it, and open its booklet from there.
 struct TapeObjectViewer: View {
     let tape: Tape
-    @AppStorage("objectStation") private var station: Station = .jcard
+    @Environment(TapeLibrary.self) var library
+    @Environment(DeckController.self) var deck
+    @State private var stage: ObjectStage.Model?
+    @State private var mode: ExploreMode = .packed
+    @State private var reading: Reading?
 
-    enum Station: String, CaseIterable, Identifiable {
-        case cassette, box, jcard, booklet
-        var id: String { rawValue }
-        var symbol: String {
-            switch self {
-            case .cassette: "recordingtape"
-            case .box: "shippingbox"
-            case .jcard: "menucard"
-            case .booklet: "book.pages"
-            }
-        }
-        var name: String {
-            switch self {
-            case .cassette: "Cassette"
-            case .box: "Case"
-            case .jcard: "J-card"
-            case .booklet: "Booklet"
-            }
-        }
+    enum Reading: Hashable {
+        case jcard, booklet
     }
 
     var body: some View {
-        VStack(spacing: 6) {
-            Picker("Show", selection: $station) {
-                ForEach(Station.allCases) { s in
-                    Image(systemName: s.symbol).tag(s).accessibilityLabel(s.name)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 230)
+        ZStack {
             Group {
-                switch station {
-                case .cassette: Cassette3DView(tape: tape)
-                case .box: CaseView3D(tape: tape)
-                case .jcard: JCardInHand(tape: tape)
-                case .booklet: Booklet(tape: tape)
+                if let stage {
+                    ObjectStage(model: stage, deck: deck, mode: mode) { thing in touched(thing) }
+                        .grain(0.05)
+                } else {
+                    ProgressView().tint(.white)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .transition(.opacity)
+            VStack(spacing: 8) {
+                Spacer()
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .multilineTextAlignment(.center)
+                    .allowsHitTesting(false)
+                controls
+            }
+            .padding(.bottom, 6)
+            if let reading {
+                inspector(reading)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            }
         }
-        .animation(.easeInOut(duration: 0.2), value: station)
+        .animation(.easeInOut(duration: 0.25), value: reading)
+        .task(id: tape.id) {
+            reading = nil
+            mode = .packed
+            stage = await Objects3D.caseStage(tape, library: library)
+        }
+    }
+
+    private var hint: String {
+        switch mode {
+        case .packed: "Tap the cassette to take it out · tap the J-card to read it"
+        case .out: "Drag to turn it round · tap it to flip it over"
+        }
+    }
+
+    private func touched(_ thing: String) {
+        switch thing {
+        case "jcard": reading = .jcard
+        case "cassette", "case": if mode == .packed { mode = .out }
+        default: break
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 6) {
+            Button {
+                mode = mode == .packed ? .out : .packed
+            } label: {
+                Label(mode == .packed ? "Take it out" : "Put it back",
+                      systemImage: mode == .packed ? "arrow.up.forward.square" : "arrow.uturn.backward.square")
+            }
+            Button { reading = .jcard } label: { Label("J-card", systemImage: "menucard") }
+            Button { reading = .booklet } label: { Label("Booklet", systemImage: "book.pages") }
+        }
+        .font(.footnote.weight(.semibold))
+        .buttonStyle(.bordered)
+        .tint(.white)
+        .disabled(stage == nil)
+    }
+
+    /// The J-card or the booklet, held up in front of everything else.
+    private func inspector(_ what: Reading) -> some View {
+        ZStack {
+            Color.black.opacity(0.72)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { reading = nil }
+            VStack(spacing: 10) {
+                HStack {
+                    Text(what == .jcard ? "J-card · drag or tap to turn it over" : "Booklet")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.6))
+                    Spacer()
+                    Button { reading = nil } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title2)
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(.white)
+                    }
+                    .accessibilityLabel("Close")
+                }
+                Group {
+                    switch what {
+                    case .jcard: JCardInHand(tape: tape)
+                    case .booklet: Booklet(tape: tape)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Button {
+                    reading = what == .jcard ? .booklet : .jcard
+                } label: {
+                    Label(what == .jcard ? "Read the booklet" : "Back to the J-card",
+                          systemImage: what == .jcard ? "book.pages" : "menucard")
+                }
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.bordered)
+                .tint(.white)
+            }
+            .padding(12)
+        }
     }
 }
 
