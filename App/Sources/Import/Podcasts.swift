@@ -216,11 +216,27 @@ enum Podcasts {
     static func record(_ episode: Episode, of show: Show, artwork: UIImage?, library: TapeLibrary,
                        progress: @escaping (Double) -> Void) async throws -> Tape {
         let file = try await Download.fetch(episode.audioURL, progress: progress)
-        let ext = ["mp3", "m4a", "aac", "mp4", "wav", "aiff"].contains(episode.audioURL.pathExtension.lowercased())
-            ? episode.audioURL.pathExtension.lowercased() : "mp3"
-        let name = UUID().uuidString + "." + ext
-        let dest = library.musicDir.appendingPathComponent(name)
+        // Named by what the audio really is, not by its address (hosts serve AAC behind
+        // .mp3-looking links, or no extension at all): the player goes by the name.
+        guard let kind = AudioKind.sniff(file) ?? AudioKind.guess(episode.audioURL) else {
+            try? FileManager.default.removeItem(at: file)
+            throw URLError(.cannotDecodeContentData)
+        }
+        let id = UUID().uuidString
+        var name = id + "." + kind
+        var dest = library.musicDir.appendingPathComponent(name)
         try FileManager.default.moveItem(at: file, to: dest)
+        if !AudioKind.opens(dest) {
+            // A format the tape player can't read: dub it onto AAC.
+            let dub = library.musicDir.appendingPathComponent(id + ".m4a")
+            guard await AudioKind.dub(dest, to: dub) else {
+                try? FileManager.default.removeItem(at: dest)
+                throw URLError(.cannotDecodeContentData)
+            }
+            try? FileManager.default.removeItem(at: dest)
+            name = id + ".m4a"
+            dest = dub
+        }
         let meta = await AudioImporter.metadata(for: dest)
         let duration = meta.duration > 1 ? meta.duration : (episode.duration ?? 1800)
         let track = TrackRef(title: episode.title, artist: show.title, duration: duration, fileName: name)
@@ -238,6 +254,31 @@ enum Podcasts {
         t.created = Date()
         library.add(t)
         return t
+    }
+
+    /// Episodes recorded before the files were named by their contents: rename any that
+    /// the player can't open, so they play.
+    @MainActor
+    static func repairRecordings(_ library: TapeLibrary) async {
+        for tape in library.tapes where tape.podcast != nil {
+            var t = tape
+            var changed = false
+            for side in [Side.a, .b] {
+                var tracks = side == .a ? t.sideA : t.sideB
+                for i in tracks.indices {
+                    guard let url = library.fileURL(for: tracks[i]),
+                          FileManager.default.fileExists(atPath: url.path), !AudioKind.opens(url),
+                          let kind = AudioKind.sniff(url), kind != url.pathExtension.lowercased() else { continue }
+                    let name = url.deletingPathExtension().lastPathComponent + "." + kind
+                    let to = library.musicDir.appendingPathComponent(name)
+                    guard (try? FileManager.default.moveItem(at: url, to: to)) != nil else { continue }
+                    tracks[i].fileName = name
+                    changed = true
+                }
+                if side == .a { t.sideA = tracks } else { t.sideB = tracks }
+            }
+            if changed { library.update(t) }
+        }
     }
 
     static func image(_ url: URL?) async -> UIImage? {
@@ -409,5 +450,57 @@ final class PodcastRecorder {
         } catch {
             return "The recording of \(episode.title) didn't finish"
         }
+    }
+}
+
+/// What an audio file really is, from its first bytes.
+enum AudioKind {
+    static func sniff(_ url: URL) -> String? {
+        guard let h = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? h.close() }
+        var head = [UInt8]((try? h.read(upToCount: 16)) ?? Data())
+        // An ID3 tag can sit in front of MP3 or ADTS AAC: look past it.
+        if head.count >= 10, head[0] == 0x49, head[1] == 0x44, head[2] == 0x33 {
+            let size = Int(head[6] & 0x7F) << 21 | Int(head[7] & 0x7F) << 14 | Int(head[8] & 0x7F) << 7 | Int(head[9] & 0x7F)
+            try? h.seek(toOffset: UInt64(10 + size))
+            head = [UInt8]((try? h.read(upToCount: 16)) ?? Data())
+            if head.isEmpty { return "mp3" }
+        }
+        func starts(_ s: String, at i: Int = 0) -> Bool {
+            let b = Array(s.utf8)
+            return head.count >= i + b.count && Array(head[i..<(i + b.count)]) == b
+        }
+        if starts("ftyp", at: 4) { return "m4a" }
+        if starts("RIFF") { return "wav" }
+        if starts("FORM") { return "aiff" }
+        if starts("fLaC") { return "flac" }
+        if starts("caff") { return "caf" }
+        if head.count >= 2, head[0] == 0xFF, head[1] & 0xE0 == 0xE0 {
+            // Frame sync: layer bits 00 mean ADTS AAC, anything else MPEG audio.
+            return (head[1] >> 1) & 0x03 == 0 ? "aac" : "mp3"
+        }
+        return nil
+    }
+
+    /// From the address, when the contents don't say (never a web page).
+    static func guess(_ url: URL) -> String? {
+        let ext = url.pathExtension.lowercased()
+        return ["mp3", "m4a", "aac", "mp4", "wav", "aiff", "caf", "flac"].contains(ext) ? (ext == "mp4" ? "m4a" : ext) : nil
+    }
+
+    /// Whether the tape player can read it.
+    static func opens(_ url: URL) -> Bool {
+        guard let f = try? AVAudioFile(forReading: url) else { return false }
+        return f.length > 0
+    }
+
+    /// Re-record onto AAC, for anything the tape player can't read as it came.
+    static func dub(_ from: URL, to: URL) async -> Bool {
+        let asset = AVURLAsset(url: from)
+        guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else { return false }
+        export.outputURL = to
+        export.outputFileType = .m4a
+        await export.export()
+        return export.status == .completed && opens(to)
     }
 }

@@ -67,6 +67,7 @@ struct RootView: View {
             if settings.motionLighting { light.start() }
             deck.restore()
             // Find the original cassette editions of albums recorded before 1.2.
+            Task { await Podcasts.repairRecordings(library) }
             Originals.backfill(library: library, deck: deck) { t in
                 Task { await showToast("Found the original cassette of \(t.title)") }
             }
