@@ -76,6 +76,9 @@ struct RootView: View {
             default: break
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .appleMusicProblem)) { n in
+            if let text = n.object as? String { Task { await showToast(text) } }
+        }
         .onOpenURL { url in
             if ["zip", "json"].contains(url.pathExtension.lowercased()) {
                 // ChatGPT's package for an imagined original, opened with Spindle.
@@ -127,7 +130,7 @@ private struct Backdrop: View {
         Color.black
             .overlay {
                 if let skin = Skin.image("backdrop") {
-                    Image(uiImage: skin).resizable().scaledToFill()
+                    Image(uiImage: skin).resizable().scaledToFill().allowsHitTesting(false)
                 } else {
                     // Same surface as the tape browser, so the opened Duo reads as one table.
                     CatalogBackground()

@@ -1,8 +1,8 @@
 import SwiftUI
 import MediaPlayer
 
-/// "Record" a new tape: pick songs from Files, from songs already imported, or from
-/// the music library, then label it in the editor.
+/// "Record" a new tape: pick songs from Files, from songs already imported, from the
+/// music library or from the whole Apple Music catalogue, then label it in the editor.
 struct NewTapeFlow: View {
     @Environment(\.dismiss) var dismiss
     @Environment(TapeLibrary.self) var library
@@ -27,6 +27,11 @@ struct NewTapeFlow: View {
                         MusicLibraryPicker { src in draft = NewTapeFlow.makeTape(src, library: library) }
                     } label: {
                         row("music.note.house", "From your music library", "Albums and playlists synced or downloaded to this phone")
+                    }
+                    NavigationLink {
+                        AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                    } label: {
+                        row("magnifyingglass", "Search Apple Music", "Any album in the catalogue, streamed with your subscription")
                     }
                 } footer: {
                     Text("Tip: in the Files app you can also drop songs into On My iPhone › Spindle, or use Share › Spindle. They show up under imported songs.")
@@ -217,5 +222,131 @@ struct MusicLibraryPicker: View {
                 state = .denied
             }
         }
+    }
+}
+
+/// Search the whole Apple Music catalogue; pick an album (or a song, for its album) and it
+/// goes straight onto a tape.
+struct AppleMusicSearch: View {
+    let onPick: (TapeDraftSource) -> Void
+    @State private var query = ""
+    @State private var albums: [AppleMusicCatalog.Album] = []
+    @State private var songs: [AppleMusicCatalog.Song] = []
+    @State private var searching = false
+    @State private var searched = ""
+    @State private var opening: Int?
+    @State private var problem: String?
+    @State private var canStream: Bool?
+
+    var body: some View {
+        List {
+            if canStream == false {
+                Section {
+                    Label("Playing these needs an Apple Music subscription on this phone.", systemImage: "exclamationmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if let problem {
+                Section { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+            }
+            if !albums.isEmpty {
+                Section("Albums") {
+                    ForEach(albums) { a in
+                        Button { open(a.id) } label: {
+                            row(a.artworkURL, a.title,
+                                [a.artist, a.year, a.trackCount > 0 ? "\(a.trackCount) songs" : nil].compactMap { $0 }.joined(separator: " · "),
+                                busy: opening == a.id)
+                        }
+                        .disabled(opening != nil)
+                    }
+                }
+            }
+            if !songs.isEmpty {
+                Section("Songs") {
+                    ForEach(songs) { s in
+                        Button { open(s.albumID) } label: {
+                            row(s.artworkURL, s.title, "\(s.artist) · \(s.album)", busy: opening == s.albumID)
+                        }
+                        .disabled(opening != nil)
+                    }
+                }
+            }
+        }
+        .overlay {
+            if albums.isEmpty && songs.isEmpty {
+                if searching {
+                    ProgressView()
+                } else if !searched.isEmpty {
+                    ContentUnavailableView.search(text: searched)
+                } else {
+                    ContentUnavailableView("Search Apple Music", systemImage: "magnifyingglass",
+                                           description: Text("Any album in the catalogue becomes a tape."))
+                }
+            }
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Albums, artists, songs")
+        .autocorrectionDisabled()
+        .navigationTitle("Apple Music")
+        .task(id: query) {
+            let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !q.isEmpty else {
+                albums = []; songs = []; searched = ""; searching = false
+                return
+            }
+            // Wait for a pause in typing before asking.
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            searching = true
+            let found = await AppleMusicCatalog.search(q)
+            guard !Task.isCancelled else { return }
+            albums = found.albums
+            songs = found.songs
+            searched = q
+            searching = false
+        }
+        .task {
+            if await MusicLibrary.requestAccess() {
+                canStream = await AppleMusicCatalog.canStream()
+            }
+        }
+    }
+
+    private func open(_ albumID: Int) {
+        guard opening == nil else { return }
+        opening = albumID
+        problem = nil
+        Task {
+            defer { opening = nil }
+            guard await MusicLibrary.requestAccess() else {
+                problem = "Allow Spindle into Media & Apple Music in Settings to play Apple Music tapes."
+                return
+            }
+            if let src = await AppleMusicCatalog.album(albumID) {
+                onPick(src)
+            } else {
+                problem = "Couldn't load that album. Check your connection and try again."
+            }
+        }
+    }
+
+    private func row(_ art: URL?, _ title: String, _ subtitle: String, busy: Bool) -> some View {
+        HStack(spacing: 12) {
+            AsyncImage(url: art) { img in
+                img.resizable().scaledToFill()
+            } placeholder: {
+                Color.gray.opacity(0.25).overlay(Image(systemName: "music.note").foregroundStyle(.secondary))
+            }
+            .frame(width: 48, height: 48)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(.primary).lineLimit(1)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if busy { ProgressView() }
+        }
+        .contentShape(Rectangle())
     }
 }

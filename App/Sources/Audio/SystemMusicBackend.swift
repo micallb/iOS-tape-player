@@ -1,8 +1,8 @@
 import MediaPlayer
 import QuartzCore
 
-/// Plays songs from the user's music library (including Apple Music downloads) through
-/// the system player. Audio is rendered by iOS, so tape effects can't be applied — the
+/// Plays songs from the user's music library, or streams them from the Apple Music
+/// catalogue by their store IDs, through the system player. Audio is rendered by iOS, so tape effects can't be applied — the
 /// deck still provides the mechanics, reels, sounds and visuals.
 final class SystemMusicBackend: TapeBackend {
     var onMusicFinished: (() -> Void)?
@@ -11,6 +11,13 @@ final class SystemMusicBackend: TapeBackend {
 
     private let player = MPMusicPlayerController.applicationQueuePlayer
     private var items: [MPMediaItem?] = []
+    private var storeIDs: [String?] = []
+    /// A tape made from the catalogue: the queue is built from store IDs and streams.
+    private var streaming = false
+    /// Waiting for a streamed queue to buffer; the reels hold still meanwhile.
+    private var starting = false
+    private var startRequested: CFTimeInterval = 0
+    private var request = 0
     private var queueToTrack: [Int] = []
     private var durations: [Double] = []
     private var starts: [Double] = []
@@ -37,24 +44,34 @@ final class SystemMusicBackend: TapeBackend {
     func load(tracks: [TrackRef]) -> [Double] {
         if isPlaying { player.pause() }
         isPlaying = false
+        starting = false
+        request += 1
         items = tracks.map { t in t.persistentID.flatMap(SystemMusicBackend.item(for:)) }
+        storeIDs = tracks.map { t in t.storeID.flatMap { $0.isEmpty ? nil : $0 } }
+        streaming = items.allSatisfy { $0 == nil } && storeIDs.contains { $0 != nil }
         durations = zip(tracks, items).map { t, item in
             if let d = item?.playbackDuration, d > 0 { return d }
             return t.duration
         }
         var run = 0.0
         starts = durations.map { d in defer { run += d }; return run }
-        queueToTrack = items.indices.filter { items[$0] != nil }
-        let queue = items.compactMap { $0 }
-        if !queue.isEmpty {
-            player.setQueue(with: MPMediaItemCollection(items: queue))
+        if streaming {
+            queueToTrack = [] // built when it plays, from the song it starts on
+        } else {
+            queueToTrack = items.indices.filter { items[$0] != nil }
+            let queue = items.compactMap { $0 }
+            if !queue.isEmpty {
+                player.setQueue(with: MPMediaItemCollection(items: queue))
+            }
         }
         pausedAt = 0
         lastPosition = 0
         return durations
     }
 
-    func play(at t: Double) {
+    func play(at requested: Double) {
+        let t = requested.isFinite ? max(0, requested) : 0
+        if streaming { stream(at: t); return }
         guard let idx = durations.indices.first(where: { t < starts[$0] + durations[$0] - 0.05 && items[$0] != nil }),
               let item = items[idx] else {
             pausedAt = t
@@ -73,7 +90,70 @@ final class SystemMusicBackend: TapeBackend {
         isPlaying = true
     }
 
+    /// Queue the catalogue songs from the one under the head onwards, let them buffer,
+    /// then roll from the exact point on the tape.
+    private func stream(at t: Double) {
+        guard let idx = durations.indices.first(where: { t < starts[$0] + durations[$0] - 0.05 && storeIDs[$0] != nil }) else {
+            pausedAt = t
+            isPlaying = false
+            return
+        }
+        let offset = t > starts[idx] ? t - starts[idx] : 0
+        let from = Array(idx..<durations.count).filter { storeIDs[$0] != nil }
+        queueToTrack = from
+        player.setQueue(with: MPMusicPlayerStoreQueueDescriptor(storeIDs: from.compactMap { storeIDs[$0] }))
+        request += 1
+        let r = request
+        let start = starts[idx] + offset
+        pausedAt = start
+        lastPosition = start
+        isPlaying = true
+        starting = true
+        startRequested = CACurrentMediaTime()
+        player.prepareToPlay { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self, r == self.request, self.isPlaying else { return }
+                self.starting = false
+                if let error {
+                    self.isPlaying = false
+                    let e = error as NSError
+                    if !(e.domain == MPError.errorDomain && e.code == MPError.cancelled.rawValue) {
+                        SystemMusicBackend.report(e)
+                        self.onExternalPause?()
+                    }
+                    return
+                }
+                self.player.play()
+                if offset > 0.5 { self.player.currentPlaybackTime = offset }
+                self.anchor(start)
+                self.startedAt = Date()
+                self.lastPoll = CACurrentMediaTime()
+            }
+        }
+    }
+
+    private static func report(_ e: NSError) {
+        var text = "Apple Music couldn't play this tape"
+        if e.domain == MPError.errorDomain {
+            switch MPError.Code(rawValue: e.code) ?? .unknown {
+            case .permissionDenied: text = "Allow Spindle into Media & Apple Music in Settings to play this tape"
+            case .cloudServiceCapabilityMissing: text = "Playing from Apple Music needs an Apple Music subscription"
+            case .networkConnectionFailed, .requestTimedOut: text = "Can't reach Apple Music right now"
+            case .notFound: text = "This album isn't in Apple Music in your country"
+            default: break
+            }
+        }
+        NotificationCenter.default.post(name: .appleMusicProblem, object: text)
+    }
+
     func pause() {
+        if starting {
+            // Still buffering: forget the request so it doesn't start behind our back.
+            request += 1
+            starting = false
+            isPlaying = false
+            return
+        }
         pausedAt = position
         isPlaying = false
         player.pause()
@@ -92,7 +172,7 @@ final class SystemMusicBackend: TapeBackend {
     }
 
     var position: Double {
-        guard isPlaying else { return pausedAt }
+        guard isPlaying, !starting else { return pausedAt }
         return min(total, anchorPos + (CACurrentMediaTime() - anchorTime))
     }
 
@@ -107,6 +187,17 @@ final class SystemMusicBackend: TapeBackend {
     func tick() {
         guard isPlaying else { return }
         let now = CACurrentMediaTime()
+        if starting {
+            if now - startRequested > 25 {
+                // Never came back from buffering.
+                request += 1
+                starting = false
+                isPlaying = false
+                SystemMusicBackend.report(NSError(domain: MPError.errorDomain, code: MPError.requestTimedOut.rawValue, userInfo: nil))
+                onExternalPause?()
+            }
+            return
+        }
         guard now - lastPoll >= 1.0 else { return }
         lastPoll = now
         guard Date().timeIntervalSince(startedAt) > 1.2 else { return }
@@ -136,7 +227,9 @@ final class SystemMusicBackend: TapeBackend {
     func levels() -> (Float, Float)? { nil }
 
     func unload() {
+        request += 1
         if isPlaying { player.stop() }
         isPlaying = false
+        starting = false
     }
 }

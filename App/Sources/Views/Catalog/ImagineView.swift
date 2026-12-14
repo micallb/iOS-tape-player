@@ -26,6 +26,7 @@ struct ImagineView: View {
                         }
                         .frame(width: 64, height: 64)
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .allowsHitTesting(false)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(tape.title).font(.headline)
                             Text(tape.artist).foregroundStyle(.secondary)

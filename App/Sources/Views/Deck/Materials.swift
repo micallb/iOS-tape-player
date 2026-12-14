@@ -14,7 +14,7 @@ struct BodySurface: View {
             switch material {
             case .brushed, .anodized:
                 if let name = skin, let img = Skin.image(name) {
-                    Color.clear.overlay(Image(uiImage: img).resizable().scaledToFill())
+                    Color.clear.overlay(Image(uiImage: img).resizable().scaledToFill().allowsHitTesting(false)).clipped()
                     if material == .anodized { color.opacity(0.35).blendMode(.color) }
                 } else {
                     Image(uiImage: Texture.brushedMetal())

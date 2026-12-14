@@ -46,7 +46,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UIApplicationSupportsIndirectInputEvents: true
         UIStatusBarStyle: UIStatusBarStyleLightContent
-        NSAppleMusicUsageDescription: Spindle can turn albums and playlists from your music library into cassettes.
+        NSAppleMusicUsageDescription: Spindle turns albums and playlists from your music library and Apple Music into cassettes.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

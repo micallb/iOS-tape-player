@@ -341,6 +341,7 @@ struct TapeSpine: View {
                 SpineCard(tape: tape, width: geo.size.width, height: h)
                     .padding(.vertical, h * 0.14)
                     .padding(.horizontal, h * 0.1)
+                    .allowsHitTesting(false)
                 // Clear case edge: two ridges, a highlight that follows tilt, dark ends.
                 VStack(spacing: 0) {
                     LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.12)], startPoint: .top, endPoint: .bottom).frame(height: h * 0.12)
@@ -371,6 +372,8 @@ struct TapeSpine: View {
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.white.opacity(0.18), lineWidth: 0.8))
         }
+        // Exactly the case's own rectangle answers touches — nothing that spills past it.
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(tape.title) by \(tape.artist)\(loaded ? ", in the deck" : "")")
         .accessibilityAddTraits(.isButton)
@@ -387,7 +390,7 @@ private struct SpineCard: View {
     var body: some View {
         let h = height
         let pal = library.palette(for: tape)
-        if let scan = library.originalImage(for: tape, "Spine") {
+        if let scan = library.spineImage(for: tape) {
             let vertical = scan.size.height > scan.size.width
             Color.clear.overlay(
                 Image(uiImage: scan).resizable()
@@ -488,6 +491,7 @@ private struct TapeList: View {
                     }
                     .frame(width: 46, height: 46)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .allowsHitTesting(false)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tape.title).font(.body.weight(.semibold)).lineLimit(1)
                         Text([tape.artist, "\(tape.allTracks.count) songs", tape.lengthName].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -536,6 +540,7 @@ struct TapeCaseView: View {
                     Image(uiImage: scan).resizable().scaledToFill()
                         .frame(width: w, height: h)
                         .clipped()
+                        .allowsHitTesting(false)
                 } else {
                     VStack(spacing: 0) {
                         ZStack {
@@ -547,6 +552,7 @@ struct TapeCaseView: View {
                         }
                         .frame(width: w, height: w)
                         .clipped()
+                        .allowsHitTesting(false)
                         CaseCardText(tape: tape, w: w, pal: pal)
                     }
                 }
@@ -584,6 +590,7 @@ struct TapeCaseView: View {
                 }
             }
         }
+        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .shadow(color: .black.opacity(0.6), radius: 12, y: 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(tape.title) by \(tape.artist)\(loaded ? ", in the deck" : "")")
@@ -698,7 +705,7 @@ struct CatalogBackground: View {
         Color.black
             .overlay {
                 if let skin = Skin.image("browser_surface") {
-                    Image(uiImage: skin).resizable().scaledToFill()
+                    Image(uiImage: skin).resizable().scaledToFill().allowsHitTesting(false)
                 } else {
                     // Scaled to whatever it covers, so on the opened Duo one pool of light
                     // falls across both halves and the fold.

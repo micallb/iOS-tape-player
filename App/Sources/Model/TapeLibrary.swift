@@ -172,6 +172,22 @@ final class TapeLibrary {
         return nil
     }
 
+    /// The spine of the tape's J-card. A scan of just the spine is used as it is; an
+    /// unfolded J-card (flap 15 mm | spine 12.5 mm | panel 63.5 mm) gives up its spine strip.
+    func spineImage(for tape: Tape?) -> UIImage? {
+        guard let hit = tape?.original?.images.first(where: { $0.types.contains("Spine") }) else { return nil }
+        guard hit.types.contains("Liner") else { return image(named: hit.file) }
+        let key = hit.file + "#spine"
+        if let img = cached(key) { return img }
+        guard let spread = image(named: hit.file), let cg = spread.cgImage else { return nil }
+        let w = CGFloat(cg.width), h = CGFloat(cg.height)
+        let strip = CGRect(x: w * 15 / 91, y: 0, width: w * 12.5 / 91, height: h).integral
+        guard strip.width >= 2, let cut = cg.cropping(to: strip) else { return nil }
+        let img = UIImage(cgImage: cut, scale: spread.scale, orientation: spread.imageOrientation)
+        cache(img, key)
+        return img
+    }
+
     @ObservationIgnored private var paletteCache: [String: TapePalette] = [:]
 
     /// Colours taken from the tape's artwork, for printed labels and J-card spines.

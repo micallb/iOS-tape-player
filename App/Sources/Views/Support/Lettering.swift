@@ -59,7 +59,7 @@ struct BlankCardStock: View {
     var body: some View {
         if let photo = Skin.image("jcard_blank") {
             // Pinned to the top so the printed red rule along the card's edge always shows.
-            Color.clear.overlay(alignment: .top) { Image(uiImage: photo).resizable().scaledToFill() }.clipped()
+            Color.clear.overlay(alignment: .top) { Image(uiImage: photo).resizable().scaledToFill().allowsHitTesting(false) }.clipped()
         } else {
             drawn
         }

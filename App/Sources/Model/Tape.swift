@@ -15,8 +15,10 @@ struct TrackRef: Codable, Identifiable, Hashable {
     var duration: Double
     var fileName: String?
     var persistentID: UInt64?
+    /// Apple Music catalogue ID: the song streams with the listener's subscription.
+    var storeID: String?
 
-    var isLibraryItem: Bool { persistentID != nil }
+    var isLibraryItem: Bool { persistentID != nil || storeID != nil }
 }
 
 enum TapeSource: String, Codable {

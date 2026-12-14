@@ -154,11 +154,12 @@ struct JCardUnfolded: View {
             pal.background
             VStack(spacing: 0) {
                 if let scan = library.originalImage(for: tape, "Front") {
-                    Color.clear.overlay(Image(uiImage: scan).resizable().scaledToFill()).clipped()
+                    Color.clear.overlay(Image(uiImage: scan).resizable().scaledToFill().allowsHitTesting(false)).clipped()
                 } else if let art = library.artwork(for: tape) {
                     Image(uiImage: art).resizable().scaledToFill()
                         .frame(maxHeight: .infinity)
                         .clipped()
+                        .allowsHitTesting(false)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tape.artist.uppercased()).font(.system(size: 13, weight: .black))
                         Text(tape.title).font(.system(size: 11, weight: .semibold))

@@ -163,7 +163,7 @@ private struct CrateFront: View {
                                   startPoint: .top, endPoint: .bottom)
         ZStack {
             if let photo = Skin.image("crate_front") {
-                Color.clear.overlay(Image(uiImage: photo).resizable().scaledToFill()).clipped()
+                Color.clear.overlay(Image(uiImage: photo).resizable().scaledToFill().allowsHitTesting(false)).clipped()
             } else {
                 drawn(wood)
             }
