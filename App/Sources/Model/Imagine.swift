@@ -116,7 +116,7 @@ enum Imagine {
         let title = Originals.cleanTitle(tape.original?.title ?? tape.title)
         let artist = tape.original?.artist ?? tape.artist
         let zip = packageName(tape)
-        let pictures = "front.png, inside.png, label.png, photo.png, studio.png" + (insert ? " and insert.png" : "")
+        let pictures = "front.png, inside.png, spine.png, label.png, photo.png, studio.png" + (insert ? " and insert.png" : "")
         return """
         \(dossierPrompt(tape, title: title, artist: artist))
 
@@ -135,6 +135,10 @@ enum Imagine {
         inside.png: J-CARD UNFOLDED, landscape 1536×1024. The back flap, spine and inside fold-out side by side \
         with fold lines: the full tracklist split into Side A and Side B as in your JSON, credits, label logo, \
         catalogue number, ℗/© lines, noise-reduction and tape-type marks. Fills the whole frame.
+        spine.png: J-CARD SPINE, landscape 1536×1024. Only the spine strip of the J-card, laid flat horizontally \
+        and centred: one long thin strip about eight times as long as it is tall, spanning the full width, its \
+        text reading left to right as printed on the spine (artist, title, catalogue number, label logo), on a \
+        flat pure magenta #FF00FF background above and below.
         label.png: SHELL LABEL, square 1024×1024. The paper label stuck on the cassette shell, laid flat and \
         centred, about twice as wide as it is tall, filling the full width, on a flat pure magenta #FF00FF \
         background above and below. Keep a plain dark rounded band across its middle (about the middle 60% of \
@@ -248,12 +252,13 @@ enum Imagine {
     /// Dress `tape` from ChatGPT's files: pictures sorted by name (front, inside, label,
     /// insert), any unnamed ones by shape. Nil when there's nothing usable.
     static func apply(_ files: [String: Data], to tape: Tape, library: TapeLibrary) -> Tape? {
-        var front: UIImage?, inside: UIImage?, label: UIImage?, insert: UIImage?, photo: UIImage?, studio: UIImage?
+        var front: UIImage?, inside: UIImage?, spine: UIImage?, label: UIImage?, insert: UIImage?, photo: UIImage?, studio: UIImage?
         var loose: [UIImage] = []
         for (name, data) in files.sorted(by: { $0.key < $1.key }) {
             let n = (name as NSString).lastPathComponent.lowercased()
             guard !name.lowercased().contains("__macosx"), !n.hasPrefix("."), let img = UIImage(data: data) else { continue }
-            if n.contains("front") || n.contains("cover") { front = img }
+            if n.contains("spine") { spine = img }
+            else if n.contains("front") || n.contains("cover") { front = img }
             else if n.contains("inside") || n.contains("unfold") || n.contains("liner") || n.contains("spread") { inside = img }
             else if n.contains("label") || n.contains("shell") { label = img }
             else if n.contains("studio") || n.contains("session") { studio = img }
@@ -272,7 +277,7 @@ enum Imagine {
         let d = details(in: files)
         guard d != nil || front != nil || inside != nil || label != nil else { return nil }
         let images = saveImported(tape, front: front, inside: inside, label: label, insert: insert,
-                                  photo: photo, studio: studio, library: library)
+                                  photo: photo, studio: studio, spine: spine, library: library)
         if pendingTape == tape.id { pendingTape = nil }
         return assemble(tape, details: d ?? [:], images: images, library: library)
     }
@@ -286,7 +291,8 @@ enum Imagine {
 
     /// Save pictures made elsewhere (ChatGPT) as an imagined release's images.
     static func saveImported(_ tape: Tape, front: UIImage?, inside: UIImage?, label: UIImage?, insert: UIImage?,
-                             photo: UIImage? = nil, studio: UIImage? = nil, library: TapeLibrary) -> [OriginalImage] {
+                             photo: UIImage? = nil, studio: UIImage? = nil, spine: UIImage? = nil,
+                             library: TapeLibrary) -> [OriginalImage] {
         var out: [OriginalImage] = []
         let stamp = Int(Date().timeIntervalSince1970)
         func keep(_ img: UIImage?, _ types: [String], _ comment: String) {
@@ -296,7 +302,13 @@ enum Imagine {
             }
         }
         keep(front, ["Front"], "Imagined J-card front")
-        keep(inside, ["Liner", "Spine", "Back"], "Imagined J-card, unfolded")
+        keep(inside, ["Liner", "Back"], "Imagined J-card, unfolded")
+        // The spine strip, cut from its magenta sheet; kept only if it came out spine-shaped.
+        let strip = spine.map { trimMagenta($0) ?? $0 }.flatMap { s -> UIImage? in
+            let w = s.size.width, h = s.size.height
+            return min(w, h) > 0 && max(w, h) / min(w, h) >= 4 ? s : nil
+        }
+        keep(strip, ["Spine"], "Imagined J-card spine")
         keep(label.flatMap { cropToLabel(trimMagenta($0) ?? $0) }, ["Label"], "Imagined cassette label")
         keep(insert, ["Booklet"], "Imagined insert")
         keep(photo, ["Photo"], "The band, as on the insert")
