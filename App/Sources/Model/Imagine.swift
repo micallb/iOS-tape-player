@@ -80,13 +80,15 @@ enum Imagine {
           "shell": one of [\(shells)], the shell colour of that cassette,
           "sides": {"A": [song titles], "B": [song titles]}  (use the titles exactly as listed above, \
         every song once, split the way the original LP/cassette sides were),
-          "design": "2-3 sentences of art direction for the whole package",
-          "typography": "the typefaces and lettering style",
-          "palette": "colours, paper and print finish",
-          "front": "what the J-card front panel shows and how it's laid out",
-          "inside": "what the inside fold-out and back flap show (photos, credits, thanks, notes)",
-          "label": "how the shell's paper label is designed",
-          "insert": "an extra insert a fan might have found in the case",
+          "design": "1-2 plain sentences: how this label's cassettes of that year were actually laid out \
+        (their standard J-card template: where the cover art sat, the title strip, logo and catalogue number)",
+          "typography": "the one or two ordinary typefaces that label's printer used (e.g. Helvetica, Futura, \
+        Univers, Times, a typewriter face), no display lettering unless it's on the album cover itself",
+          "palette": "the one or two flat ink colours of the cassette's own printing, and the card stock",
+          "front": "the album cover reduced to fit the J-card, and what the label's template added",
+          "inside": "what's typeset on the reverse of the card: tracklist, credits, small print",
+          "shellLabel": "the shell label as that label printed them: inks, paper colour, what text sits where",
+          "insert": "a plain paper insert from the case: a label catalogue, fan-club slip or mail-order form",
           "credits": "the credits as printed inside, one per line: musicians and instruments, producer, \
         engineer, studio, mastering, design, photography",
           "recording": {"studio": "where", "dates": "when", "producer": "who", "engineer": "who", \
@@ -126,32 +128,49 @@ enum Imagine {
 
         STEP 1, the details: write that JSON, and add one more key to it: "spindle_tape": "\(tape.id.uuidString)".
 
-        STEP 2, the pictures: make these images of this cassette's printed parts. Each must look like a genuine \
-        printed item from its year, scanned flat at high resolution: offset-print texture, slight ink \
-        misregistration, real paper fibre, crisp trimmed edges, faint age. Straight-on, no perspective, no \
-        mock-up, no hands, no table. Spell every word exactly. Reproduce the attached artwork faithfully wherever \
-        the cover art appears.
-        front.png: J-CARD FRONT, portrait 1024×1536. The front panel of the J-card, filling the whole frame.
-        inside.png: J-CARD UNFOLDED, landscape 1536×1024. The back flap, spine and inside fold-out side by side \
-        with fold lines: the full tracklist split into Side A and Side B as in your JSON, credits, label logo, \
-        catalogue number, ℗/© lines, noise-reduction and tape-type marks. Fills the whole frame.
-        spine.png: J-CARD SPINE, landscape 1536×1024. Only the spine strip of the J-card, laid flat horizontally \
-        and centred: one long thin strip about eight times as long as it is tall, spanning the full width, its \
-        text reading left to right as printed on the spine (artist, title, catalogue number, label logo), on a \
-        flat pure magenta #FF00FF background above and below.
-        label.png: SHELL LABEL, square 1024×1024. The paper label stuck on the cassette shell, laid flat and \
+        STEP 2, the pictures. These must be indistinguishable from scans of a real, ordinary, mass-produced \
+        cassette from that year, made cheaply by the label's art department to its standard template. Think \
+        like a collector with the real thing on a flatbed scanner, not like an illustrator. If a real cassette \
+        edition exists, follow its actual design as closely as you know it.
+        How real cassette printing looks: flat areas of one to four process inks on thin matte card; one or \
+        two ordinary typefaces set small and plain, left-aligned or centred like a printer would; lots of empty \
+        space; the album cover art simply reduced and cropped to fit; nothing decorative that wasn't on the \
+        album cover. Scanned flat and square-on, evenly lit, sharp, true colour, clean and well kept.
+        Never: glow, neon, gradients, chrome, bevels, drop shadows, outlines on text, lens flare, sunsets, \
+        grids, scan lines, cosmic or fantasy imagery, ornate frames, badges or seals, painterly or 3D-rendered \
+        or hyper-detailed illustration, cinematic lighting, vignettes, sepia or "vintage" filters, heavy \
+        grunge, stains, creases, torn edges, collage clutter, and no text beyond what's listed below: no \
+        slogans, taglines, quotes, stickers, fake barcodes, filler or gibberish. Spell every word exactly; \
+        fewer, larger words beat a misspelled paragraph, so leave something out rather than garble it.
+        front.png: J-CARD FRONT, portrait 1024×1536, filling the frame. The attached album artwork, \
+        reproduced exactly as it is (same image, same colours, same lettering; don't repaint, extend or \
+        improve it), reduced to fit the panel the way that label did it, usually with a plain strip or margin \
+        carrying the artist and title in the label's standard type, the label's logo, and maybe a small \
+        format or Dolby mark. If no artwork is attached, a plain typographic cover in the label's house style.
+        inside.png: J-CARD REVERSE, landscape 1536×1024, filling the frame. The back of the whole card laid \
+        flat with faint fold lines (flap, spine, panel): typeset text on plain card in one or two inks. Side A \
+        and Side B song titles exactly as in your JSON with their times, a short credits block, label logo, \
+        catalogue number, ℗/© line, Dolby and tape-type marks. No pictures besides a logo.
+        spine.png: J-CARD SPINE, landscape 1536×1024. Only the spine strip, laid flat horizontally and \
+        centred: one long thin strip about eight times as long as it is tall, spanning the full width, \
+        printed like the front's title strip: artist, title and catalogue number in one line of the label's \
+        type, reading left to right, maybe the logo, on a flat pure magenta #FF00FF background above and below.
+        label.png: SHELL LABEL, square 1024×1024. The paper label from the cassette shell, laid flat and \
         centred, about twice as wide as it is tall, filling the full width, on a flat pure magenta #FF00FF \
-        background above and below. Keep a plain dark rounded band across its middle (about the middle 60% of \
-        the width and 35% of the height) where the cassette's window is punched; artist, title and label logo \
-        above it, small print below. No side letter, no shell, no screws, no reels.
-        photo.png: BAND PHOTO, landscape 1536×1024. A photograph as printed on the original's insert, in the \
-        photographic style of its year (film stock, grain, light, fashion, setting): the band together in their \
-        era. If you can't depict the real members, photograph their world instead: their instruments and amps \
-        set up on a small stage or in a rehearsal room, no people.
-        studio.png: IN THE STUDIO, landscape 1536×1024. A candid period snapshot from the sessions as described \
-        in your "recording": the control room or live room, the desk, the tape machine, the instruments, \
-        cables, coffee cups, handwritten track sheets taped up. No identifiable faces.
-        \(insert ? "insert.png: INSERT, portrait 1024×1536. An extra paper insert from the case (fold-out poster, fan-club slip or label catalogue of the era; no lyrics), filling the frame." : "")
+        background above and below. Printed like real shell labels: white or one paper colour, one or two \
+        inks, small plain type. Keep a plain band across its middle (about the middle 60% of the width and \
+        35% of the height) where the window is punched; artist, title and label logo above it, catalogue \
+        number and ℗ line below. No side letter, no shell, no screws, no reels.
+        photo.png: BAND PHOTO, landscape 1536×1024. An ordinary photograph of the period as printed small on \
+        an insert: real film grain and colour of the year, on-camera flash or available light, imperfect \
+        framing, plain everyday setting; not a glamour shoot, no dramatic lighting or shallow-focus bokeh. \
+        Don't depict the real members: show their world instead, instruments and amps set up in a rehearsal \
+        room or on a small stage, no people.
+        studio.png: IN THE STUDIO, landscape 1536×1024. A candid snapshot from the sessions in your \
+        "recording": the control room or live room as it really looked then, the desk, the tape machine, \
+        instruments, cables, coffee cups, track sheets taped up; everyday mess, available light, period film. \
+        No identifiable faces.
+        \(insert ? "insert.png: INSERT, portrait 1024×1536, filling the frame. A plain paper insert from the case (the label's catalogue of other releases, a fan-club slip or a mail-order form), typeset like the inside of the card; no lyrics." : "")
 
         STEP 3, the package: with Python, put details.json (the JSON from step 1) and \(pictures) (the \
         pictures from step 2, full resolution, exactly those file names) into ONE zip file named \(zip), and \
