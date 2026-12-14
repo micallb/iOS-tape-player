@@ -269,7 +269,11 @@ final class DeckController {
         persist()
         backend?.unload()
         backend = nil
-        let t = library.tape(newTape.id) ?? newTape
+        var t = library.tape(newTape.id) ?? newTape
+        if !silent {
+            t.lastPlayed = Date()
+            library.update(t)
+        }
         tape = t
         faceUp = t.faceUp
         direction = t.reversed ? .reverse : .forward

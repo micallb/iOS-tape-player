@@ -648,6 +648,8 @@ enum Objects3D {
         key.shadowRadius = 14
         key.shadowSampleCount = 24
         key.shadowMapSize = CGSize(width: 2048, height: 2048)
+        // Enough bias that moving surfaces don't streak with shadow acne.
+        key.shadowBias = 5
         key.automaticallyAdjustsShadowProjection = false
         key.orthographicScale = 300
         key.zNear = 1
@@ -689,13 +691,13 @@ enum Objects3D {
     }
 
     /// A camera with a normal lens's perspective and soft contact shadows in the corners.
-    static func camera(fieldOfView: CGFloat = 30) -> SCNNode {
+    static func camera(fieldOfView: CGFloat = 30, occlusion: Bool = true) -> SCNNode {
         let cam = SCNCamera()
         cam.fieldOfView = fieldOfView
         cam.zNear = 1
         cam.zFar = 3000
         cam.wantsHDR = false
-        cam.screenSpaceAmbientOcclusionIntensity = 0.8
+        cam.screenSpaceAmbientOcclusionIntensity = occlusion ? 0.8 : 0
         cam.screenSpaceAmbientOcclusionRadius = 5
         cam.screenSpaceAmbientOcclusionBias = 0.03
         let n = SCNNode()
@@ -734,6 +736,17 @@ enum Objects3D {
 
     // MARK: materials
 
+    /// Mipmapped, anisotropic sampling, so printing and texture seen small or at an
+    /// angle stay steady instead of shimmering into lines as things move.
+    static func smooth(_ m: SCNMaterial) {
+        for p in [m.diffuse, m.normal, m.roughness] {
+            p.mipFilter = .linear
+            p.minificationFilter = .linear
+            p.magnificationFilter = .linear
+            p.maxAnisotropy = 8
+        }
+    }
+
     static func plastic(_ color: UIColor, roughness: CGFloat) -> SCNMaterial {
         let m = SCNMaterial()
         m.lightingModel = .physicallyBased
@@ -759,6 +772,7 @@ enum Objects3D {
         m.normal.wrapS = .repeat
         m.normal.wrapT = .repeat
         m.normal.contentsTransform = SCNMatrix4MakeScale(14, 9, 1)
+        smooth(m)
         return m
     }
 
@@ -829,6 +843,7 @@ enum Objects3D {
         m.normal.wrapS = .repeat
         m.normal.wrapT = .repeat
         m.normal.contentsTransform = SCNMatrix4MakeScale(3, 3, 1)
+        smooth(m)
         return m
     }
 
@@ -947,6 +962,7 @@ enum Objects3D {
         face.normal.wrapS = .repeat
         face.normal.wrapT = .repeat
         face.normal.contentsTransform = SCNMatrix4MakeScale(8, 12, 1)
+        smooth(face)
         let edge = plastic(UIColor(white: 0.9, alpha: 1), roughness: 0.95)
         let backing = plastic(fill.withAlphaComponent(1), roughness: 0.9)
         // SCNBox: front, right, back, left, top, bottom.

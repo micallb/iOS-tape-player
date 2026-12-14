@@ -171,6 +171,8 @@ struct Tape: Codable, Identifiable, Hashable {
     var ink: InkStyle = .typewriter
     var artworkFile: String?
     var created = Date()
+    /// When it was last put in the deck.
+    var lastPlayed: Date?
     /// The real cassette edition this tape is modelled on, if one was found.
     var original: OriginalRelease?
     /// Set once the original-cassette lookup has run, found or not.

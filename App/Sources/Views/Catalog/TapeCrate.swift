@@ -145,6 +145,7 @@ private struct CrateView: UIViewRepresentable {
         v.backgroundColor = .clear
         v.isOpaque = false
         v.antialiasingMode = .multisampling4X
+        v.isJitteringEnabled = true
         v.preferredFramesPerSecond = 60
         v.rendersContinuously = false
         stage.attach(v)
@@ -193,7 +194,8 @@ final class CrateStage {
 
     init() {
         scene = Objects3D.baseScene(floorY: -6.5)
-        camera = Objects3D.camera(fieldOfView: 30)
+        // No screen-space occlusion here: it crawls in bands over cases on the move.
+        camera = Objects3D.camera(fieldOfView: 30, occlusion: false)
         Pose.looking(from: SCNVector3(0, 320, 232), at: SCNVector3(0, 62, -30)).apply(to: camera)
         scene.rootNode.addChildNode(camera)
         scene.rootNode.addChildNode(shelf)
@@ -370,6 +372,7 @@ final class CrateStage {
         m.metalness.contents = 0.0
         m.clearCoat.contents = 1.0
         m.clearCoatRoughness.contents = 0.07
+        Objects3D.smooth(m)
         return m
     }
 

@@ -178,12 +178,15 @@ enum Imagine {
         and Side B song titles exactly as in your JSON with their times, a short credits block, label logo, \
         catalogue number, ℗/© line, Dolby and tape-type marks. No pictures besides the real logos.
         spine.png: J-CARD SPINE, landscape 1536×1024. Only the spine strip, laid flat horizontally and \
-        centred: one long thin strip about eight times as long as it is tall, spanning the full width, \
-        printed like the front's title strip: artist, title and catalogue number in one line of the label's \
-        type, reading left to right, maybe the logo, on a flat pure magenta #FF00FF background above and below.
+        centred: one long thin strip about eight times as long as it is tall, about 90% of the picture's \
+        width, with flat pure magenta #FF00FF showing on all four sides of it (above, below and beyond both \
+        ends). Printed like the front's title strip: artist, title and catalogue number in one line of the \
+        label's type, reading left to right, maybe the logo. Keep every letter well inside the strip: a \
+        clear margin of plain card before the first word and after the last, nothing touching or running \
+        off either end. Shorten the title rather than squeeze it.
         label.png: SHELL LABEL, square 1024×1024. The paper label from the cassette shell, laid flat and \
-        centred, about twice as wide as it is tall, filling the full width, on a flat pure magenta #FF00FF \
-        background above and below. Printed like real shell labels: white or one paper colour, one or two \
+        centred, about twice as wide as it is tall, about 90% of the picture's width, on a flat pure magenta \
+        #FF00FF background showing on all four sides, every word well inside the label's edges. Printed like real shell labels: white or one paper colour, one or two \
         inks, small plain type. Keep a plain band across its middle (about the middle 60% of the width and \
         35% of the height) where the window is punched; artist, title and label logo above it, catalogue \
         number and ℗ line below. No side letter, no shell, no screws, no reels.

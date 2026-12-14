@@ -23,6 +23,75 @@ enum BrowserMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// How the tapes are put in order, in every view.
+enum TapeSort: String, CaseIterable, Identifiable {
+    case shelf, added, played, title, artist, year, length
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .shelf: "Shelf order"
+        case .added: "Recently added"
+        case .played: "Recently played"
+        case .title: "Title"
+        case .artist: "Artist"
+        case .year: "Year"
+        case .length: "Length"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .shelf: "books.vertical"
+        case .added: "calendar.badge.plus"
+        case .played: "clock.arrow.circlepath"
+        case .title: "textformat"
+        case .artist: "person"
+        case .year: "calendar"
+        case .length: "timer"
+        }
+    }
+
+    /// The tapes in this order (or its reverse).
+    func sorted(_ tapes: [Tape], reversed: Bool) -> [Tape] {
+        func words(_ s: String) -> String {
+            var t = s.trimmingCharacters(in: .whitespaces)
+            for article in ["the ", "a ", "an "] where t.lowercased().hasPrefix(article) {
+                t = String(t.dropFirst(article.count))
+                break
+            }
+            return t
+        }
+        func asc(_ a: String, _ b: String) -> ComparisonResult { a.localizedStandardCompare(b) }
+        let out: [Tape]
+        switch self {
+        case .shelf:
+            out = tapes
+        case .added:
+            out = tapes.sorted { $0.created > $1.created }
+        case .played:
+            out = tapes.sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
+        case .title:
+            out = tapes.sorted { asc(words($0.title), words($1.title)) == .orderedAscending }
+        case .artist:
+            out = tapes.sorted { a, b in
+                let c = asc(words(a.artist), words(b.artist))
+                if c != .orderedSame { return c == .orderedAscending }
+                let ya = a.original?.year ?? "9999", yb = b.original?.year ?? "9999"
+                if ya != yb { return ya < yb }
+                return asc(words(a.title), words(b.title)) == .orderedAscending
+            }
+        case .year:
+            out = tapes.sorted { a, b in
+                let ya = a.original?.year ?? "9999", yb = b.original?.year ?? "9999"
+                if ya != yb { return ya < yb }
+                return asc(words(a.artist), words(b.artist)) == .orderedAscending
+            }
+        case .length:
+            out = tapes.sorted { $0.allTracks.reduce(0) { $0 + $1.duration } < $1.allTracks.reduce(0) { $0 + $1.duration } }
+        }
+        return reversed ? out.reversed() : out
+    }
+}
+
 /// Your tapes: a rack of spines to pull from, a crate of cases to flick through, or a
 /// plain list. Tap (or drag onto the player) to load.
 struct CatalogView: View {
@@ -33,6 +102,8 @@ struct CatalogView: View {
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
     @AppStorage("browserMode") var mode: BrowserMode = .rack
+    @AppStorage("tapeSort") var sort: TapeSort = .shelf
+    @AppStorage("tapeSortReversed") var sortReversed = false
     @State var query = ""
     @State var focused: UUID?
     @State var showNew = false
@@ -42,6 +113,10 @@ struct CatalogView: View {
     @State var confirmDelete: Tape?
 
     private var filtered: [Tape] {
+        sort.sorted(matching, reversed: sortReversed)
+    }
+
+    private var matching: [Tape] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return library.tapes }
         return library.tapes.filter { t in
@@ -161,6 +236,24 @@ struct CatalogView: View {
             }
             .pickerStyle(.segmented)
             .frame(width: 210)
+            Menu {
+                Picker("Sort by", selection: $sort) {
+                    ForEach(TapeSort.allCases) { o in
+                        Label(o.name, systemImage: o.symbol).tag(o)
+                    }
+                }
+                Divider()
+                Toggle(isOn: $sortReversed) {
+                    Label("Reverse order", systemImage: "arrow.up.arrow.down")
+                }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 15, weight: .bold))
+                    .frame(width: 38, height: 38)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(sort == .shelf && !sortReversed ? 0.4 : 0.7)))
+                    .foregroundStyle(sort == .shelf && !sortReversed ? .white.opacity(0.9) : Color.orange)
+            }
+            .accessibilityLabel("Sort tapes: \(sort.name)")
             Button { showNew = true } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .bold))
@@ -392,12 +485,24 @@ struct SpineCard: View {
         let pal = library.palette(for: tape)
         if let scan = library.spineImage(for: tape) {
             let vertical = scan.size.height > scan.size.width
+            let long = vertical ? scan.size.height : scan.size.width
+            let short = max(1, vertical ? scan.size.width : scan.size.height)
+            // Close to the slot's shape: stretch the last few percent. Otherwise fit the
+            // whole strip (never cut its ends off) on the card's own colour.
+            let ratio = (long / short) / (width / max(1, h))
+            let stretch = ratio > 0.85 && ratio < 1.18
             Color.clear.overlay(
-                Image(uiImage: scan).resizable()
-                    .scaledToFill()
-                    .frame(width: vertical ? h : width, height: vertical ? width : h)
-                    .rotationEffect(.degrees(vertical ? -90 : 0))
+                Group {
+                    if stretch {
+                        Image(uiImage: scan).resizable()
+                    } else {
+                        Image(uiImage: scan).resizable().scaledToFit()
+                    }
+                }
+                .frame(width: vertical ? h : width, height: vertical ? width : h)
+                .rotationEffect(.degrees(vertical ? -90 : 0))
             )
+            .background(SpineEdge.color(scan))
             .clipped()
         } else if tape.label.isPrinted {
             HStack(spacing: 10) {
@@ -440,6 +545,39 @@ struct SpineCard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(BlankCardStock())
         }
+    }
+}
+
+/// The colour of a spine's card stock, from the edges of its picture, to fill around a
+/// strip that's fitted rather than cropped.
+enum SpineEdge {
+    private static let cache = NSCache<UIImage, UIColor>()
+
+    static func color(_ img: UIImage) -> Color {
+        if let c = cache.object(forKey: img) { return Color(uiColor: c) }
+        let w = 64, h = 8
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        var out = UIColor(white: 0.9, alpha: 1)
+        if let cg = img.cgImage,
+           let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                               space: CGColorSpaceCreateDeviceRGB(),
+                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            ctx.interpolationQuality = .medium
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            var r = 0, g = 0, b = 0, n = 0
+            for y in 0..<h {
+                for x in 0..<w where x < 2 || x >= w - 2 || y == 0 || y == h - 1 {
+                    let i = (y * w + x) * 4
+                    r += Int(px[i]); g += Int(px[i + 1]); b += Int(px[i + 2]); n += 1
+                }
+            }
+            if n > 0 {
+                out = UIColor(red: CGFloat(r) / CGFloat(n * 255), green: CGFloat(g) / CGFloat(n * 255),
+                              blue: CGFloat(b) / CGFloat(n * 255), alpha: 1)
+            }
+        }
+        cache.setObject(out, forKey: img)
+        return Color(uiColor: out)
     }
 }
 
