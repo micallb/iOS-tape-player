@@ -72,6 +72,121 @@ enum Podcasts {
         await shows(["id": String(id), "entity": "podcast"], path: "lookup").first
     }
 
+    // MARK: shared links
+
+    /// What a link shared from Apple Podcasts points at: a show, or one episode of it
+    /// (podcasts.apple.com/<country>/podcast/<name>/id<show>?i=<episode>).
+    struct Link: Equatable {
+        let show: Int
+        let episode: Int?
+        let country: String?
+        let page: URL
+
+        init?(_ url: URL) {
+            guard let host = url.host?.lowercased(), host.hasSuffix("podcasts.apple.com") || host.hasSuffix("itunes.apple.com"),
+                  let id = url.pathComponents.lazy.compactMap({ c -> Int? in
+                      guard c.hasPrefix("id") else { return nil }
+                      return Int(c.dropFirst(2))
+                  }).first else { return nil }
+            show = id
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            episode = items.first { $0.name == "i" }?.value.flatMap { Int($0) }
+            let first = url.pathComponents.dropFirst().first ?? ""
+            country = first.count == 2 ? first.lowercased() : nil
+            page = url
+        }
+
+        /// The first podcast link in whatever was shared (a link, or text with one in it).
+        static func find(in text: String) -> Link? {
+            if let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)), let l = Link(url) { return l }
+            guard let d = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
+            let ns = text as NSString
+            for m in d.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                if let url = m.url, let l = Link(url) { return l }
+            }
+            return nil
+        }
+    }
+
+    private struct EpisodeResponse: Decodable { let results: [EpisodeItem] }
+    private struct EpisodeItem: Decodable {
+        let wrapperType: String?
+        let kind: String?
+        let trackId: Int?
+        let trackName: String?
+        let episodeUrl: String?
+        let episodeGuid: String?
+        let releaseDate: String?
+        let trackTimeMillis: Double?
+        let description: String?
+        let artworkUrl600: String?
+    }
+
+    /// The show a shared link names.
+    static func resolveShow(_ link: Link) async -> Show? {
+        var query = ["id": String(link.show), "entity": "podcast"]
+        if let c = link.country { query["country"] = c }
+        return await shows(query, path: "lookup").first
+    }
+
+    /// The show a shared link names, and the episode to record: the one shared, or
+    /// the newest when the whole show was shared.
+    static func resolve(_ link: Link) async -> (show: Show, episode: Episode)? {
+        guard let show = await resolveShow(link) else { return nil }
+        let (feed, _) = await episodes(show.feedURL)
+        guard let wanted = link.episode else {
+            let newest = feed.max { ($0.published ?? .distantPast) < ($1.published ?? .distantPast) } ?? feed.first
+            return newest.map { (show, $0) }
+        }
+        // The directory knows the episode by number; the feed by its guid and title.
+        var c = URLComponents(string: "https://itunes.apple.com/lookup")
+        c?.queryItems = [URLQueryItem(name: "id", value: String(link.show)),
+                         URLQueryItem(name: "entity", value: "podcastEpisode"),
+                         URLQueryItem(name: "limit", value: "200")]
+            + (link.country.map { [URLQueryItem(name: "country", value: $0)] } ?? [])
+        var item: EpisodeItem?
+        if let url = c?.url, let reply = try? await URLSession.shared.data(from: url),
+           let r = try? JSONDecoder().decode(EpisodeResponse.self, from: reply.0) {
+            item = r.results.first { $0.trackId == wanted }
+        }
+        if let item {
+            if let g = item.episodeGuid, let e = feed.first(where: { $0.id == g }) { return (show, e) }
+            if let t = item.trackName, let e = feed.first(where: { same($0.title, t) }) { return (show, e) }
+            if let a = item.episodeUrl, let audio = URL(string: a) {
+                if let e = feed.first(where: { $0.audioURL.lastPathComponent == audio.lastPathComponent }) { return (show, e) }
+                let date = item.releaseDate.flatMap { ISO8601DateFormatter().date(from: $0) }
+                return (show, Episode(id: item.episodeGuid ?? a, title: item.trackName ?? "Episode", published: date,
+                                      duration: item.trackTimeMillis.map { $0 / 1000 }, audioURL: audio,
+                                      summary: item.description ?? "", imageURL: item.artworkUrl600.flatMap(URL.init(string:))))
+            }
+        }
+        // An older episode than the directory lists: find it by the title on its page.
+        if let title = await pageTitle(link.page), let e = feed.first(where: { same($0.title, title) || title.contains($0.title) }) {
+            return (show, e)
+        }
+        return nil
+    }
+
+    private static func same(_ a: String, _ b: String) -> Bool {
+        func norm(_ s: String) -> String {
+            s.lowercased().filter { $0.isLetter || $0.isNumber }
+        }
+        return norm(a) == norm(b)
+    }
+
+    /// The episode's title from its Apple Podcasts page.
+    private static func pageTitle(_ page: URL) async -> String? {
+        guard let reply = try? await URLSession.shared.data(from: page),
+              let html = String(data: reply.0, encoding: .utf8),
+              let r = html.range(of: #"<meta property="og:title" content="([^"]+)""#, options: .regularExpression) else { return nil }
+        let tag = String(html[r])
+        guard let start = tag.range(of: "content=\"")?.upperBound else { return nil }
+        return String(tag[start...].dropLast())
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+    }
+
     // MARK: feeds
 
     static func episodes(_ feed: URL) async -> (episodes: [Episode], image: URL?) {

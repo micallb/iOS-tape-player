@@ -61,14 +61,20 @@ struct PodcastBrowser: View {
                 .listRowBackground(Color.clear)
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search Apple Podcasts")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search, or paste an Apple Podcasts link")
         .task(id: query) {
             let q = query
             guard !q.trimmingCharacters(in: .whitespaces).isEmpty else { results = []; return }
             try? await Task.sleep(nanoseconds: 450_000_000)
             guard !Task.isCancelled else { return }
             searching = true
-            let found = await Podcasts.search(q)
+            // A link pasted from Apple Podcasts: straight to its show.
+            let found: [Podcasts.Show]
+            if let link = Podcasts.Link.find(in: q) {
+                found = await Podcasts.resolveShow(link).map { [$0] } ?? []
+            } else {
+                found = await Podcasts.search(q)
+            }
             guard !Task.isCancelled else { return }
             results = found
             searching = false

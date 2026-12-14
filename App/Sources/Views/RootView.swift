@@ -94,7 +94,16 @@ struct RootView: View {
             if let text = n.object as? String { Task { await showToast(text) } }
         }
         .onOpenURL { url in
-            if ["zip", "json"].contains(url.pathExtension.lowercased()) {
+            if url.scheme?.lowercased() == "spindle" {
+                // A podcast shared to Spindle from Apple Podcasts (by the share extension).
+                let shared = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first { $0.name == "url" }?.value ?? ""
+                if let link = Podcasts.Link.find(in: shared) {
+                    Task { await recordShared(link) }
+                } else {
+                    Task { await showToast("That link isn't a podcast Spindle can find") }
+                }
+            } else if ["zip", "json"].contains(url.pathExtension.lowercased()) {
                 // ChatGPT's package for an imagined original, opened with Spindle.
                 if let t = Imagine.openPackage(url, library: library, deck: deck) {
                     Task { await showToast("The imagined original of \(t.title) is on the tape") }
@@ -123,6 +132,39 @@ struct RootView: View {
         deck.insert(t)
         if showShelf { showShelf = false }
         return true
+    }
+
+    /// Record a shared episode (or a shared show's newest) onto a tape in the podcasts
+    /// crate: fetched whole into Spindle, so it plays with no signal.
+    @MainActor private func recordShared(_ link: Podcasts.Link) async {
+        withAnimation { toast = "Finding the episode…" }
+        guard let found = await Podcasts.resolve(link) else {
+            await showToast("Couldn't find that episode in the podcast's feed")
+            return
+        }
+        let (show, episode) = found
+        UserDefaults.standard.set(TapeShelf.podcasts.rawValue, forKey: "tapeShelf")
+        if library.tapes.contains(where: { $0.podcast?.episodeID == episode.id && $0.podcast?.feedURL == show.feedURL.absoluteString }) {
+            await showToast("\(episode.title) is already on a tape")
+            return
+        }
+        deck.fx.play(.keyDown)
+        let label = "REC  \(episode.title)"
+        withAnimation { toast = label }
+        let artwork = await Podcasts.image(episode.imageURL ?? show.artworkURL)
+        var shown = -1
+        do {
+            _ = try await Podcasts.record(episode, of: show, artwork: artwork, library: library) { p in
+                let pct = Int(p * 100)
+                guard pct != shown else { return }
+                shown = pct
+                toast = "REC \(pct)%  \(episode.title)"
+            }
+            deck.fx.play(.stop)
+            await showToast("\(episode.title) is on a tape in your podcasts")
+        } catch {
+            await showToast("The recording of \(episode.title) didn't finish")
+        }
     }
 
     @MainActor private func adopt() async {
