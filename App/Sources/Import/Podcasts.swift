@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Observation
 import UIKit
 
 /// Podcasts from the Apple Podcasts directory (Apple's public search service, the same
@@ -365,5 +366,48 @@ private final class FeedReader: NSObject, XMLParserDelegate {
             .replacingOccurrences(of: "&quot;", with: "\"")
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces)
+    }
+}
+
+/// Records podcast links handed to Spindle (shared from Apple Podcasts, or pasted), one
+/// at a time, and says how it's going.
+@Observable
+final class PodcastRecorder {
+    static let shared = PodcastRecorder()
+    /// What's happening now ("REC 42%  Episode"), or nil.
+    private(set) var status: String?
+
+    /// Record a shared episode (or a shared show's newest) onto a tape in the podcasts
+    /// crate: fetched whole into Spindle, so it plays with no signal. Returns what to tell
+    /// the listener once it's done.
+    @MainActor
+    func record(_ link: Podcasts.Link, library: TapeLibrary, fx: SoundFX) async -> String? {
+        guard status == nil else { return "Already recording, try again in a moment" }
+        status = "Finding the episode…"
+        defer { status = nil }
+        guard let found = await Podcasts.resolve(link) else {
+            return "Couldn't find that episode in the podcast's feed"
+        }
+        let (show, episode) = found
+        UserDefaults.standard.set(TapeShelf.podcasts.rawValue, forKey: "tapeShelf")
+        if library.tapes.contains(where: { $0.podcast?.episodeID == episode.id && $0.podcast?.feedURL == show.feedURL.absoluteString }) {
+            return "\(episode.title) is already on a tape"
+        }
+        fx.play(.keyDown)
+        status = "REC  \(episode.title)"
+        let artwork = await Podcasts.image(episode.imageURL ?? show.artworkURL)
+        var shown = -1
+        do {
+            _ = try await Podcasts.record(episode, of: show, artwork: artwork, library: library) { [weak self] p in
+                let pct = Int(p * 100)
+                guard pct != shown else { return }
+                shown = pct
+                self?.status = "REC \(pct)%  \(episode.title)"
+            }
+            fx.play(.stop)
+            return "\(episode.title) is on a tape in your podcasts"
+        } catch {
+            return "The recording of \(episode.title) didn't finish"
+        }
     }
 }

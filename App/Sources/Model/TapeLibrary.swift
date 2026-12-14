@@ -79,6 +79,11 @@ final class TapeLibrary {
     func add(_ tape: Tape) {
         tapes.insert(tape, at: 0)
         save()
+        // A tape means it plays with no signal: Apple Music songs go into the library,
+        // where Automatic Downloads saves them onto the phone.
+        if tape.allTracks.contains(where: { $0.storeID != nil }) {
+            Task { await OfflineMusic.keep(tape) }
+        }
     }
 
     func update(_ tape: Tape) {

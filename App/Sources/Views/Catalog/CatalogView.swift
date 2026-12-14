@@ -143,6 +143,17 @@ struct CatalogView: View {
         VStack(spacing: 12) {
             toolbar
             if [BrowserMode.rack, .cases, .list].contains(mode) { shelfTabs }
+            if let rec = PodcastRecorder.shared.status {
+                HStack(spacing: 6) {
+                    Image(systemName: "record.circle.fill").foregroundStyle(.red).symbolEffect(.pulse)
+                    Text(rec).font(.caption.monospacedDigit().weight(.semibold)).lineLimit(1)
+                }
+                .foregroundStyle(.white.opacity(0.85))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Capsule().fill(.white.opacity(0.08)))
+            } else if shelf == .podcasts && !(filtered.isEmpty && query.isEmpty) {
+                PodcastLinkPaste()
+            }
             switch mode {
             case .rack, .cases, .list:
                 Group {
@@ -303,6 +314,7 @@ struct CatalogView: View {
             Button { showPodcasts = true } label: { Label("Find a podcast", systemImage: "magnifyingglass") }
                 .buttonStyle(.borderedProminent)
                 .tint(.orange)
+            PodcastLinkPaste()
         }
         .foregroundStyle(.white.opacity(0.7))
         .padding(30)
@@ -398,6 +410,16 @@ struct TapeMenu: View {
         if tape.podcast != nil {
             Button { actions.moreEpisodes(tape) } label: { Label("More episodes of this show", systemImage: "dot.radiowaves.up.forward") }
         }
+        if tape.allTracks.contains(where: { $0.storeID != nil }) {
+            Button { Task { await OfflineMusic.keep(tape) } } label: {
+                Label("Add songs to my library", systemImage: "plus.circle")
+            }
+        }
+        if OfflineMusic.applies(to: tape) {
+            Button { Task { await OfflineMusic.openInMusic(tape) } } label: {
+                Label("Download in Apple Music", systemImage: "arrow.down.circle")
+            }
+        }
         Button { actions.liner(tape) } label: { Label("Liner notes", systemImage: "doc.richtext") }
         Button { actions.imagine(tape) } label: {
             Label(tape.original?.imagined == true ? "Imagine the original again" : "Imagine the original", systemImage: "wand.and.stars")
@@ -426,6 +448,8 @@ struct TapeDetails: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.55))
                 .lineLimit(1)
+            OfflineMusicBadge(tape: tape)
+                .padding(.top, 2)
             HStack(spacing: 10) {
                 Button { actions.load(tape, true) } label: { Label(loaded ? "Play" : "Load & play", systemImage: "play.fill") }
                     .buttonStyle(.borderedProminent)
@@ -1013,5 +1037,35 @@ struct CatalogBackground: View {
             }
             .clipped()
             .ignoresSafeArea()
+    }
+}
+
+/// Record an Apple Podcasts link that was copied (Share › Copy Link in Podcasts), for
+/// when Spindle isn't in the share sheet.
+struct PodcastLinkPaste: View {
+    @Environment(TapeLibrary.self) private var library
+    @Environment(DeckController.self) private var deck
+    @State private var note: String?
+
+    var body: some View {
+        VStack(spacing: 4) {
+            PasteButton(payloadType: String.self) { strings in
+                let text = strings.joined(separator: " ")
+                Task { @MainActor in
+                    guard let link = Podcasts.Link.find(in: text) else {
+                        note = "That isn't an Apple Podcasts link"
+                        return
+                    }
+                    note = await PodcastRecorder.shared.record(link, library: library, fx: deck.fx)
+                }
+            }
+            .buttonBorderShape(.capsule)
+            .labelStyle(.titleAndIcon)
+            .tint(.orange)
+            Text(note ?? "Copy an episode's link in Apple Podcasts, then paste it here to record it")
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.5))
+                .multilineTextAlignment(.center)
+        }
     }
 }
