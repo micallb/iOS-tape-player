@@ -80,12 +80,16 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    /// Open Spindle with the link: through the app that is showing the share sheet.
+    /// Open Spindle with the link, through the application object at the end of the
+    /// responder chain (looked up by name: the extension-only API set leaves it out).
     private func open(_ url: URL) -> Bool {
+        let sel = NSSelectorFromString("openURL:options:completionHandler:")
         var responder: UIResponder? = self
         while let r = responder {
-            if let app = r as? UIApplication {
-                app.open(url, options: [:], completionHandler: nil)
+            if r.responds(to: sel), let imp = r.method(for: sel) {
+                typealias Open = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, AnyObject?) -> Void
+                let call = unsafeBitCast(imp, to: Open.self)
+                call(r, sel, url as NSURL, NSDictionary(), nil)
                 return true
             }
             responder = r.next

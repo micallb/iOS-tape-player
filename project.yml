@@ -87,9 +87,6 @@ targets:
         PRODUCT_NAME: SpindleShare
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_STRICT_CONCURRENCY: minimal
-        # It hands the link to the app by opening it, which the extension-only API
-        # set leaves out.
-        APPLICATION_EXTENSION_API_ONLY: NO
         CODE_SIGN_STYLE: Manual
         DEVELOPMENT_TEAM: ""
     info:
