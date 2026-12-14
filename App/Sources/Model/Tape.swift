@@ -21,6 +21,15 @@ struct TrackRef: Codable, Identifiable, Hashable {
     var isLibraryItem: Bool { persistentID != nil || storeID != nil }
 }
 
+/// Where a recorded podcast episode came from, to find the show's other episodes.
+struct PodcastInfo: Codable, Hashable {
+    var show: String
+    var feedURL: String
+    var episodeID: String
+    var published: Date?
+    var artworkURL: String?
+}
+
 enum TapeSource: String, Codable {
     case files, musicLibrary
 }
@@ -177,6 +186,8 @@ struct Tape: Codable, Identifiable, Hashable {
     var original: OriginalRelease?
     /// Set once the original-cassette lookup has run, found or not.
     var originalChecked: Bool?
+    /// A podcast episode recorded off the air onto this tape.
+    var podcast: PodcastInfo?
 
     // Physical state — a tape remembers where it was left, like the real thing.
     /// Seconds of tape wound onto the side-A take-up reel.

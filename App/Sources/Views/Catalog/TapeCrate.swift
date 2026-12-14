@@ -11,6 +11,8 @@ struct TapeCrate: View {
     let tapes: [Tape]
     @Binding var focused: UUID?
     let actions: TapeActions
+    /// A sideways swipe: to the next crate (+1) or the one before (-1).
+    var onSideways: ((Int) -> Void)? = nil
     @Environment(DeckController.self) var deck
     @Environment(TapeLibrary.self) var library
     @Environment(MotionLight.self) var light
@@ -18,6 +20,9 @@ struct TapeCrate: View {
     @State private var drag: CGFloat = 0
     @State private var dragging = false
     @State private var tick = 0
+    /// How far the crate has been pushed sideways, toward the crate beside it.
+    @State private var sideways: CGFloat = 0
+    @State private var axis: Axis?
     @State private var stage: CrateStage?
     private let haptic = UISelectionFeedbackGenerator()
 
@@ -38,6 +43,8 @@ struct TapeCrate: View {
                     if let stage {
                         CrateView(stage: stage, tapes: tapes, position: Double(i) + Double(drag), dragging: dragging)
                             .grain(0.05)
+                            .offset(x: sideways)
+                            .opacity(1 - min(0.5, abs(sideways) / 600))
                     }
                     Color.clear
                         .contentShape(Rectangle())
@@ -63,6 +70,8 @@ struct TapeCrate: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(tapes.indices.contains(i) ? "\(tapes[i].title), \(tapes[i].artist)" : "Crate")
                 .accessibilityHint("Swipe up or down to flick through the cases. Double-tap to put it in the deck.")
+                .accessibilityAction(named: "Next crate") { onSideways?(1) }
+                .accessibilityAction(named: "Previous crate") { onSideways?(-1) }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { if tapes.indices.contains(i) { actions.load(tapes[i], false) } }
                 .accessibilityAdjustableAction { dir in
@@ -90,6 +99,13 @@ struct TapeCrate: View {
     private func flick(count: Int, index i: Int) -> some Gesture {
         DragGesture(minimumDistance: 8)
             .onChanged { v in
+                if axis == nil {
+                    axis = onSideways != nil && abs(v.translation.width) > abs(v.translation.height) * 1.3 ? .horizontal : .vertical
+                }
+                if axis == .horizontal {
+                    sideways = v.translation.width * 0.6
+                    return
+                }
                 dragging = true
                 var p = v.translation.height / step
                 // Rubber-band past either end of the crate.
@@ -105,6 +121,15 @@ struct TapeCrate: View {
                 }
             }
             .onEnded { v in
+                defer { axis = nil }
+                if axis == .horizontal {
+                    let w = v.predictedEndTranslation.width
+                    if abs(w) > 120 {
+                        onSideways?(w < 0 ? 1 : -1)
+                    }
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { sideways = 0 }
+                    return
+                }
                 dragging = false
                 let predicted = v.predictedEndTranslation.height / step
                 let target = min(max(i + Int(predicted.rounded()), 0), count - 1)

@@ -35,6 +35,8 @@ final class DeckController {
     let settings: AppSettings
     let fx = SoundFX()
     let haptics = Haptics()
+    /// The radio built into every player.
+    let radio = RadioTuner()
 
     private(set) var tape: Tape?
     private(set) var faceUp: Side = .a
@@ -84,6 +86,29 @@ final class DeckController {
         self.link = link
         setupRemoteCommands()
         observeSystem()
+        radio.fx = fx
+        radio.onTurnOn = { [weak self] in self?.yieldToRadio() }
+    }
+
+    /// The function switch went to RADIO: the tape stops where it is, and a tape that
+    /// streams gives the system player over to the radio (it re-queues when played).
+    private func yieldToRadio() {
+        wake()
+        if transport != .stopped { fx.play(.stop); halt() }
+        if tape?.source != .files { backendSide = nil }
+    }
+
+    /// The function switch: TAPE or RADIO.
+    func setFunction(radio on: Bool) {
+        guard on != radio.isOn else { return }
+        fx.play(.click)
+        haptics.tap()
+        if on {
+            radio.turnOn()
+        } else {
+            radio.turnOff()
+            updateNowPlaying()
+        }
     }
 
     /// A key pressed on the Lock Screen or in the Dynamic Island.
@@ -164,6 +189,8 @@ final class DeckController {
     func pressPlay() {
         wake()
         guard tape != nil else { bounce(); return }
+        // Like a radio-cassette with auto function: PLAY takes it back to the tape.
+        if radio.isOn { radio.turnOff() }
         if doorOpen { closeDoor() }
         if transport == .playing {
             if isPaused { togglePause() }
@@ -855,11 +882,13 @@ final class DeckController {
             return .success
         }
         c.pauseCommand.addTarget { [weak self] _ in
+            if let self, self.radio.isOn { self.setFunction(radio: false); return .success }
             guard let self, self.isRunning else { return .commandFailed }
             self.togglePause()
             return .success
         }
         c.togglePlayPauseCommand.addTarget { [weak self] _ in
+            if let self, self.radio.isOn { self.setFunction(radio: false); return .success }
             guard let self, self.tape != nil else { return .noActionableNowPlayingItem }
             if self.transport == .playing { self.togglePause() } else { self.pressPlay() }
             return .success
@@ -888,6 +917,7 @@ final class DeckController {
     }
 
     private func updateNowPlaying() {
+        if radio.isOn { return }
         guard let tape, tape.source == .files else {
             if tape == nil { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
             return

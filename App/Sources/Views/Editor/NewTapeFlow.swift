@@ -11,7 +11,7 @@ struct NewTapeFlow: View {
     @State var busy = false
     @State var draft: Tape?
 
-    enum Route: Hashable { case imported, library, appleMusic, mixtape }
+    enum Route: Hashable { case imported, library, appleMusic, mixtape, podcast }
 
     var body: some View {
         NavigationStack {
@@ -32,6 +32,9 @@ struct NewTapeFlow: View {
                     }
                     NavigationLink(value: Route.appleMusic) {
                         row("magnifyingglass", "Search Apple Music", "Any album in the catalogue, streamed with your subscription")
+                    }
+                    NavigationLink(value: Route.podcast) {
+                        row("dot.radiowaves.up.forward", "Record a podcast", "Episodes from Apple Podcasts, each onto a tape of its own")
                     }
                 } footer: {
                     Text("Tip: in the Files app you can also drop songs into On My iPhone › Spindle, or use Share › Spindle. They show up under imported songs.")
@@ -55,6 +58,7 @@ struct NewTapeFlow: View {
                                        onPickMany: recordAll)
                 case .appleMusic: AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library) }
                 case .mixtape: MixtapeBuilder { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                case .podcast: PodcastBrowser()
                 }
             }
             .navigationDestination(item: $draft) { t in

@@ -370,11 +370,34 @@ def motor_loop():
     return finish(loop_crossfade(x, 0.3), 0.35, 0)
 
 
+
+def radio_static():
+    # FM between stations: dense hiss through the IF filter, a soft ripple of
+    # multipath flutter, faint crackles and a distant heterodyne whistle drifting.
+    dur = 4.0
+    t = t_axis(dur)
+    srng = np.random.default_rng(1983)
+    n = srng.standard_normal(len(t))
+    b, a = signal.butter(3, [180 / (SR / 2), 9500 / (SR / 2)], btype="band")
+    hiss = signal.lfilter(b, a, n)
+    b, a = signal.butter(2, 1200 / (SR / 2), btype="low")
+    body = signal.lfilter(b, a, srng.standard_normal(len(t))) * 0.6
+    flutter = 0.78 + 0.12 * np.sin(2 * np.pi * 0.5 * t) + 0.1 * np.sin(2 * np.pi * 2.75 * t + 1.3)
+    crackle = np.zeros(len(t))
+    for _ in range(26):
+        at = int(srng.uniform(0, len(t) - 400))
+        k = int(srng.uniform(20, 220))
+        crackle[at:at + k] += srng.standard_normal(k) * srng.uniform(0.3, 1.2) * np.hanning(k)
+    f = 3100 + 140 * np.sin(2 * np.pi * 0.25 * t)
+    whistle = 0.025 * np.sin(2 * np.pi * np.cumsum(f) / SR)
+    x = (hiss * 0.8 + body) * flutter + crackle * 0.5 + whistle
+    return finish(loop_crossfade(x, 0.4), 0.6, 0)
+
 if __name__ == "__main__":
     for name, fn in [
         ("key_down", key_down), ("key_up", key_up), ("stop", stop), ("pause", pause),
         ("door_open", door_open), ("door_close", door_close), ("insert", insert),
         ("remove", remove), ("flip", flip), ("autostop", autostop), ("click", click), ("reverse", reverse),
-        ("wind_loop", wind_loop), ("motor_loop", motor_loop),
+        ("wind_loop", wind_loop), ("motor_loop", motor_loop), ("radio_static", radio_static),
     ]:
         write(name, fn())

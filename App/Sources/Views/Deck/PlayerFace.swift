@@ -57,7 +57,7 @@ private struct PortableFace: View {
                         HStack(spacing: 10) {
                             if m.hotline { HotlineButton() }
                             if m.counter { TapeCounter() }
-                            TrackStrip(style: m.display)
+                            SourceStrip(style: m.display)
                         }
                         if !m.keysOnTop {
                             TransportKeys().frame(height: 70)
@@ -98,7 +98,7 @@ private struct BoomboxFace: View {
                                 if m.radio { RadioDial().frame(height: 30) }
                                 MeterBridge().frame(height: m.meters == .needles ? 54 : 40)
                                 CassetteWindow(allowVertical: false, onEmptyTap: showTapes ?? {})
-                                TrackStrip(style: m.display)
+                                SourceStrip(style: m.display)
                                 TransportKeys().frame(height: 60)
                             }
                             Speaker().frame(width: speaker, height: speaker)
@@ -120,7 +120,7 @@ private struct BoomboxFace: View {
                             }
                             .frame(height: min(geo.size.width * 0.42, geo.size.height * 0.3))
                             CassetteWindow(allowVertical: false, onEmptyTap: showTapes ?? {})
-                            TrackStrip(style: m.display)
+                            SourceStrip(style: m.display)
                             TransportKeys().frame(height: 64)
                         }
                         .padding(14)
@@ -161,7 +161,7 @@ private struct HomeDeckFace: View {
                                 Panel(cornerRadius: 8) { MeterBridge().padding(8) }
                                 HStack(spacing: 10) {
                                     if m.counter { TapeCounter() }
-                                    TrackStrip(style: m.display)
+                                    SourceStrip(style: m.display)
                                 }
                                 Spacer(minLength: 0)
                                 VolumeKnob().frame(width: 64, height: 64)
@@ -173,7 +173,7 @@ private struct HomeDeckFace: View {
                             .frame(height: m.meters == .needles ? 80 : 60)
                         HStack(spacing: 10) {
                             if m.counter { TapeCounter() }
-                            TrackStrip(style: m.display)
+                            SourceStrip(style: m.display)
                             VolumeKnob().frame(width: 44, height: 44)
                         }
                     }

@@ -23,6 +23,15 @@ enum BrowserMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// Which crate of tapes you're looking through: your music, or podcast episodes
+/// recorded off the air.
+enum TapeShelf: String, CaseIterable, Identifiable {
+    case tapes, podcasts
+    var id: String { rawValue }
+    var name: String { self == .tapes ? "Tapes" : "Podcasts" }
+    func holds(_ t: Tape) -> Bool { (t.podcast != nil) == (self == .podcasts) }
+}
+
 /// How the tapes are put in order, in every view.
 enum TapeSort: String, CaseIterable, Identifiable {
     case shelf, added, played, title, artist, year, length
@@ -104,6 +113,10 @@ struct CatalogView: View {
     @AppStorage("browserMode") var mode: BrowserMode = .rack
     @AppStorage("tapeSort") var sort: TapeSort = .shelf
     @AppStorage("tapeSortReversed") var sortReversed = false
+    @AppStorage("tapeShelf") var shelf: TapeShelf = .tapes
+    @State var shelfEdge: Edge = .trailing
+    @State var showPodcasts = false
+    @State var podcastShow: Podcasts.Show?
     @State var query = ""
     @State var focused: UUID?
     @State var showNew = false
@@ -118,8 +131,9 @@ struct CatalogView: View {
 
     private var matching: [Tape] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return library.tapes }
-        return library.tapes.filter { t in
+        let here = library.tapes.filter { shelf.holds($0) }
+        guard !q.isEmpty else { return here }
+        return here.filter { t in
             t.title.lowercased().contains(q) || t.artist.lowercased().contains(q)
                 || t.allTracks.contains { $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) }
         }
@@ -128,19 +142,32 @@ struct CatalogView: View {
     var body: some View {
         VStack(spacing: 12) {
             toolbar
+            if [BrowserMode.rack, .cases, .list].contains(mode) { shelfTabs }
             switch mode {
-            case .rack:
-                TapeRack(tapes: filtered, focused: $focused, actions: actions)
-            case .cases:
-                if filtered.isEmpty {
-                    NewTapeCard { showNew = true }
-                        .frame(width: 180, height: 280)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    TapeCrate(tapes: filtered, focused: $focused, actions: actions)
+            case .rack, .cases, .list:
+                Group {
+                    if shelf == .podcasts && filtered.isEmpty && query.isEmpty {
+                        emptyPodcasts
+                    } else {
+                        switch mode {
+                        case .rack:
+                            TapeRack(tapes: filtered, focused: $focused, actions: actions)
+                        case .cases:
+                            if filtered.isEmpty {
+                                NewTapeCard { showNew = true }
+                                    .frame(width: 180, height: 280)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else {
+                                TapeCrate(tapes: filtered, focused: $focused, actions: actions,
+                                          onSideways: { dir in switchShelf(by: dir) })
+                            }
+                        default:
+                            TapeList(tapes: filtered, actions: actions)
+                        }
+                    }
                 }
-            case .list:
-                TapeList(tapes: filtered, actions: actions)
+                .id(shelf)
+                .transition(.push(from: shelfEdge))
             case .now:
                 JCardTracklist().padding(.horizontal, 4)
             case .booklet:
@@ -160,6 +187,13 @@ struct CatalogView: View {
         .padding(.top, 14)
         .background { if !studio { CatalogBackground() } }
         .sheet(isPresented: $showNew) { NewTapeFlow() }
+        .sheet(isPresented: $showPodcasts) { PodcastSearchView() }
+        .sheet(item: $podcastShow) { show in
+            NavigationStack {
+                PodcastShowView(show: show)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { podcastShow = nil } } }
+            }
+        }
         .sheet(item: $editing) { tape in NavigationStack { TapeEditor(draft: tape, isNew: false) } }
         .sheet(item: $liner) { tape in LinerNotesView(tape: tape) }
         .sheet(item: $imagining) { tape in
@@ -209,10 +243,76 @@ struct CatalogView: View {
                 library.update(t)
             },
             delete: { confirmDelete = $0 },
-            new: { showNew = true },
+            new: { if shelf == .podcasts { showPodcasts = true } else { showNew = true } },
             unload: { t in if deck.tape?.id == t.id { deck.unload() } },
-            isLoaded: { deck.tape?.id == $0.id }
+            isLoaded: { deck.tape?.id == $0.id },
+            moreEpisodes: { t in podcastShow = t.podcast.flatMap { Podcasts.Show($0) } }
         )
+    }
+
+    /// Move to the crate beside this one (swiping the crate sideways, or tapping its tab).
+    private func switchShelf(by dir: Int) {
+        let all = TapeShelf.allCases
+        guard let i = all.firstIndex(of: shelf) else { return }
+        let j = i + dir
+        guard all.indices.contains(j) else { return }
+        select(all[j])
+    }
+
+    private func select(_ next: TapeShelf) {
+        guard next != shelf else { return }
+        let forward = (TapeShelf.allCases.firstIndex(of: next) ?? 0) > (TapeShelf.allCases.firstIndex(of: shelf) ?? 0)
+        shelfEdge = forward ? .trailing : .leading
+        deck.fx.play(.click)
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+            shelf = next
+            let here = sort.sorted(library.tapes.filter { next.holds($0) }, reversed: sortReversed)
+            focused = here.first { $0.id == deck.tape?.id }?.id ?? here.first?.id
+        }
+    }
+
+    /// Stencilled crate labels: TAPES · PODCASTS.
+    private var shelfTabs: some View {
+        HStack(spacing: 18) {
+            ForEach(TapeShelf.allCases) { s in
+                let count = library.tapes.filter { s.holds($0) }.count
+                Button { select(s) } label: {
+                    VStack(spacing: 3) {
+                        Text("\(s.name.uppercased())  \(count)")
+                            .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                            .tracking(2)
+                            .foregroundStyle(.white.opacity(s == shelf ? 0.9 : 0.4))
+                        Capsule().fill(s == shelf ? Color.orange : .clear).frame(width: 26, height: 2.5)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(s == shelf ? .isSelected : [])
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Crates")
+    }
+
+    private var emptyPodcasts: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "dot.radiowaves.up.forward").font(.system(size: 38, weight: .light))
+            Text("No podcasts recorded yet").font(.headline)
+            Text("Find a show in Apple Podcasts and record its episodes onto tapes.")
+                .font(.subheadline).multilineTextAlignment(.center)
+            Button { showPodcasts = true } label: { Label("Find a podcast", systemImage: "magnifyingglass") }
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+        }
+        .foregroundStyle(.white.opacity(0.7))
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 30).onEnded { g in
+            if abs(g.translation.width) > abs(g.translation.height), abs(g.translation.width) > 60 {
+                switchShelf(by: g.translation.width < 0 ? 1 : -1)
+            }
+        })
     }
 
     private var toolbar: some View {
@@ -256,14 +356,14 @@ struct CatalogView: View {
                     .foregroundStyle(sort == .shelf && !sortReversed ? .white.opacity(0.9) : Color.orange)
             }
             .accessibilityLabel("Sort tapes: \(sort.name)")
-            Button { showNew = true } label: {
-                Image(systemName: "plus")
+            Button { if shelf == .podcasts { showPodcasts = true } else { showNew = true } } label: {
+                Image(systemName: shelf == .podcasts ? "dot.radiowaves.up.forward" : "plus")
                     .font(.system(size: 17, weight: .bold))
                     .frame(width: 38, height: 38)
                     .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
                     .foregroundStyle(.white.opacity(0.9))
             }
-            .accessibilityLabel("Record a new tape")
+            .accessibilityLabel(shelf == .podcasts ? "Record a podcast" : "Record a new tape")
         }
         .padding(.horizontal, 16)
     }
@@ -281,6 +381,8 @@ struct TapeActions {
     /// Take this tape out of the deck, if it is the one in there.
     var unload: (Tape) -> Void = { _ in }
     var isLoaded: (Tape) -> Bool = { _ in false }
+    /// The show a recorded podcast came from, to record more of it.
+    var moreEpisodes: (Tape) -> Void = { _ in }
 }
 
 struct TapeMenu: View {
@@ -293,6 +395,9 @@ struct TapeMenu: View {
             Button { actions.load(tape, false) } label: { Label("Put in the deck", systemImage: "square.and.arrow.down") }
         }
         Button { actions.load(tape, true) } label: { Label(actions.isLoaded(tape) ? "Play" : "Load & play", systemImage: "play.fill") }
+        if tape.podcast != nil {
+            Button { actions.moreEpisodes(tape) } label: { Label("More episodes of this show", systemImage: "dot.radiowaves.up.forward") }
+        }
         Button { actions.liner(tape) } label: { Label("Liner notes", systemImage: "doc.richtext") }
         Button { actions.imagine(tape) } label: {
             Label(tape.original?.imagined == true ? "Imagine the original again" : "Imagine the original", systemImage: "wand.and.stars")

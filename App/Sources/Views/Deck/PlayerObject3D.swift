@@ -513,7 +513,7 @@ struct PlayerObjectViewer: View {
         }
         .preferredColorScheme(.dark)
         .task(id: model.id) {
-            rig = PlayerRig(model: model, tape: deck.tape, side: deck.faceUp, library: library)
+            rig = await PlayerRig(model: model, tape: deck.tape, side: deck.faceUp, library: library)
         }
         .sheet(isPresented: $choosing) {
             TapeChooser { tape in

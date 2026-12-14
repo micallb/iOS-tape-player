@@ -27,6 +27,7 @@ final class SoundFX {
         ("click", "Clicks", "Small switches, the counter, flicking through cases"),
         ("wind_loop", "Fast winding", "Reels spinning on fast forward and rewind"),
         ("motor_loop", "Motor hum", "Under the music, with tape hiss turned up"),
+        ("radio_static", "Radio static", "Between stations as you turn the dial"),
     ]
 
     var volume: Float = 0.8
@@ -35,12 +36,14 @@ final class SoundFX {
         didSet {
             if muted.contains("wind_loop") { stopWind() }
             if muted.contains("motor_loop") { stopMotor() }
+            if muted.contains("radio_static") { setStatic(0) }
         }
     }
     private var pools: [Effect: [AVAudioPlayer]] = [:]
     private var next: [Effect: Int] = [:]
     private var wind: AVAudioPlayer?
     private var motor: AVAudioPlayer?
+    private var hissLoop: AVAudioPlayer?
     private var fadeTimers: [ObjectIdentifier: Timer] = [:]
 
     init() {
@@ -55,6 +58,20 @@ final class SoundFX {
         }
         wind = loop("wind_loop")
         motor = loop("motor_loop")
+        hissLoop = loop("radio_static")
+    }
+
+    /// The radio's static, at 0...1 of full (follows the dial every frame, so no fade).
+    func setStatic(_ level: Float) {
+        guard let hissLoop else { return }
+        let v = muted.contains("radio_static") ? 0 : volume * 0.7 * max(0, min(1, level))
+        if let t = fadeTimers[ObjectIdentifier(hissLoop)] { t.invalidate(); fadeTimers[ObjectIdentifier(hissLoop)] = nil }
+        hissLoop.volume = v
+        if v > 0.001 {
+            if !hissLoop.isPlaying { hissLoop.play() }
+        } else if hissLoop.isPlaying {
+            hissLoop.pause()
+        }
     }
 
     private func loop(_ name: String) -> AVAudioPlayer? {
@@ -85,7 +102,7 @@ final class SoundFX {
             p.rate = 1
             p.volume = max(0.3, volume)
             p.play()
-        } else if let p = id == "wind_loop" ? wind : (id == "motor_loop" ? motor : nil) {
+        } else if let p = id == "wind_loop" ? wind : (id == "motor_loop" ? motor : (id == "radio_static" ? hissLoop : nil)) {
             fade(p, to: max(0.3, volume) * 0.6, duration: 0.15)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self, weak p] in
                 if let self, let p { self.fade(p, to: 0, duration: 0.25) }

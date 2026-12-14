@@ -70,7 +70,7 @@ struct PhotoFace: View {
                         HStack(alignment: .center, spacing: FaceMetrics.gap + 4) {
                             VStack(spacing: FaceMetrics.gap) {
                                 plate(plan)
-                                TrackStrip(style: m.display).frame(width: plan.plate.width, height: FaceMetrics.strip)
+                                SourceStrip(style: m.display).frame(width: plan.plate.width, height: FaceMetrics.strip)
                             }
                             PhotoKeyColumn(image: img, layout: layout)
                                 .frame(width: FaceMetrics.column, height: min(inner.height, FaceMetrics.columnHeight(layout)))
@@ -78,7 +78,7 @@ struct PhotoFace: View {
                     } else {
                         VStack(spacing: FaceMetrics.gap) {
                             plate(plan)
-                            TrackStrip(style: m.display).frame(height: FaceMetrics.strip)
+                            SourceStrip(style: m.display).frame(height: FaceMetrics.strip)
                             if plan.keysBelow {
                                 if let img = assets.keys, let layout = assets.keyLayout {
                                     PhotoKeys(image: img, layout: layout)
