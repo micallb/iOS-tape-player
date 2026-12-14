@@ -7,11 +7,12 @@ struct TapeObjectViewer: View {
     @AppStorage("objectStation") private var station: Station = .jcard
 
     enum Station: String, CaseIterable, Identifiable {
-        case cassette, jcard, booklet
+        case cassette, box, jcard, booklet
         var id: String { rawValue }
         var symbol: String {
             switch self {
             case .cassette: "recordingtape"
+            case .box: "shippingbox"
             case .jcard: "menucard"
             case .booklet: "book.pages"
             }
@@ -19,6 +20,7 @@ struct TapeObjectViewer: View {
         var name: String {
             switch self {
             case .cassette: "Cassette"
+            case .box: "Case"
             case .jcard: "J-card"
             case .booklet: "Booklet"
             }
@@ -33,10 +35,11 @@ struct TapeObjectViewer: View {
                 }
             }
             .pickerStyle(.segmented)
-            .frame(width: 180)
+            .frame(width: 230)
             Group {
                 switch station {
-                case .cassette: CassetteInHand(tape: tape)
+                case .cassette: Cassette3DView(tape: tape)
+                case .box: CaseView3D(tape: tape)
                 case .jcard: JCardInHand(tape: tape)
                 case .booklet: Booklet(tape: tape)
                 }
@@ -45,26 +48,6 @@ struct TapeObjectViewer: View {
             .transition(.opacity)
         }
         .animation(.easeInOut(duration: 0.2), value: station)
-    }
-}
-
-// MARK: - The cassette
-
-private struct CassetteInHand: View {
-    let tape: Tape
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = max(160, min(geo.size.width - 56, (geo.size.height - 56) * 1.574, 640))
-            Turnable(front: face(.a, w), back: face(.b, w))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private func face(_ side: Side, _ w: CGFloat) -> some View {
-        CassetteView(tape: tape, side: side)
-            .frame(width: w, height: w / 1.574)
-            .shadow(color: .black.opacity(0.55), radius: 16, y: 12)
     }
 }
 

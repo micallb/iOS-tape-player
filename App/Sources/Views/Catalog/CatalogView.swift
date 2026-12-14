@@ -381,7 +381,7 @@ struct TapeSpine: View {
 }
 
 /// The J-card's spine: the scan of the original when there is one, else printed or lettered by hand.
-private struct SpineCard: View {
+struct SpineCard: View {
     let tape: Tape
     let width: CGFloat
     let height: CGFloat
