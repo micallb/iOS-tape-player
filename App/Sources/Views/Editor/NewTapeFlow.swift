@@ -6,6 +6,7 @@ import MediaPlayer
 struct NewTapeFlow: View {
     @Environment(\.dismiss) var dismiss
     @Environment(TapeLibrary.self) var library
+    @Environment(DeckController.self) var deck
     @State var importing = false
     @State var busy = false
     @State var draft: Tape?
@@ -46,7 +47,9 @@ struct NewTapeFlow: View {
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .imported: LooseTrackPicker { src in draft = NewTapeFlow.makeTape(src, library: library) }
-                case .library: MusicLibraryPicker { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                case .library:
+                    MusicLibraryPicker(onPick: { src in draft = NewTapeFlow.makeTape(src, library: library) },
+                                       onPickMany: recordAll)
                 case .appleMusic: AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library) }
                 }
             }
@@ -74,6 +77,16 @@ struct NewTapeFlow: View {
                 }
             }
         }
+    }
+
+    /// Several albums or playlists at once: each becomes its own tape on the shelf, and
+    /// the album ones look up their original cassette in the background, one by one.
+    private func recordAll(_ sources: [TapeDraftSource]) {
+        for src in sources where !src.tracks.isEmpty {
+            library.add(NewTapeFlow.makeTape(src, library: library))
+        }
+        Originals.backfill(library: library, deck: deck) { _ in }
+        dismiss()
     }
 
     private func row(_ icon: String, _ title: String, _ subtitle: String) -> some View {
@@ -164,12 +177,35 @@ struct LooseTrackPicker: View {
 
 struct MusicLibraryPicker: View {
     let onPick: (TapeDraftSource) -> Void
+    var onPickMany: ([TapeDraftSource]) -> Void = { _ in }
+    @Environment(TapeLibrary.self) var library
     @State var mode = 0
     @State var state: LoadState = .loading
     @State var albums: [MusicLibrary.Collection] = []
     @State var playlists: [MusicLibrary.Collection] = []
+    @State private var selecting = false
+    @State private var chosen: Set<UInt64> = []
+    @State private var query = ""
+    @State private var making = false
+    @State private var shelved: Set<String> = []
 
     enum LoadState { case loading, denied, ready }
+
+    private var shown: [MusicLibrary.Collection] {
+        let all = mode == 0 ? albums : playlists
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return all }
+        return all.filter { $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) }
+    }
+
+    /// Already a tape on the shelf (same title and artist).
+    private func onShelf(_ c: MusicLibrary.Collection) -> Bool {
+        shelved.contains(Self.key(c.title, c.artist))
+    }
+
+    private static func key(_ title: String, _ artist: String) -> String {
+        title.lowercased() + "\u{1F}" + artist.lowercased()
+    }
 
     var body: some View {
         Group {
@@ -192,37 +228,120 @@ struct MusicLibraryPicker: View {
                     }
                     .pickerStyle(.segmented)
                     .listRowBackground(Color.clear)
-                    ForEach(mode == 0 ? albums : playlists) { c in
-                        Button { onPick(MusicLibrary.draft(from: c)) } label: {
-                            HStack(spacing: 12) {
-                                Group {
-                                    if let img = c.artwork?.image(at: CGSize(width: 96, height: 96)) {
-                                        Image(uiImage: img).resizable()
-                                    } else {
-                                        Color.gray.opacity(0.3).overlay(Image(systemName: "music.note"))
-                                    }
-                                }
-                                .frame(width: 48, height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                                VStack(alignment: .leading) {
-                                    Text(c.title).foregroundStyle(.primary).lineLimit(1)
-                                    Text(c.artist.isEmpty ? "\(c.count) songs" : "\(c.artist) · \(c.count) songs")
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                            }
+                    if selecting {
+                        HStack {
+                            Button(allShownChosen ? "Deselect all" : "Select all") { toggleAll() }
+                            Spacer()
+                            Text("\(chosen.count) selected").font(.caption).foregroundStyle(.secondary)
                         }
+                        .buttonStyle(.borderless)
+                    }
+                    ForEach(shown) { c in
+                        Button {
+                            if selecting {
+                                if chosen.contains(c.id) { chosen.remove(c.id) } else { chosen.insert(c.id) }
+                            } else {
+                                onPick(MusicLibrary.draft(from: c))
+                            }
+                        } label: {
+                            row(c)
+                        }
+                    }
+                }
+                .searchable(text: $query, prompt: mode == 0 ? "Albums or artists" : "Playlists")
+                .safeAreaInset(edge: .bottom) {
+                    if selecting && !chosen.isEmpty {
+                        Button(action: makeChosen) {
+                            HStack {
+                                if making { ProgressView().tint(.white) }
+                                Text(chosen.count == 1 ? "Record 1 tape" : "Record \(chosen.count) tapes")
+                                    .font(.headline)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(making)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
                     }
                 }
             }
         }
         .navigationTitle("Music library")
+        .toolbar {
+            if state == .ready {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(selecting ? "Cancel" : "Select") {
+                        selecting.toggle()
+                        if !selecting { chosen = [] }
+                    }
+                }
+            }
+        }
+        .onChange(of: mode) { _, _ in chosen = [] }
         .task {
+            shelved = Set(library.tapes.map { Self.key($0.title, $0.artist) })
             if await MusicLibrary.requestAccess() {
                 albums = MusicLibrary.albums()
                 playlists = MusicLibrary.playlists()
                 state = .ready
             } else {
                 state = .denied
+            }
+        }
+    }
+
+    private var allShownChosen: Bool {
+        let ids = shown.map(\.id)
+        return !ids.isEmpty && ids.allSatisfy { chosen.contains($0) }
+    }
+
+    /// Select everything listed that isn't on the shelf yet (or clear the selection).
+    private func toggleAll() {
+        if allShownChosen {
+            for c in shown { chosen.remove(c.id) }
+        } else {
+            for c in shown where !onShelf(c) { chosen.insert(c.id) }
+        }
+    }
+
+    private func makeChosen() {
+        making = true
+        let pool = mode == 0 ? albums : playlists
+        let picked = pool.filter { chosen.contains($0.id) }
+        // Let the button show it's working before the artwork is copied.
+        Task {
+            await Task.yield()
+            onPickMany(picked.map(MusicLibrary.draft(from:)))
+            making = false
+        }
+    }
+
+    private func row(_ c: MusicLibrary.Collection) -> some View {
+        HStack(spacing: 12) {
+            if selecting {
+                Image(systemName: chosen.contains(c.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(chosen.contains(c.id) ? Color.accentColor : Color.secondary)
+            }
+            Group {
+                if let img = c.artwork?.image(at: CGSize(width: 96, height: 96)) {
+                    Image(uiImage: img).resizable()
+                } else {
+                    Color.gray.opacity(0.3).overlay(Image(systemName: "music.note"))
+                }
+            }
+            .frame(width: 48, height: 48)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading) {
+                Text(c.title).foregroundStyle(.primary).lineLimit(1)
+                Text(c.artist.isEmpty ? "\(c.count) songs" : "\(c.artist) · \(c.count) songs")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if onShelf(c) {
+                Text("On a tape").font(.caption2).foregroundStyle(.secondary)
             }
         }
     }
