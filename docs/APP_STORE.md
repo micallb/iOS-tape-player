@@ -45,6 +45,19 @@ share extension"):
    by name, an API app extensions aren't allowed. Podcasts come in through the search
    in the podcasts crate, or by pasting an Apple Podcasts link there.
 
+A licensing pass then cleared everything shown in the app (development-branch commit
+"Spindle's own decks: no real makers' names, model numbers or trademarks"):
+
+* The decks no longer say which real machine they're modelled on, print Spindle series
+  numbers instead of real model numbers, and lost trademarked words (MEGA BASS, SUPER
+  T-BASS, CASSETTE-CORDER, AMS). "Dragon" is now *Azimuth* and "ES" is *Reference*.
+* "Dolby NR" was retouched out of the four photographed decks that printed it.
+* The bundled sounds were checked at their sources: both recordings are CC0, and
+  everything else (other sounds, the demo tape, the icon) is generated for Spindle.
+* Settings › About › Acknowledgements credits Apple, MusicBrainz, Cover Art Archive and
+  the sound recordists, and says the designs are Spindle's own. The link to the source
+  repository (which offered the sideloaded build) is gone.
+
 What this branch adds:
 
 * **A privacy manifest** (`PrivacyInfo.xcprivacy`), which Apple requires: no tracking and
@@ -66,9 +79,12 @@ What this branch adds:
 
 ### Judgement calls to know about
 
-* **"Modelled on the Sony Walkman TPS-L2"** and similar captions in Settings name real
-  brands. That's factual reference and usually fine, and the artwork itself has no
-  logos. If App Review objects under 5.2.1, hide `inspiredBy` in the App Store build.
+* **The decks' looks** are still in the spirit of famous real machines, but carry no
+  names, logos or model numbers. Keep new decks the same way, and make anything you
+  sell an original design.
+* **Album art and cassette photos** shown on tapes come from Apple and the Cover Art
+  Archive, as in any music player. Don't put them in anything Spindle exports for
+  sharing or printing.
 * **`NSAllowsArbitraryLoads`** stays on, because internet radio and many podcast feeds
   are still plain `http://`. App Review accepts this for user-chosen streams. The review
   notes below explain it.
@@ -119,6 +135,39 @@ Builds within a version are numbered by the workflow run. Each CI run may add an
 Development … Created via API" certificate to your account. That's expected with cloud
 signing; revoke old ones now and then.
 
+## The tip jar (in-app purchases)
+
+Settings › *Keep the reels turning* shows four consumable tips once App Store Connect
+has them. Until then the section stays hidden, so nothing breaks before you set it up.
+
+1. **App Store Connect › Business** (Agreements, Tax and Banking): accept the **Paid
+   Apps Agreement** and fill in bank and tax details. In-app purchases don't work, not
+   even in TestFlight, until it's active.
+2. **Your app › Monetization › In-App Purchases › +**, type **Consumable**, for each:
+
+   | Product ID | Reference name | Suggested price |
+   |---|---|---|
+   | `com.micallb.spindle.tip.blank` | A blank tape | $0.99 |
+   | `com.micallb.spindle.tip.c90` | A C90 | $2.99 |
+   | `com.micallb.spindle.tip.box` | A box of blanks | $9.99 |
+   | `com.micallb.spindle.tip.deck` | The next deck | $24.99 |
+
+   Each needs a display name, a short description ("A tip for Spindle's developer.
+   Unlocks nothing; thank you!"), a price and a review screenshot of the tip jar.
+3. Submit them **with the app version** the first time (the version page has an
+   In-App Purchases section to add them to).
+
+In TestFlight, purchases go through Apple's sandbox and you aren't charged, so you can
+try every tip on your phone.
+
+## Moving your tapes from the SideStore copy
+
+The SideStore copy and the TestFlight/App Store copy are separate apps with separate
+storage. In the SideStore copy: Settings › Your tapes › **Back up to Files**. Then open
+that file in Files and pick Spindle (the TestFlight copy), or use **Restore from a
+backup** there. Apple Music tapes, your imported songs, recordings, covers and settings
+all come across.
+
 ## Submitting
 
 App Store Connect needs, besides the build: screenshots (from the Duo or the
@@ -132,7 +181,9 @@ questionnaire. Under App Privacy, answer **"No, we do not collect data"**.
 > you search, Spindle sends your search words to Apple (iTunes Search) or MusicBrainz to
 > find music, podcasts and cassette editions. Podcast episodes and radio stations are
 > fetched straight from their publishers. If you allow access to your music library or
-> Apple Music, that's used only on your device to play your music.
+> Apple Music, that's used only on your device to play your music. Tips are processed by
+> Apple; Spindle never sees your payment details. Backups are files you save yourself,
+> wherever you choose.
 
 **Notes for App Review** (App Store Connect › the version › App Review Information):
 
@@ -142,5 +193,6 @@ questionnaire. Under App Privacy, answer **"No, we do not collect data"**.
 > recorded from public RSS feeds, and internet radio stations the user adds by address.
 > NSAllowsArbitraryLoads is set because many internet radio streams and podcast feeds
 > are served over plain HTTP. Background audio keeps the tape or radio playing with the
-> screen off. To try it without signing in to anything: open the tape shelf, insert the
-> demo tape and press PLAY.
+> screen off. The tips in Settings are optional consumable purchases that unlock nothing.
+> To try it without signing in to anything: open the tape shelf, insert the demo tape and
+> press PLAY.
