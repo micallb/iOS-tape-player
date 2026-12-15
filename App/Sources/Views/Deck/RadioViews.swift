@@ -324,7 +324,7 @@ struct RadioStationsView: View {
                 } header: {
                     Text("Apple Music radio")
                 } footer: {
-                    Text("Apple Music's live, hosted stations, played through the system music player with your Apple Account. For any other Apple Music station, use Share › Copy Link in the Music app and paste it here.")
+                    Text("Apple Music's live, hosted stations, played from Apple's own live streams (or, failing that, Apple's music player with your Apple Account). For any other Apple Music station, use Share › Copy Link in the Music app and paste it here.")
                 }
                 Section {
                     Button { addingStream = true } label: {

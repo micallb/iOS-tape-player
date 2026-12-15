@@ -83,6 +83,63 @@ enum AppleMusicRadio {
     }
 
     static func link(_ id: String) -> URL? { URL(string: "https://music.apple.com/station/\(id)") }
+
+    // MARK: live streams
+
+    /// Apple's own live audio for a station (its HLS stream on Apple's servers), so it
+    /// plays like any internet station: Apple's player for other apps takes catalogue
+    /// songs but not live radio.
+    @MainActor
+    static func liveStream(for station: RadioStation) async -> URL? {
+        if let u = liveCache[station.address] { return u }
+        var candidates = known[station.address] ?? []
+        candidates += await directory(station.name)
+        for c in candidates where await isLive(c) {
+            liveCache[station.address] = c
+            return c
+        }
+        return nil
+    }
+
+    @MainActor private static var liveCache: [String: URL] = [:]
+
+    /// Where Apple has long served Apple Music 1 (Beats 1 as was).
+    private static let known: [String: [URL]] = [
+        "ra.978194965": [URL(string: "https://itsliveradio.apple.com/streams/hub02/session02/256k/prog.m3u8")!,
+                         URL(string: "https://itsliveradio.apple.com/streams/hub02/session02/64k/prog.m3u8")!],
+    ]
+
+    /// The public radio directory (radio-browser.info): stations named like this one whose
+    /// stream is Apple's own.
+    private static func directory(_ name: String) async -> [URL] {
+        for host in ["de1", "nl1", "at1"] {
+            var c = URLComponents(string: "https://\(host).api.radio-browser.info/json/stations/search")
+            c?.queryItems = [URLQueryItem(name: "name", value: name), URLQueryItem(name: "limit", value: "20"),
+                             URLQueryItem(name: "hidebroken", value: "true")]
+            guard let url = c?.url else { continue }
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 8
+            req.setValue("Spindle/1.0", forHTTPHeaderField: "User-Agent")
+            guard let reply = try? await URLSession.shared.data(for: req),
+                  let list = try? JSONSerialization.jsonObject(with: reply.0) as? [[String: Any]] else { continue }
+            return list.compactMap { item -> URL? in
+                guard let s = (item["url_resolved"] as? String) ?? (item["url"] as? String),
+                      let u = URL(string: s), u.host?.hasSuffix("apple.com") == true else { return nil }
+                return u
+            }
+        }
+        return []
+    }
+
+    /// A live HLS playlist that answers.
+    private static func isLive(_ url: URL) async -> Bool {
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 8
+        guard let reply = try? await URLSession.shared.data(for: req),
+              (reply.1 as? HTTPURLResponse)?.statusCode == 200,
+              let text = String(data: reply.0.prefix(64), encoding: .utf8) else { return false }
+        return text.hasPrefix("#EXTM3U")
+    }
 }
 
 /// What a station says is on: the song (artist and title) or the show.
@@ -167,6 +224,9 @@ final class RadioTuner {
     @ObservationIgnored private var musicObserver: NSObjectProtocol?
     @ObservationIgnored private var request = 0
     @ObservationIgnored private var titlesSeen = false
+    /// Apple Music stations whose live stream couldn't be found or played: they go
+    /// through Apple's player instead.
+    @ObservationIgnored private var noLiveStream: Set<UUID> = []
 
     init() {
         let d = UserDefaults.standard
@@ -317,7 +377,9 @@ final class RadioTuner {
             stopMusic()
             return
         }
-        switch station.kind {
+        // Apple Music stations play from their live stream when it can be found.
+        let path: RadioStation.Kind = station.kind == .appleMusic && !noLiveStream.contains(station.id) ? .stream : station.kind
+        switch path {
         case .stream:
             stopMusic()
             if playerStation != station.id { startStream(station) }
@@ -343,8 +405,14 @@ final class RadioTuner {
         request += 1
         let token = request
         Task { @MainActor [weak self] in
-            let url = await Self.resolveStream(station.address)
+            let url = station.kind == .appleMusic
+                ? await AppleMusicRadio.liveStream(for: station)
+                : await Self.resolveStream(station.address)
             guard let self, self.request == token, self.playerStation == station.id else { return }
+            if url == nil, station.kind == .appleMusic {
+                self.liveFailed(station)
+                return
+            }
             guard let url else {
                 self.buffering = false
                 self.problem = "That address isn't a stream"
@@ -371,6 +439,7 @@ final class RadioTuner {
                     let wasBuffering = self.buffering
                     self.buffering = p.timeControlStatus != .playing
                     if let e = p.currentItem?.error {
+                        if station.kind == .appleMusic { self.liveFailed(station); return }
                         self.problem = "No signal (\(e.localizedDescription))"
                     }
                     if wasBuffering != self.buffering { self.refresh() }
@@ -378,8 +447,22 @@ final class RadioTuner {
             }
             self.player = p
             p.play()
-            self.askServer(url, station: station, token: token)
+            if station.kind == .appleMusic {
+                // Not coming in after a while: try Apple's player instead.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
+                    guard let self, self.request == token, self.playerStation == station.id, self.buffering else { return }
+                    self.liveFailed(station)
+                }
+            } else {
+                self.askServer(url, station: station, token: token)
+            }
         }
+    }
+
+    private func liveFailed(_ station: RadioStation) {
+        noLiveStream.insert(station.id)
+        stopStream()
+        refresh()
     }
 
     /// A new title from the station: it goes up on the display, what was on goes on the
@@ -623,7 +706,7 @@ final class RadioTuner {
     // MARK: Lock Screen
 
     private func updateNowPlaying() {
-        guard isOn, let tuned, tuned.kind == .stream else { return }
+        guard isOn, let tuned, tuned.kind == .stream || playerStation == tuned.id else { return }
         var info: [String: Any] = [:]
         info[MPMediaItemPropertyTitle] = onAir?.title ?? tuned.name
         info[MPMediaItemPropertyArtist] = onAir.map { [$0.artist, tuned.name].compactMap { $0 }.joined(separator: " · ") }

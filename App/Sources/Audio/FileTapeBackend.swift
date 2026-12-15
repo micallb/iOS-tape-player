@@ -143,7 +143,9 @@ final class FileTapeBackend: TapeBackend {
         } catch {
             // Usually the audio session lost its route for a moment: ask for it and try once more.
             try? AVAudioSession.sharedInstance().setActive(true)
-            do { try engine.start() } catch { print("Spindle: engine start failed", error) }
+            do { try engine.start() } catch {
+                report("The tape player's audio wouldn't start (\((error as NSError).code))")
+            }
         }
         return engine.isRunning
     }
@@ -184,9 +186,38 @@ final class FileTapeBackend: TapeBackend {
 
     private func file(_ i: Int) -> AVAudioFile? {
         if let f = files[i] { return f }
-        guard i < urls.count, let url = urls[i], let f = try? AVAudioFile(forReading: url), f.length > 0 else { return nil }
-        files[i] = f
-        return f
+        guard i < urls.count else { return nil }
+        guard let url = urls[i] else {
+            report("This song on the tape has no recording")
+            return nil
+        }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            report("The recording isn't on this phone any more (\(url.lastPathComponent))")
+            return nil
+        }
+        do {
+            let f = try AVAudioFile(forReading: url)
+            guard f.length > 0 else {
+                report("The recording is empty (\(url.lastPathComponent))")
+                return nil
+            }
+            files[i] = f
+            return f
+        } catch {
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int).flatMap { $0 } ?? 0
+            report("Can't read the recording: \(url.pathExtension.uppercased()), \(size / 1_000_000) MB (\((error as NSError).code))")
+            return nil
+        }
+    }
+
+    /// Say once, on screen, why the tape won't play.
+    private var reported = Set<String>()
+    private func report(_ text: String) {
+        guard !reported.contains(text) else { return }
+        reported.insert(text)
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .appleMusicProblem, object: text)
+        }
     }
 
     private func trackIndex(at t: Double) -> Int? {
