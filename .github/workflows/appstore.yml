@@ -77,9 +77,17 @@ jobs:
       - name: Build unsigned (compile check)
         run: |
           set -o pipefail
+          # Release candidates (any branch but production) show the occlusion diagnostics
+          # (App/Sources/Views/Support/RCDiagnostics.swift); production builds never do.
+          COND=()
+          if [ "$GITHUB_REF_NAME" != "$PRODUCTION_BRANCH" ]; then
+            COND=(SWIFT_ACTIVE_COMPILATION_CONDITIONS="APPSTORE RC_DIAGNOSTICS")
+            echo "::notice title=Release candidate::Built with the on-screen diagnostics (RC_DIAGNOSTICS)"
+          fi
           xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            "${COND[@]}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee build.log | grep -E "error:|warning: .*APPSTORE|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
@@ -96,6 +104,13 @@ jobs:
             echo "::error::Sideload-only code made it into the App Store build"; exit 1
           fi
           test -f "$BIN/PrivacyInfo.xcprivacy"
+          # The release-candidate diagnostics stay out of production builds.
+          if [ "$GITHUB_REF_NAME" = "$PRODUCTION_BRANCH" ] && strings -a "$BIN/Spindle" | grep -q "Spindle RC diagnostics"; then
+            echo "::error::The release-candidate diagnostics are in a production build"; exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" != "$PRODUCTION_BRANCH" ] && ! strings -a "$BIN/Spindle" | grep -q "Spindle RC diagnostics"; then
+            echo "::error::This release candidate was meant to carry the diagnostics but doesn't"; exit 1
+          fi
 
       - name: Check the App Store build's settings
         run: |
