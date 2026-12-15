@@ -17,7 +17,9 @@ name: App Store build
 # Production branch only: Mac build minutes are metered once the repo is private.
 on:
   push:
-    branches: ["claude/loving-faraday-qrd8gw"]
+    # The production branch, and the 1.0 release-candidate branch (it builds the unsigned
+    # IPA only: the TestFlight upload below runs on the production branch alone).
+    branches: ["claude/loving-faraday-qrd8gw", "claude/release-1.0-appstore"]
     paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 
@@ -42,11 +44,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select newest Xcode 27
+      # App Store Connect only takes builds from a released Xcode and SDK, and the iPhone
+      # Duo's full inner screen needs the iOS 27.1 SDK or newer. Take the newest Xcode 27
+      # that is a release (no beta or release candidate), and stop if there isn't one.
+      - name: Select the newest released Xcode 27 (SDK 27.1 or later)
         run: |
-          XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          XC=""
+          for x in $(ls -d /Applications/Xcode_27*.app | sort -rV); do
+            case "$(basename "$x" | tr '[:upper:]' '[:lower:]')" in
+              *beta*|*_rc*|*release_candidate*) echo "skip $x (prerelease)"; continue;;
+            esac
+            [ -L "$x" ] && continue  # version aliases point at an app listed anyway
+            LIC="$x/Contents/Resources/LicenseInfo.plist"
+            if [ -f "$LIC" ]; then
+              TYPE=$(/usr/libexec/PlistBuddy -c "Print :licenseType" "$LIC" 2>/dev/null || echo unknown)
+              [ "$TYPE" = "GM" ] || { echo "skip $x (license $TYPE)"; continue; }
+            fi
+            XC="$x"; break
+          done
+          [ -n "$XC" ] || { echo "::error::No released Xcode 27 on this runner"; exit 1; }
           sudo xcode-select -s "$XC"
           xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "Using $XC, iOS SDK $SDK"
+          python3 -c "import sys; v=tuple(map(int,'$SDK'.split('.')[:2])); sys.exit(0 if v>=(27,1) else 'iOS SDK $SDK is older than 27.1: the iPhone Duo would not get its full inner screen')"
 
       - name: Generate the App Store project
         run: |
@@ -76,11 +97,26 @@ jobs:
           fi
           test -f "$BIN/PrivacyInfo.xcprivacy"
 
+      - name: Check the App Store build's settings
+        run: |
+          P=build/Build/Products/Release-iphoneos/Spindle.app/Info.plist
+          FAMILY=$(/usr/libexec/PlistBuddy -c "Print :UIDeviceFamily" "$P" | tr -d ' {}\n' | sed 's/Array//')
+          SDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" "$P")
+          XCODE=$(/usr/libexec/PlistBuddy -c "Print :DTXcode" "$P")
+          V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$P")
+          echo "Device family: $FAMILY  SDK: $SDK  Xcode: $XCODE  Version: $V"
+          [ "$FAMILY" = "1" ] || { echo "::error::The App Store build must be iPhone only (UIDeviceFamily $FAMILY)"; exit 1; }
+          [ "$V" = "$VERSION" ] || { echo "::error::Version $V, expected $VERSION"; exit 1; }
+          python3 -c "import sys,re; v=tuple(map(int,re.findall(r'\d+','$SDK')[:2])); sys.exit(0 if v>=(27,1) else 'Built with $SDK: needs iOS 27.1 or later')"
+          echo "::notice title=App Store build::iPhone only, version $V, $SDK, Xcode $XCODE"
+
       - uses: actions/upload-artifact@v4
         with:
           name: Spindle-AppStore-unsigned
           path: dist/Spindle-AppStore-unsigned.ipa
-          retention-days: 2
+          # Long enough to test a release candidate through SideStore (artifact storage is
+          # free on a public repository).
+          retention-days: 14
 
       - name: Archive, sign and upload to TestFlight
         if: env.HAS_KEYS == 'true' && github.ref_name == env.PRODUCTION_BRANCH
