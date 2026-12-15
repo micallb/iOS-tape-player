@@ -345,6 +345,7 @@ struct RadioStationsView: View {
         let s = radio.add(station)
         if radio.isOn { radio.jump(to: s) }
     }
+}
 
 private struct StationRow: View {
     let station: RadioStation
