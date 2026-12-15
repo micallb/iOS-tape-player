@@ -50,6 +50,9 @@ final class TapeLibrary {
             installDemoTape()
             UserDefaults.standard.set(true, forKey: "demoInstalled")
         }
+        #if DEBUG
+        MarketingSeed.install(into: self)
+        #endif
     }
 
     // MARK: persistence
@@ -105,6 +108,14 @@ final class TapeLibrary {
         tapes[i] = tape
         save()
     }
+
+    #if DEBUG
+    /// Screenshot mode: the whole shelf at once.
+    func replaceAll(_ newTapes: [Tape]) {
+        tapes = newTapes
+        save()
+    }
+    #endif
 
     func delete(_ id: UUID) {
         tapes.removeAll { $0.id == id }

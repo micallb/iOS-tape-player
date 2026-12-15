@@ -1,0 +1,69 @@
+name: Marketing screenshots
+
+# Builds a Debug simulator copy of Spindle, runs it in screenshot mode on an iPhone,
+# an iPad (and the foldable, if this Xcode simulates one), and commits the PNGs to
+# marketing/screenshots on the branch it ran on.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/stoic-wozniak-yjj4qc"]
+    paths:
+      - ".github/workflows/screenshots.yml"
+      - "scripts/marketing_screenshots.sh"
+      - "App/**"
+      - "project.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shoot:
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode 27
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build for the simulator (Debug)
+        run: |
+          set -o pipefail
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          if ! grep -q "BUILD SUCCEEDED" build.log; then
+            # Show the compiler errors as an annotation on the run.
+            MSG=$(grep -E "error:" build.log | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Build failed::$MSG"
+            exit 1
+          fi
+
+      - name: Take screenshots
+        run: |
+          bash scripts/marketing_screenshots.sh build/Build/Products/Debug-iphonesimulator/Spindle.app marketing/screenshots 2>&1 | tee shots.log
+          COUNT=$(find marketing/screenshots -name '*.png' | wc -l | tr -d ' ')
+          echo "::notice title=Screenshots::$COUNT screenshots taken"
+          MSG=$(grep -E "failed|skipped|==" shots.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Devices::$MSG"
+
+      - name: Commit screenshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add marketing/screenshots
+          git commit -m "Marketing screenshots from ${GITHUB_SHA::7}" || exit 0
+          for i in 1 2 3; do git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && break; sleep 5; done

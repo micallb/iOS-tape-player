@@ -14,6 +14,12 @@ struct RootView: View {
     @State var hand = TapeHand()
     /// The shelf on the cover screen: half height while a tape is carried to the player.
     @State var shelfDetent: PresentationDetent = .large
+    #if DEBUG
+    /// Screenshot mode (see MarketingSeed): screens opened from launch arguments.
+    @State var shotPlayers = false
+    @State var shotEditor: Tape?
+    @State var shotLiner: Tape?
+    #endif
 
     var body: some View {
         GeometryReader { geo in
@@ -79,6 +85,9 @@ struct RootView: View {
                     deck.pressPlay()
                 }
             }
+            #if DEBUG
+            screenshotSetup()
+            #endif
         }
         // Opening or closing a screen takes the keyboard with it.
         .onChange(of: showShelf) { _, _ in Keyboard.dismiss() }
@@ -120,7 +129,40 @@ struct RootView: View {
             }
         }
         .modifier(OpenedBackupPrompt(file: $openedBackup) { text in Task { await showToast(text) } })
+        #if DEBUG
+        .sheet(isPresented: $shotPlayers) { NavigationStack { PlayerPicker().navigationTitle("Player") } }
+        .sheet(item: $shotEditor) { tape in NavigationStack { TapeEditor(draft: tape, isNew: false) }.environment(hand) }
+        .sheet(item: $shotLiner) { tape in LinerNotesView(tape: tape).environment(hand) }
+        #endif
     }
+
+    #if DEBUG
+    /// Launch arguments for App Store pictures; see MarketingSeed.
+    private func screenshotSetup() {
+        let d = UserDefaults.standard
+        guard MarketingSeed.isOn else { return }
+        let index = d.object(forKey: "screenshotTape") != nil ? d.integer(forKey: "screenshotTape") : 0
+        let tape = library.tapes.indices.contains(index) ? library.tapes[index] : library.tapes.first
+        if let tape, deck.tape?.id != tape.id { deck.insert(tape, silent: true) }
+        if d.bool(forKey: "screenshotLandscape"),
+           let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
+        }
+        let screen = d.string(forKey: "screenshotScreen") ?? ""
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            switch screen {
+            case "shelf":
+                shelfDetent = d.string(forKey: "screenshotDetent") == "medium" ? .medium : .large
+                showShelf = true
+            case "settings": showSettings = true
+            case "players": shotPlayers = true
+            case "editor": shotEditor = tape
+            case "liner": shotLiner = tape
+            default: break
+            }
+        }
+    }
+    #endif
 
     private func isExpanded(_ size: CGSize) -> Bool {
         switch settings.layoutMode {
