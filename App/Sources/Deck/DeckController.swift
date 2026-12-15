@@ -92,8 +92,8 @@ final class DeckController {
         radio.onTurnOn = { [weak self] in self?.yieldToRadio() }
     }
 
-    /// The function switch went to RADIO: the tape stops where it is, and a tape that
-    /// streams gives the system player over to the radio (it re-queues when played).
+    /// The function switch went to RADIO: the tape stops where it is (a tape that plays
+    /// through the system player is queued again when it's played).
     private func yieldToRadio() {
         wake()
         if transport != .stopped { fx.play(.stop); halt() }

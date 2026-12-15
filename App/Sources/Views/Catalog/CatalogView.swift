@@ -1102,8 +1102,7 @@ struct CatalogBackground: View {
     }
 }
 
-/// Record an Apple Podcasts link that was copied (Share › Copy Link in Podcasts), for
-/// when Spindle isn't in the share sheet.
+/// Record an Apple Podcasts link that was copied (Share › Copy Link in Podcasts).
 struct PodcastLinkPaste: View {
     @Environment(TapeLibrary.self) private var library
     @Environment(DeckController.self) private var deck

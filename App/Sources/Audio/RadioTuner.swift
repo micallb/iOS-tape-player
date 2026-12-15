@@ -1,144 +1,26 @@
 import AVFoundation
 import MediaPlayer
-import StoreKit
 import UIKit
 
-/// A station on the dial: one of Apple Music's live stations, or any internet radio
-/// stream by its address.
+/// A station on the dial: any internet radio stream by its address.
 struct RadioStation: Codable, Identifiable, Hashable {
+    /// `appleMusic` is only here so dials saved by older versions still load; those
+    /// stations are dropped as they load (Apple Music radio is gone).
     enum Kind: String, Codable { case appleMusic, stream }
     var id = UUID()
     var name: String
     var kind: Kind
-    /// The Apple Music station ID (ra.…), or the stream's web address.
+    /// The stream's web address.
     var address: String
     /// Where it sits on the dial, in MHz.
     var frequency: Double
     var slogan: String = ""
 
-    /// Short call letters for a printed dial: "AM1", "HITS", "KEXP"…
+    /// Short call letters for a printed dial: "KEXP", "WFMU", "NTS"…
     var callSign: String {
-        if kind == .appleMusic {
-            let tail = name.replacingOccurrences(of: "Apple Music ", with: "").replacingOccurrences(of: "Apple Música ", with: "")
-            return tail == "1" ? "AM1" : tail.uppercased()
-        }
         let words = name.split(separator: " ").filter { !$0.isEmpty }
         if words.count == 1 { return String(words[0].prefix(6)).uppercased() }
         return String(words.prefix(4).compactMap { $0.first }).uppercased()
-    }
-}
-
-/// Apple Music's six live radio stations.
-enum AppleMusicRadio {
-    struct Live: Identifiable {
-        /// The slug in the station's web address.
-        let id: String
-        let name: String
-        let slogan: String
-        /// The keyword that singles its address out on the radio page.
-        let key: String
-        let knownID: String?
-    }
-
-    static let live: [Live] = [
-        Live(id: "apple-music-1", name: "Apple Music 1", slogan: "The new music that matters, hosted live", key: "music-1", knownID: "ra.978194965"),
-        Live(id: "apple-music-hits", name: "Apple Music Hits", slogan: "The biggest songs of the '80s, '90s and 2000s", key: "hits", knownID: "ra.1498155548"),
-        Live(id: "apple-music-country", name: "Apple Music Country", slogan: "Every lane of country music", key: "country", knownID: "ra.1498157166"),
-        Live(id: "apple-musica-uno", name: "Apple Música Uno", slogan: "Latin music, in Spanish and English", key: "uno", knownID: nil),
-        Live(id: "apple-music-club", name: "Apple Music Club", slogan: "Dance and electronic, mixed live", key: "club", knownID: nil),
-        Live(id: "apple-music-chill", name: "Apple Music Chill", slogan: "Calm, all day and all night", key: "chill", knownID: nil),
-    ]
-
-    private static var resolved: [String: String] = [:]
-
-    /// The stations' IDs as Apple Music's radio page gives them today.
-    static func resolveIDs() async -> [String: String] {
-        if !resolved.isEmpty { return resolved }
-        var out: [String: String] = [:]
-        for page in ["https://music.apple.com/us/radio", "https://music.apple.com/us/browse"] {
-            guard let url = URL(string: page) else { continue }
-            var req = URLRequest(url: url)
-            req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
-            guard let reply = try? await URLSession.shared.data(for: req),
-                  let html = String(data: reply.0, encoding: .utf8),
-                  let re = try? NSRegularExpression(pattern: #"station/([^/"\\\s]+)/(ra\.\d+)"#) else { continue }
-            let ns = html as NSString
-            for m in re.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
-                let slug = (ns.substring(with: m.range(at: 1)).removingPercentEncoding ?? "")
-                    .folding(options: .diacriticInsensitive, locale: nil).lowercased()
-                let id = ns.substring(with: m.range(at: 2))
-                guard slug.hasPrefix("apple-music") else { continue }
-                for s in live where out[s.id] == nil && slug.hasSuffix(s.key) { out[s.id] = id }
-            }
-            if out.count == live.count { break }
-        }
-        if !out.isEmpty { resolved = out }
-        return out
-    }
-
-    /// The station ID in an Apple Music link (Share › Copy Link in the Music app).
-    static func stationID(in text: String) -> String? {
-        guard let r = text.range(of: #"ra\.\d+"#, options: .regularExpression) else { return nil }
-        return String(text[r])
-    }
-
-    static func link(_ id: String) -> URL? { URL(string: "https://music.apple.com/station/\(id)") }
-
-    // MARK: live streams
-
-    /// Apple's own live audio for a station (its HLS stream on Apple's servers), so it
-    /// plays like any internet station: Apple's player for other apps takes catalogue
-    /// songs but not live radio.
-    @MainActor
-    static func liveStream(for station: RadioStation) async -> URL? {
-        if let u = liveCache[station.address] { return u }
-        var candidates = known[station.address] ?? []
-        candidates += await directory(station.name)
-        for c in candidates where await isLive(c) {
-            liveCache[station.address] = c
-            return c
-        }
-        return nil
-    }
-
-    @MainActor private static var liveCache: [String: URL] = [:]
-
-    /// Where Apple has long served Apple Music 1 (Beats 1 as was).
-    private static let known: [String: [URL]] = [
-        "ra.978194965": [URL(string: "https://itsliveradio.apple.com/streams/hub02/session02/256k/prog.m3u8")!,
-                         URL(string: "https://itsliveradio.apple.com/streams/hub02/session02/64k/prog.m3u8")!],
-    ]
-
-    /// The public radio directory (radio-browser.info): stations named like this one whose
-    /// stream is Apple's own.
-    private static func directory(_ name: String) async -> [URL] {
-        for host in ["de1", "nl1", "at1"] {
-            var c = URLComponents(string: "https://\(host).api.radio-browser.info/json/stations/search")
-            c?.queryItems = [URLQueryItem(name: "name", value: name), URLQueryItem(name: "limit", value: "20"),
-                             URLQueryItem(name: "hidebroken", value: "true")]
-            guard let url = c?.url else { continue }
-            var req = URLRequest(url: url)
-            req.timeoutInterval = 8
-            req.setValue("Spindle/1.0", forHTTPHeaderField: "User-Agent")
-            guard let reply = try? await URLSession.shared.data(for: req),
-                  let list = try? JSONSerialization.jsonObject(with: reply.0) as? [[String: Any]] else { continue }
-            return list.compactMap { item -> URL? in
-                guard let s = (item["url_resolved"] as? String) ?? (item["url"] as? String),
-                      let u = URL(string: s), u.host?.hasSuffix("apple.com") == true else { return nil }
-                return u
-            }
-        }
-        return []
-    }
-
-    /// A live HLS playlist that answers.
-    private static func isLive(_ url: URL) async -> Bool {
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 8
-        guard let reply = try? await URLSession.shared.data(for: req),
-              (reply.1 as? HTTPURLResponse)?.statusCode == 200,
-              let text = String(data: reply.0.prefix(64), encoding: .utf8) else { return false }
-        return text.hasPrefix("#EXTM3U")
     }
 }
 
@@ -178,12 +60,6 @@ struct OnAir: Equatable, Identifiable {
         artist = nil
     }
 
-    init(title: String, artist: String?, artwork: UIImage?) {
-        self.title = title
-        self.artist = artist
-        self.artwork = artwork
-    }
-
     static func == (a: OnAir, b: OnAir) -> Bool { a.title == b.title && a.artist == b.artist && a.artwork === b.artwork && a.link == b.link }
 }
 
@@ -201,7 +77,7 @@ final class RadioTuner {
     private(set) var signal: Double = 0
     /// The station the dial is on, once it is coming in at all.
     private(set) var tuned: RadioStation?
-    /// The song or show the station says is on (streams that send titles, Apple Music).
+    /// The song or show the station says is on (for streams that send titles).
     private(set) var onAir: OnAir?
     /// What it played before, newest first, since you tuned in.
     private(set) var earlier: [OnAir] = []
@@ -217,22 +93,13 @@ final class RadioTuner {
     @ObservationIgnored private var playerStation: UUID?
     @ObservationIgnored private var metadata: MetadataTap?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
-    @ObservationIgnored private var musicStation: UUID?
-    @ObservationIgnored private var musicStarted = false
-    /// Whichever player took the Apple Music station (Spindle's own, or the Music app's).
-    @ObservationIgnored private var musicPlayer: MPMusicPlayerController?
-    @ObservationIgnored private var musicObserver: NSObjectProtocol?
-    @ObservationIgnored private var request = 0
-    @ObservationIgnored private var titlesSeen = false
-    /// Apple Music stations whose live stream couldn't be found or played: they go
-    /// through Apple's player instead.
-    @ObservationIgnored private var noLiveStream: Set<UUID> = []
 
     init() {
         let d = UserDefaults.standard
         if let data = d.data(forKey: "radioStations"),
            let list = try? JSONDecoder().decode([RadioStation].self, from: data) {
-            stations = list
+            stations = list.filter { $0.kind == .stream }
+            if stations.count != list.count { saveStations() }
         }
         if d.object(forKey: "radioFrequency") != nil {
             frequency = min(Self.band.upperBound, max(Self.band.lowerBound, d.double(forKey: "radioFrequency")))
@@ -299,7 +166,6 @@ final class RadioTuner {
         guard isOn else { return }
         isOn = false
         stopStream()
-        stopMusic()
         fx?.setStatic(0)
         tuned = nil
         onAir = nil
@@ -374,25 +240,10 @@ final class RadioTuner {
 
         guard let station else {
             stopStream()
-            stopMusic()
             return
         }
-        // Apple Music stations play from their live stream when it can be found.
-        let path: RadioStation.Kind = station.kind == .appleMusic && !noLiveStream.contains(station.id) ? .stream : station.kind
-        switch path {
-        case .stream:
-            stopMusic()
-            if playerStation != station.id { startStream(station) }
-            player?.volume = Float(pow(s, 0.8))
-        case .appleMusic:
-            stopStream()
-            // The system player has no volume of its own: it comes on once the station is in.
-            if s > 0.5 {
-                if musicStation != station.id { startMusic(station) }
-            } else if s < 0.25 {
-                stopMusic()
-            }
-        }
+        if playerStation != station.id { startStream(station) }
+        player?.volume = Float(pow(s, 0.8))
         updateNowPlaying()
     }
 
@@ -405,14 +256,8 @@ final class RadioTuner {
         request += 1
         let token = request
         Task { @MainActor [weak self] in
-            let url = station.kind == .appleMusic
-                ? await AppleMusicRadio.liveStream(for: station)
-                : await Self.resolveStream(station.address)
+            let url = await Self.resolveStream(station.address)
             guard let self, self.request == token, self.playerStation == station.id else { return }
-            if url == nil, station.kind == .appleMusic {
-                self.liveFailed(station)
-                return
-            }
             guard let url else {
                 self.buffering = false
                 self.problem = "That address isn't a stream"
@@ -439,7 +284,6 @@ final class RadioTuner {
                     let wasBuffering = self.buffering
                     self.buffering = p.timeControlStatus != .playing
                     if let e = p.currentItem?.error {
-                        if station.kind == .appleMusic { self.liveFailed(station); return }
                         self.problem = "No signal (\(e.localizedDescription))"
                     }
                     if wasBuffering != self.buffering { self.refresh() }
@@ -447,22 +291,8 @@ final class RadioTuner {
             }
             self.player = p
             p.play()
-            if station.kind == .appleMusic {
-                // Not coming in after a while: try Apple's player instead.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in
-                    guard let self, self.request == token, self.playerStation == station.id, self.buffering else { return }
-                    self.liveFailed(station)
-                }
-            } else {
-                self.askServer(url, station: station, token: token)
-            }
+            self.askServer(url, station: station, token: token)
         }
-    }
-
-    private func liveFailed(_ station: RadioStation) {
-        noLiveStream.insert(station.id)
-        stopStream()
-        refresh()
     }
 
     /// A new title from the station: it goes up on the display, what was on goes on the
@@ -601,112 +431,10 @@ final class RadioTuner {
         return nil
     }
 
-    // MARK: Apple Music
-
-    /// Play an Apple Music station: in Spindle's own player if Apple Music lets it, else
-    /// through the Music app's player (which takes live stations more readily).
-    private func startMusic(_ station: RadioStation) {
-        musicStation = station.id
-        musicStarted = false
-        buffering = true
-        request += 1
-        let token = request
-        Task { @MainActor [weak self] in
-            let blocker = await Self.appleMusicBlocker()
-            guard let self, self.request == token, self.musicStation == station.id else { return }
-            if let blocker {
-                self.buffering = false
-                self.problem = blocker
-                self.refresh()
-                return
-            }
-            let players: [MPMusicPlayerController] = [MPMusicPlayerController.applicationQueuePlayer, MPMusicPlayerController.systemMusicPlayer]
-            for player in players {
-                let ok = await Self.prepare(player, station.address)
-                guard self.request == token, self.musicStation == station.id else { return }
-                if ok {
-                    player.play()
-                    self.musicPlayer = player
-                    self.musicStarted = true
-                    self.buffering = false
-                    self.watch(player, station: station)
-                    self.refresh()
-                    return
-                }
-            }
-            self.buffering = false
-            self.problem = "Apple Music won't play this station here · open it in Music"
-            self.refresh()
-        }
-    }
-
-    /// Why Apple Music can't play here, if it can't: permission, or no subscription.
-    private static func appleMusicBlocker() async -> String? {
-        guard MusicLibrary.isUsable else { return "Apple Music isn't available to this copy of Spindle" }
-        var status = SKCloudServiceController.authorizationStatus()
-        if status == .notDetermined {
-            status = await withCheckedContinuation { c in
-                SKCloudServiceController.requestAuthorization { c.resume(returning: $0) }
-            }
-        }
-        guard status == .authorized else { return "Allow Spindle to use Apple Music, in Settings › Spindle" }
-        let controller = SKCloudServiceController()
-        let caps: SKCloudServiceCapability? = await withCheckedContinuation { c in
-            controller.requestCapabilities { caps, error in c.resume(returning: error == nil ? caps : nil) }
-        }
-        if let caps, !caps.contains(.musicCatalogPlayback) { return "Apple Music radio needs an Apple Music subscription" }
-        return nil
-    }
-
-    /// Queue the station and wait (not forever) for the player to say it's ready.
-    private static func prepare(_ player: MPMusicPlayerController, _ id: String) async -> Bool {
-        player.setQueue(with: MPMusicPlayerStoreQueueDescriptor(storeIDs: [id]))
-        return await withCheckedContinuation { c in
-            let once = Once()
-            player.prepareToPlay { error in once.run { c.resume(returning: error == nil) } }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 12) { once.run { c.resume(returning: false) } }
-        }
-    }
-
-    /// What the station is playing, as the player reports it.
-    private func watch(_ player: MPMusicPlayerController, station: RadioStation) {
-        if let musicObserver { NotificationCenter.default.removeObserver(musicObserver) }
-        player.beginGeneratingPlaybackNotifications()
-        let read: () -> Void = { [weak self] in
-            guard let self, self.musicStation == station.id, let item = player.nowPlayingItem,
-                  let title = item.title, !title.isEmpty else { return }
-            let art = item.artwork?.image(at: CGSize(width: 600, height: 600))
-            let now = OnAir(title: title, artist: item.artist, artwork: art)
-            if let on = self.onAir, on.title == now.title, on.artist == now.artist { return }
-            self.setOnAir(now, station: station)
-        }
-        musicObserver = NotificationCenter.default.addObserver(forName: .MPMusicPlayerControllerNowPlayingItemDidChange,
-                                                               object: player, queue: .main) { _ in read() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { read() }
-    }
-
-    private func stopMusic() {
-        guard musicStation != nil else { return }
-        if musicStarted { musicPlayer?.pause() }
-        musicPlayer?.endGeneratingPlaybackNotifications()
-        if let musicObserver { NotificationCenter.default.removeObserver(musicObserver) }
-        musicObserver = nil
-        musicPlayer = nil
-        musicStation = nil
-        musicStarted = false
-        buffering = false
-    }
-
-    /// The tuned Apple Music station, in the Music app.
-    @MainActor func openInMusic() {
-        guard let tuned, tuned.kind == .appleMusic, let url = AppleMusicRadio.link(tuned.address) else { return }
-        UIApplication.shared.open(url)
-    }
-
     // MARK: Lock Screen
 
     private func updateNowPlaying() {
-        guard isOn, let tuned, tuned.kind == .stream || playerStation == tuned.id else { return }
+        guard isOn, let tuned else { return }
         var info: [String: Any] = [:]
         info[MPMediaItemPropertyTitle] = onAir?.title ?? tuned.name
         info[MPMediaItemPropertyArtist] = onAir.map { [$0.artist, tuned.name].compactMap { $0 }.joined(separator: " · ") }
@@ -734,15 +462,5 @@ final class MetadataTap: NSObject, AVPlayerItemMetadataOutputPushDelegate {
             onTitle(text)
             return
         }
-    }
-}
-
-/// Runs its work the first time only (a callback racing a timeout).
-private final class Once {
-    private var done = false
-    func run(_ work: () -> Void) {
-        guard !done else { return }
-        done = true
-        work()
     }
 }

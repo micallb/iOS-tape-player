@@ -290,9 +290,6 @@ private extension String {
 struct RadioStationsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(DeckController.self) private var deck
-    @State private var ids: [String: String] = [:]
-    @State private var resolving = true
-    @State private var pasted = ""
     @State private var addingStream = false
 
     var body: some View {
@@ -302,16 +299,11 @@ struct RadioStationsView: View {
                 if radio.isOn, let tuned = radio.tuned {
                     Section {
                         OnAirCard(on: radio.onAir, station: tuned, problem: radio.problem)
-                        if tuned.kind == .appleMusic && radio.problem != nil {
-                            Button { radio.openInMusic() } label: {
-                                Label("Listen to \(tuned.name) in Music", systemImage: "arrow.up.forward.app")
-                            }
-                        }
                         ForEach(radio.earlier) { song in EarlierRow(song: song) }
                     } header: {
                         Text(String(format: "On the air · %.1f", tuned.frequency))
                     } footer: {
-                        if radio.onAir == nil && tuned.kind == .stream && radio.problem == nil {
+                        if radio.onAir == nil && radio.problem == nil {
                             Text("This station isn't saying what's on. Many do; when it does, the song shows here and runs along the dial.")
                         }
                     }
@@ -330,45 +322,6 @@ struct RadioStationsView: View {
                     }
                 }
                 Section {
-                    ForEach(AppleMusicRadio.live) { live in
-                        let id = ids[live.id] ?? live.knownID
-                        let added = radio.stations.contains { $0.kind == .appleMusic && ($0.name == live.name || $0.address == id) }
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(live.name)
-                                Text(live.slogan).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if added {
-                                Image(systemName: "checkmark").foregroundStyle(.secondary)
-                            } else if let id {
-                                Button("Add") { add(RadioStation(name: live.name, kind: .appleMusic, address: id, frequency: radio.freeFrequency(), slogan: live.slogan)) }
-                                    .buttonStyle(.bordered)
-                            } else if resolving {
-                                ProgressView()
-                            } else {
-                                Text("Paste its link").font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    HStack {
-                        TextField("Or paste an Apple Music station link", text: $pasted)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button("Add") {
-                            guard let id = AppleMusicRadio.stationID(in: pasted) else { return }
-                            let name = Self.name(fromLink: pasted, id: id, known: ids)
-                            add(RadioStation(name: name, kind: .appleMusic, address: id, frequency: radio.freeFrequency()))
-                            pasted = ""
-                        }
-                        .disabled(AppleMusicRadio.stationID(in: pasted) == nil)
-                    }
-                } header: {
-                    Text("Apple Music radio")
-                } footer: {
-                    Text("Apple Music's live, hosted stations, played from Apple's own live streams (or, failing that, Apple's music player with your Apple Account). For any other Apple Music station, use Share › Copy Link in the Music app and paste it here.")
-                }
-                Section {
                     Button { addingStream = true } label: {
                         Label("Add a station by its stream address", systemImage: "antenna.radiowaves.left.and.right")
                     }
@@ -381,10 +334,6 @@ struct RadioStationsView: View {
             .navigationTitle("Stations")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .task {
-                ids = await AppleMusicRadio.resolveIDs()
-                resolving = false
-            }
             .sheet(isPresented: $addingStream) {
                 AddStreamView { add($0) }
             }
@@ -396,21 +345,6 @@ struct RadioStationsView: View {
         let s = radio.add(station)
         if radio.isOn { radio.jump(to: s) }
     }
-
-    /// "…/station/apple-music-chill/ra.123" → "Apple Music Chill".
-    static func name(fromLink link: String, id: String, known: [String: String]) -> String {
-        if let slug = known.first(where: { $0.value == id })?.key,
-           let live = AppleMusicRadio.live.first(where: { $0.id == slug }) { return live.name }
-        if let live = AppleMusicRadio.live.first(where: { $0.knownID == id }) { return live.name }
-        let parts = link.components(separatedBy: "/")
-        if let i = parts.firstIndex(of: "station"), i + 2 < parts.count {
-            let slug = parts[i + 1].removingPercentEncoding ?? parts[i + 1]
-            let words = slug.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }
-            if !words.isEmpty { return words.joined(separator: " ") }
-        }
-        return "Apple Music station"
-    }
-}
 
 private struct StationRow: View {
     let station: RadioStation
@@ -428,7 +362,7 @@ private struct StationRow: View {
                         .frame(width: 54, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(station.name).foregroundStyle(.primary)
-                        Text(station.kind == .appleMusic ? "Apple Music" : (URL(string: station.address)?.host ?? station.address))
+                        Text(URL(string: station.address)?.host ?? station.address)
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
