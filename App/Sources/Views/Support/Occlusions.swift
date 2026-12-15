@@ -76,6 +76,9 @@ private struct ClearOfOcclusions: ViewModifier {
                 .accessibilityHidden(true)
             }
             .onPreferenceChange(ClearanceKey.self) { value in
+                #if DEBUG
+                OcclusionProbe.log("clearance leading=\(value.leading) trailing=\(value.trailing)")
+                #endif
                 Task { @MainActor in clearance = value }
             }
     }

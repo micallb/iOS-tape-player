@@ -172,6 +172,9 @@ struct PhotoFace: View {
         }
         .padding(.horizontal, 4)
         .clearOfOcclusions()
+        #if DEBUG
+        .occlusionProbe("photo-header")
+        #endif
     }
 
     /// The plate at the planned size, turned on its side when that suits the screen.

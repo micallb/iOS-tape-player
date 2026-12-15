@@ -40,6 +40,9 @@ struct RootView: View {
                 }
                 TapeInHand()
                 PocketDimmer()
+                #if DEBUG
+                if OcclusionProbe.on { OcclusionOverlay() }
+                #endif
                 if let toast = PodcastRecorder.shared.status ?? toast {
                     VStack {
                         Text(toast)

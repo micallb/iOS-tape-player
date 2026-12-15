@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Diagnostics for the iPhone Duo's cover-screen camera (marketing branch only): runs a
+# Debug simulator build on the Duo with -occlusionProbe YES, shoots each display plain
+# and with the hardware mask drawn in, and collects the app's occlusion log.
+#
+#   scripts/occlusion_probe.sh <Spindle.app> <out dir>
+set -uo pipefail
+APP="$1"; OUT="$2"; BUNDLE=com.micallb.spindle
+mkdir -p "$OUT"
+TYPE=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; t=[d for d in json.load(sys.stdin)["devicetypes"] if "Duo" in d["name"]]; print(t[-1]["identifier"] if t else "")')
+RT=$(xcrun simctl list runtimes -j | python3 -c '
+import json,sys
+want=sys.argv[1]
+rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and any(t.get("identifier")==want for t in r.get("supportedDeviceTypes",[]))]
+rs.sort(key=lambda r: tuple(int(x) for x in r["version"].split(".")))
+print(rs[-1]["identifier"] if rs else "")' "$TYPE")
+echo "type $TYPE runtime $RT"
+UDID=$(xcrun simctl create probe-duo "$TYPE" "$RT")
+xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null
+xcrun simctl ui "$UDID" appearance dark || true
+xcrun simctl io "$UDID" enumerate 2>&1 | head -60 > "$OUT/displays.txt"
+xcrun simctl io "$UDID" screenshot --help > "$OUT/screenshot-help.txt" 2>&1 || true
+xcrun simctl install "$UDID" "$APP"
+xcrun simctl launch "$UDID" "$BUNDLE" -marketingSeed YES -screenshotPlay YES >/dev/null; sleep 40
+xcrun simctl terminate "$UDID" "$BUNDLE" || true
+
+COMMON=(-marketingSeed YES -motionLighting NO -haptics NO -mechanicalSounds 0 -occlusionProbe YES)
+SCENES=(
+  "01-hotline|-screenshotTape 0 -screenshotPlay YES"
+  "02-reference-deck|-playerID es88 -screenshotTape 3 -screenshotPlay YES"
+  "03-street-boombox|-playerID street85 -screenshotTape 7 -screenshotPlay YES"
+  "04-hotline-3d|-playerStyle threeD -screenshotTape 0 -screenshotPlay YES"
+  "05-settings|-screenshotScreen settings"
+  "06-shelf|-screenshotTape 0 -screenshotScreen shelf"
+)
+for entry in "${SCENES[@]}"; do
+  name="${entry%%|*}"; args="${entry#*|}"
+  xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  xcrun simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+  xcrun simctl install "$UDID" "$APP"
+  # shellcheck disable=SC2086
+  xcrun simctl launch "$UDID" "$BUNDLE" "${COMMON[@]}" $args >/dev/null
+  sleep 16
+  xcrun simctl io "$UDID" screenshot --type=png "$OUT/x.png" >/dev/null 2>"$OUT/err.txt"
+  for disp in $(grep -oE -- '--display=[0-9]+ +[^ ]+ +\([^)]*\) +[0-9]+x[0-9]+' "$OUT/err.txt" | awk '{sub("--display=","",$1); print $1 ":" $NF}' | sort -u); do
+    n="${disp%%:*}"; size="${disp#*:}"
+    xcrun simctl io "$UDID" screenshot --type=png --display="$n" "$OUT/$name-$size.png" >/dev/null 2>&1
+    xcrun simctl io "$UDID" screenshot --type=png --display="$n" --mask=black "$OUT/$name-$size-mask.png" >/dev/null 2>>"$OUT/mask-err.txt"
+  done
+  [ -f "$OUT/x.png" ] && mv "$OUT/x.png" "$OUT/$name.png"
+  DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
+  { echo "== $name"; cat "$DATA/Documents/occlusion.txt" 2>/dev/null || echo "(no log)"; } >> "$OUT/occlusion-log.txt"
+  echo "$name done"
+done
+rm -f "$OUT/err.txt"
+xcrun simctl shutdown "$UDID" || true; xcrun simctl delete "$UDID" || true
