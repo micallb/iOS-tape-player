@@ -93,6 +93,8 @@ final class RadioTuner {
     @ObservationIgnored private var playerStation: UUID?
     @ObservationIgnored private var metadata: MetadataTap?
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
+    @ObservationIgnored private var request = 0
+    @ObservationIgnored private var titlesSeen = false
 
     init() {
         let d = UserDefaults.standard
