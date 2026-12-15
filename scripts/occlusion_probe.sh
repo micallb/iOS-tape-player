@@ -24,14 +24,18 @@ xcrun simctl install "$UDID" "$APP"
 xcrun simctl launch "$UDID" "$BUNDLE" -marketingSeed YES -screenshotPlay YES >/dev/null; sleep 40
 xcrun simctl terminate "$UDID" "$BUNDLE" || true
 
-COMMON=(-marketingSeed YES -motionLighting NO -haptics NO -mechanicalSounds 0 -occlusionProbe YES)
+COMMON=(-marketingSeed YES -motionLighting NO -haptics NO -mechanicalSounds 0)
+# a1-a4: the first fix against the revised one, with nothing else on screen asking for
+# a layout (no probe overlay, no log), still and playing.
 SCENES=(
-  "01-hotline|-screenshotTape 0 -screenshotPlay YES"
-  "02-reference-deck|-playerID es88 -screenshotTape 3 -screenshotPlay YES"
-  "03-street-boombox|-playerID street85 -screenshotTape 7 -screenshotPlay YES"
-  "04-hotline-3d|-playerStyle threeD -screenshotTape 0 -screenshotPlay YES"
-  "05-settings|-screenshotScreen settings"
-  "06-shelf|-screenshotTape 0 -screenshotScreen shelf"
+  "a1-firstfix-still|-occlusionFirstFix YES -screenshotTape 0"
+  "a2-revised-still|-screenshotTape 0"
+  "a3-firstfix-playing|-occlusionFirstFix YES -screenshotTape 0 -screenshotPlay YES"
+  "a4-revised-playing|-screenshotTape 0 -screenshotPlay YES"
+  "a5-revised-logged|-occlusionProbe YES -screenshotTape 0 -screenshotPlay YES"
+  "a6-revised-deck|-playerID es88 -screenshotTape 3 -screenshotPlay YES"
+  "a7-revised-3d|-playerStyle threeD -screenshotTape 0 -screenshotPlay YES"
+  "a8-shelf|-screenshotTape 0 -screenshotScreen shelf"
 )
 for entry in "${SCENES[@]}"; do
   name="${entry%%|*}"; args="${entry#*|}"

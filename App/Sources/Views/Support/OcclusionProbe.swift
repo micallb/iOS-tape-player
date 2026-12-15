@@ -101,4 +101,37 @@ struct OcclusionOverlay: View {
         }
     }
 }
+
+/// The first fix (onGeometryChange), kept on this branch only to compare against.
+private struct FirstFixClearance: ViewModifier {
+    @State private var insets = EdgeInsets()
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, insets.leading)
+            .padding(.trailing, insets.trailing)
+            .onGeometryChange(for: EdgeInsets.self) { proxy in
+                guard #available(iOS 27.1, *) else { return EdgeInsets() }
+                let row = CGRect(origin: .zero, size: proxy.size)
+                var leading: CGFloat = 0, trailing: CGFloat = 0
+                for region in proxy.reservedRegions(kind: .occlusion, options: .includeInactive) {
+                    let r = region.frame
+                    guard r.intersects(row) else { continue }
+                    if r.midX >= row.midX { trailing = max(trailing, row.maxX - r.minX) } else { leading = max(leading, r.maxX) }
+                }
+                let cap = row.width * 0.4
+                return EdgeInsets(top: 0, leading: min(leading, cap), bottom: 0, trailing: min(trailing, cap))
+            } action: { insets = $0; OcclusionProbe.log("first-fix insets trailing=\($0.trailing)") }
+    }
+}
+
+extension View {
+    /// -occlusionFirstFix YES swaps in the first fix, to compare.
+    @ViewBuilder func probeClearance() -> some View {
+        if UserDefaults.standard.bool(forKey: "occlusionFirstFix") {
+            modifier(FirstFixClearance())
+        } else {
+            clearOfOcclusions()
+        }
+    }
+}
 #endif

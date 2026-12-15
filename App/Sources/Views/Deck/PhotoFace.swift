@@ -171,9 +171,11 @@ struct PhotoFace: View {
             RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
         }
         .padding(.horizontal, 4)
-        .clearOfOcclusions()
         #if DEBUG
+        .probeClearance()
         .occlusionProbe("photo-header")
+        #else
+        .clearOfOcclusions()
         #endif
     }
 
