@@ -25,17 +25,15 @@ xcrun simctl launch "$UDID" "$BUNDLE" -marketingSeed YES -screenshotPlay YES >/d
 xcrun simctl terminate "$UDID" "$BUNDLE" || true
 
 COMMON=(-marketingSeed YES -motionLighting NO -haptics NO -mechanicalSounds 0)
-# a1-a4: the first fix against the revised one, with nothing else on screen asking for
-# a layout (no probe overlay, no log), still and playing.
+# b1-b2: the final fix still and playing; b3: with the reserved regions ignored, so
+# only the safe-area fallback acts; b4-b5: other players.
 SCENES=(
-  "a1-firstfix-still|-occlusionFirstFix YES -screenshotTape 0"
-  "a2-revised-still|-screenshotTape 0"
-  "a3-firstfix-playing|-occlusionFirstFix YES -screenshotTape 0 -screenshotPlay YES"
-  "a4-revised-playing|-screenshotTape 0 -screenshotPlay YES"
-  "a5-revised-logged|-occlusionProbe YES -screenshotTape 0 -screenshotPlay YES"
-  "a6-revised-deck|-playerID es88 -screenshotTape 3 -screenshotPlay YES"
-  "a7-revised-3d|-playerStyle threeD -screenshotTape 0 -screenshotPlay YES"
-  "a8-shelf|-screenshotTape 0 -screenshotScreen shelf"
+  "b1-final-still|-screenshotTape 0"
+  "b2-final-playing|-screenshotTape 0 -screenshotPlay YES"
+  "b3-safearea-only|-occlusionSafeAreaOnly YES -screenshotTape 0"
+  "b4-final-deck|-playerID es88 -screenshotTape 3 -screenshotPlay YES"
+  "b5-final-boombox|-playerID street85 -screenshotTape 7 -screenshotPlay YES"
+  "b6-final-logged|-occlusionProbe YES -screenshotTape 0"
 )
 for entry in "${SCENES[@]}"; do
   name="${entry%%|*}"; args="${entry#*|}"
