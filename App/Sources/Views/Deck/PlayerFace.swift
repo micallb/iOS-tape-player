@@ -614,7 +614,7 @@ struct AMSRocker: View {
     var body: some View {
         let m = settings.player
         VStack(spacing: 1) {
-            Text("AMS")
+            Text("SKIP")
                 .font(.system(size: 5.5, weight: .heavy)).tracking(1)
                 .foregroundStyle(.white.opacity(0.55))
             HStack(spacing: 0) {

@@ -83,7 +83,10 @@ final class AppSettings {
 
     private let d = UserDefaults.standard
 
-    init() {
+    init() { reload() }
+
+    /// Read the preferences from UserDefaults (at launch, and after a restore).
+    func reload() {
         if let v = d.string(forKey: "layoutMode").flatMap(LayoutMode.init(rawValue:)) { layoutMode = v }
         if let v = d.string(forKey: "autoReverse").flatMap(AutoReverseMode.init(rawValue:)) { autoReverse = v }
         if let v = d.string(forKey: "playerID") { playerID = PlayerModel.find(v).id }

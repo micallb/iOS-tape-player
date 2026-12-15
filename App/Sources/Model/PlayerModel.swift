@@ -10,6 +10,14 @@ enum PlayerFamily: String, CaseIterable {
         case .homeDeck: "Home decks"
         }
     }
+    /// One of them, for a caption: "1979 · portable player".
+    var single: String {
+        switch self {
+        case .portable: "portable player"
+        case .boombox: "boombox"
+        case .homeDeck: "home deck"
+        }
+    }
 }
 
 enum BodyMaterial { case brushed, anodized, plastic, gloss, chrome, rubber, translucent }
@@ -17,15 +25,13 @@ enum KeyStyle { case metal, chrome, plastic, rubber, round }
 enum MeterKind { case none, needles, leds }
 enum DisplayKind { case maskingTape, vfd, lcd }
 
-/// A cassette player you can pick as your deck. Each one is modelled on a real
-/// machine — its colours, materials, key style and features — without its badges.
+/// A cassette player you can pick as your deck: Spindle's own designs, in the spirit of
+/// the eras they come from, with no real maker's names, badges or model numbers.
 struct PlayerModel: Identifiable, Equatable {
     let id: String
     /// Our name for it.
     let name: String
     let year: Int
-    /// The real machine it is modelled on.
-    let inspiredBy: String
     let family: PlayerFamily
     let material: BodyMaterial
     let body: Color
@@ -61,113 +67,112 @@ struct PlayerModel: Identifiable, Equatable {
         all.first { $0.id == id } ?? all[0]
     }
 
-    // Colours are sampled by eye from photos of the originals.
     static let all: [PlayerModel] = [
         // MARK: Portables
-        PlayerModel(id: "hotline79", name: "Hotline", year: 1979, inspiredBy: "Sony Walkman TPS-L2",
+        PlayerModel(id: "hotline79", name: "Hotline", year: 1979,
                     family: .portable, material: .brushed,
                     body: Color(red: 0.83, green: 0.84, blue: 0.86), band: Color(red: 0.2, green: 0.34, blue: 0.62), bandMaterial: .anodized,
                     accent: Color(red: 0.97, green: 0.47, blue: 0.1), keyStyle: .metal, keyColor: Color(white: 0.85),
-                    keysOnTop: true, hotline: true, code: "TP-79", caption: "STEREO CASSETTE PLAYER · TWO HEADPHONES", skin: "deck_silver"),
-        PlayerModel(id: "pocket81", name: "Pocket II", year: 1981, inspiredBy: "Sony Walkman WM-2",
+                    keysOnTop: true, hotline: true, code: "P-100", caption: "STEREO CASSETTE PLAYER · TWO HEADPHONES", skin: "deck_silver"),
+        PlayerModel(id: "pocket81", name: "Pocket II", year: 1981,
                     family: .portable, material: .brushed,
                     body: Color(red: 0.8, green: 0.8, blue: 0.82), band: Color(white: 0.12), bandMaterial: .plastic,
                     accent: Color(red: 0.86, green: 0.12, blue: 0.12), keyStyle: .chrome, keyColor: Color(white: 0.86),
-                    code: "PK-2", skin: "deck_silver"),
-        PlayerModel(id: "ten83", name: "Ten", year: 1983, inspiredBy: "Sony Walkman WM-10",
+                    code: "P-110", skin: "deck_silver"),
+        PlayerModel(id: "ten83", name: "Ten", year: 1983,
                     family: .portable, material: .anodized,
                     body: Color(red: 0.62, green: 0.1, blue: 0.11), band: Color(white: 0.1), bandMaterial: .plastic,
                     accent: Color(white: 0.92), keyStyle: .chrome, keyColor: Color(white: 0.85),
-                    code: "TN-10", caption: "CASSETTE-SIZE STEREO PLAYER"),
-        PlayerModel(id: "gold83", name: "Gold Drive", year: 1983, inspiredBy: "Sony Walkman WM-DD",
+                    code: "P-120", caption: "CASSETTE-SIZE STEREO PLAYER"),
+        PlayerModel(id: "gold83", name: "Gold Drive", year: 1983,
                     family: .portable, material: .anodized,
                     body: Color(red: 0.82, green: 0.72, blue: 0.5), band: Color(red: 0.24, green: 0.19, blue: 0.14), bandMaterial: .anodized,
                     accent: Color(red: 0.8, green: 0.16, blue: 0.1), keyStyle: .metal, keyColor: Color(red: 0.9, green: 0.82, blue: 0.62),
-                    code: "DD-83", caption: "DISC DRIVE · QUARTZ LOCKED"),
-        PlayerModel(id: "sports84", name: "Sports", year: 1984, inspiredBy: "Sony Sports Walkman WM-F5",
+                    code: "P-130", caption: "DIRECT DRIVE · QUARTZ LOCKED"),
+        PlayerModel(id: "sports84", name: "Sports", year: 1984,
                     family: .portable, material: .plastic,
                     body: Color(red: 0.98, green: 0.79, blue: 0.08), band: Color(white: 0.2), bandMaterial: .rubber,
                     accent: Color(red: 0.86, green: 0.14, blue: 0.1), keyStyle: .rubber, keyColor: Color(white: 0.24),
-                    code: "SP-5", caption: "WATER-RESISTANT · STEREO", skin: "deck_sport"),
-        PlayerModel(id: "fieldpro84", name: "Field Pro", year: 1984, inspiredBy: "Sony Walkman Professional WM-D6C",
+                    code: "P-140", caption: "WATER-RESISTANT · STEREO", skin: "deck_sport"),
+        PlayerModel(id: "fieldpro84", name: "Field Pro", year: 1984,
                     family: .portable, material: .plastic,
                     body: Color(white: 0.13), band: Color(white: 0.2), bandMaterial: .plastic,
                     accent: Color(red: 0.9, green: 0.15, blue: 0.12), keyStyle: .plastic, keyColor: Color(white: 0.32),
-                    meters: .leds, counter: true, code: "D-6", caption: "PROFESSIONAL STEREO CASSETTE-CORDER"),
-        PlayerModel(id: "mirror85", name: "Mirror", year: 1985, inspiredBy: "Aiwa HS-P02",
+                    meters: .leds, counter: true, code: "P-150", caption: "PROFESSIONAL STEREO CASSETTE RECORDER"),
+        PlayerModel(id: "mirror85", name: "Mirror", year: 1985,
                     family: .portable, material: .chrome,
                     body: Color(white: 0.86), band: Color(white: 0.16), bandMaterial: .gloss,
                     accent: Color(red: 0.2, green: 0.48, blue: 0.95), keyStyle: .chrome, keyColor: Color(white: 0.9),
-                    code: "HP-02"),
-        PlayerModel(id: "reporter80", name: "Reporter", year: 1980, inspiredBy: "Sony TC-D5M",
+                    code: "P-160"),
+        PlayerModel(id: "reporter80", name: "Reporter", year: 1980,
                     family: .portable, material: .brushed,
                     body: Color(red: 0.8, green: 0.8, blue: 0.79), band: Color(white: 0.1), bandMaterial: .plastic,
                     accent: Color(red: 0.95, green: 0.55, blue: 0.1), keyStyle: .metal, keyColor: Color(white: 0.84),
-                    meters: .needles, counter: true, code: "D-5", caption: "STEREO CASSETTE-CORDER · METAL", skin: "deck_silver"),
-        PlayerModel(id: "titanium89", name: "Titanium", year: 1989, inspiredBy: "Sony Walkman WM-DD9",
+                    meters: .needles, counter: true, code: "P-170", caption: "STEREO CASSETTE RECORDER · METAL", skin: "deck_silver"),
+        PlayerModel(id: "titanium89", name: "Titanium", year: 1989,
                     family: .portable, material: .anodized,
                     body: Color(red: 0.5, green: 0.5, blue: 0.52), band: Color(red: 0.78, green: 0.66, blue: 0.42), bandMaterial: .anodized,
                     accent: Color(red: 0.85, green: 0.7, blue: 0.4), keyStyle: .metal, keyColor: Color(white: 0.7),
-                    code: "DD-9", caption: "QUARTZ DISC DRIVE · AUTO REVERSE", skin: "deck_graphite"),
-        PlayerModel(id: "slim91", name: "Slim", year: 1991, inspiredBy: "Panasonic RQ-S series",
+                    code: "P-180", caption: "QUARTZ DIRECT DRIVE · AUTO REVERSE", skin: "deck_graphite"),
+        PlayerModel(id: "slim91", name: "Slim", year: 1991,
                     family: .portable, material: .anodized,
                     body: Color(red: 0.86, green: 0.83, blue: 0.76), band: Color(red: 0.7, green: 0.67, blue: 0.6), bandMaterial: .brushed,
                     accent: Color(red: 0.15, green: 0.62, blue: 0.4), keyStyle: .chrome, keyColor: Color(white: 0.88),
-                    display: .lcd, code: "RS-91", caption: "ULTRA SLIM · AUTO REVERSE", skin: "deck_pearl"),
-        PlayerModel(id: "clear98", name: "Translucent", year: 1998, inspiredBy: "Sony Walkman WM-EX series",
+                    display: .lcd, code: "P-190", caption: "ULTRA SLIM · AUTO REVERSE", skin: "deck_pearl"),
+        PlayerModel(id: "clear98", name: "Translucent", year: 1998,
                     family: .portable, material: .translucent,
                     body: Color(red: 0.25, green: 0.45, blue: 0.88), band: Color(red: 0.75, green: 0.78, blue: 0.84), bandMaterial: .chrome,
                     accent: Color(red: 0.95, green: 0.9, blue: 0.3), keyStyle: .plastic, keyColor: Color(red: 0.78, green: 0.8, blue: 0.86),
-                    display: .lcd, code: "EX-98", caption: "MEGA BASS · AUTO REVERSE"),
-        PlayerModel(id: "first87", name: "First", year: 1987, inspiredBy: "My First Sony",
+                    display: .lcd, code: "P-200", caption: "DEEP BASS · AUTO REVERSE"),
+        PlayerModel(id: "first87", name: "First", year: 1987,
                     family: .portable, material: .plastic,
                     body: Color(red: 0.86, green: 0.13, blue: 0.12), band: Color(red: 0.12, green: 0.3, blue: 0.72), bandMaterial: .plastic,
                     accent: Color(red: 1, green: 0.8, blue: 0.08), keyStyle: .round, keyColor: Color(red: 1, green: 0.8, blue: 0.08),
-                    code: "MY-1", caption: "CASSETTE PLAYER"),
-        PlayerModel(id: "playroom80", name: "Playroom", year: 1980, inspiredBy: "Fisher-Price 826 Tape Recorder",
+                    code: "P-210", caption: "CASSETTE PLAYER"),
+        PlayerModel(id: "playroom80", name: "Playroom", year: 1980,
                     family: .portable, material: .plastic,
                     body: Color(red: 0.92, green: 0.86, blue: 0.72), band: Color(red: 0.42, green: 0.27, blue: 0.15), bandMaterial: .plastic,
                     accent: Color(red: 0.95, green: 0.48, blue: 0.1), keyStyle: .round, keyColor: Color(red: 0.95, green: 0.48, blue: 0.1),
-                    code: "826", caption: "TAPE RECORDER"),
+                    code: "B-300", caption: "TAPE RECORDER"),
 
         // MARK: Boomboxes
-        PlayerModel(id: "chrome80", name: "Chrome Blaster", year: 1980, inspiredBy: "JVC RC-M90",
+        PlayerModel(id: "chrome80", name: "Chrome Blaster", year: 1980,
                     family: .boombox, material: .brushed,
                     body: Color(red: 0.8, green: 0.8, blue: 0.82), band: Color(white: 0.1), bandMaterial: .plastic,
                     accent: Color(red: 1, green: 0.62, blue: 0.15), keyStyle: .metal, keyColor: Color(white: 0.85),
-                    meters: .needles, radio: true, code: "RC-80", caption: "STEREO RADIO CASSETTE RECORDER", skin: "deck_silver"),
-        PlayerModel(id: "giant83", name: "Twin Giant", year: 1983, inspiredBy: "Sharp GF-777",
+                    meters: .needles, radio: true, code: "B-310", caption: "STEREO RADIO CASSETTE RECORDER", skin: "deck_silver"),
+        PlayerModel(id: "giant83", name: "Twin Giant", year: 1983,
                     family: .boombox, material: .brushed,
                     body: Color(red: 0.62, green: 0.63, blue: 0.65), band: Color(white: 0.08), bandMaterial: .plastic,
                     accent: Color(red: 0.95, green: 0.2, blue: 0.15), keyStyle: .metal, keyColor: Color(white: 0.8),
-                    meters: .leds, radio: true, code: "GF-83", caption: "4-SPEAKER STEREO SYSTEM", skin: "deck_graphite"),
-        PlayerModel(id: "street85", name: "Street", year: 1985, inspiredBy: "Lasonic TRC-931",
+                    meters: .leds, radio: true, code: "B-320", caption: "4-SPEAKER STEREO SYSTEM", skin: "deck_graphite"),
+        PlayerModel(id: "street85", name: "Street", year: 1985,
                     family: .boombox, material: .gloss,
                     body: Color(white: 0.07), band: Color(white: 0.78), bandMaterial: .chrome,
                     accent: Color(red: 0.98, green: 0.25, blue: 0.45), keyStyle: .chrome, keyColor: Color(white: 0.85),
-                    meters: .leds, radio: true, display: .vfd, code: "TR-931", caption: "STEREO RADIO CASSETTE · GRAPHIC EQ"),
-        PlayerModel(id: "bass93", name: "Bass", year: 1993, inspiredBy: "Aiwa CA-series",
+                    meters: .leds, radio: true, display: .vfd, code: "B-330", caption: "STEREO RADIO CASSETTE · GRAPHIC EQ"),
+        PlayerModel(id: "bass93", name: "Bass", year: 1993,
                     family: .boombox, material: .plastic,
                     body: Color(white: 0.15), band: Color(white: 0.22), bandMaterial: .rubber,
                     accent: Color(red: 0.1, green: 0.72, blue: 0.92), keyStyle: .rubber, keyColor: Color(white: 0.3),
-                    meters: .leds, display: .lcd, code: "CA-93", caption: "SUPER T-BASS · STEREO"),
+                    meters: .leds, display: .lcd, code: "B-340", caption: "BASS BOOST · STEREO"),
 
         // MARK: Home decks
-        PlayerModel(id: "dragon82", name: "Dragon", year: 1982, inspiredBy: "Nakamichi Dragon",
+        PlayerModel(id: "dragon82", name: "Azimuth", year: 1982,
                     family: .homeDeck, material: .anodized,
                     body: Color(white: 0.11), band: Color(white: 0.05), bandMaterial: .gloss,
                     accent: Color(red: 1, green: 0.68, blue: 0.18), keyStyle: .plastic, keyColor: Color(white: 0.2),
-                    meters: .leds, counter: true, display: .vfd, code: "DR-82", caption: "AUTOMATIC AZIMUTH CORRECTION · 3 HEAD"),
-        PlayerModel(id: "silver79", name: "Silver Deck", year: 1979, inspiredBy: "Technics RS-M85",
+                    meters: .leds, counter: true, display: .vfd, code: "D-400", caption: "AUTO AZIMUTH · 3 HEAD"),
+        PlayerModel(id: "silver79", name: "Silver Deck", year: 1979,
                     family: .homeDeck, material: .brushed,
                     body: Color(red: 0.82, green: 0.82, blue: 0.83), band: Color(white: 0.08), bandMaterial: .gloss,
                     accent: Color(red: 0.25, green: 0.85, blue: 0.5), keyStyle: .metal, keyColor: Color(white: 0.86),
-                    meters: .needles, counter: true, code: "RS-79", caption: "STEREO CASSETTE DECK · DIRECT DRIVE", skin: "deck_silver"),
-        PlayerModel(id: "es88", name: "ES", year: 1988, inspiredBy: "Sony TC-K ES series",
+                    meters: .needles, counter: true, code: "D-410", caption: "STEREO CASSETTE DECK · DIRECT DRIVE", skin: "deck_silver"),
+        PlayerModel(id: "es88", name: "Reference", year: 1988,
                     family: .homeDeck, material: .anodized,
                     body: Color(white: 0.16), band: Color(white: 0.07), bandMaterial: .gloss,
                     accent: Color(red: 0.86, green: 0.72, blue: 0.42), keyStyle: .plastic, keyColor: Color(white: 0.26),
-                    meters: .leds, counter: true, display: .vfd, code: "K-88ES", caption: "3 HEAD · CLOSED LOOP DUAL CAPSTAN"),
+                    meters: .leds, counter: true, display: .vfd, code: "D-420", caption: "3 HEAD · CLOSED LOOP DUAL CAPSTAN"),
     ]
 }
 
