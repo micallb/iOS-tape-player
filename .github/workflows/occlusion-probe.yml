@@ -1,7 +1,8 @@
 name: Duo occlusion probe
 
 # Diagnostics for the iPhone Duo cover-screen camera. Marketing branch only: uploads
-# screenshots and the app's occlusion log as an artifact and commits nothing.
+# screenshots and the app's occlusion log as an artifact, and commits small crops of the
+# cover screen's top to marketing/probe.
 on:
   workflow_dispatch:
   push:
@@ -13,7 +14,7 @@ on:
       - "App/Sources/Views/Support/OcclusionProbe.swift"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: probe-${{ github.ref }}
@@ -51,3 +52,11 @@ jobs:
           name: occlusion-probe
           path: probe
           retention-days: 7
+      - name: Commit the crops
+        run: |
+          mkdir -p marketing/probe && rm -f marketing/probe/*.jpg && cp probe/crops/*.jpg marketing/probe/ || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A marketing/probe
+          git commit -m "Occlusion probe crops from ${GITHUB_SHA::7}" || exit 0
+          for i in 1 2 3; do git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && break; sleep 5; done

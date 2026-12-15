@@ -54,3 +54,35 @@ for entry in "${SCENES[@]}"; do
 done
 rm -f "$OUT/err.txt"
 xcrun simctl shutdown "$UDID" || true; xcrun simctl delete "$UDID" || true
+
+# Print what was found (the run's artifact may not be reachable).
+echo "===== displays"; cat "$OUT/displays.txt"
+echo "===== screenshot --mask"; grep -i -A3 mask "$OUT/screenshot-help.txt" | head -12; cat "$OUT/mask-err.txt" 2>/dev/null | head -5
+echo "===== occlusion log"; cat "$OUT/occlusion-log.txt"
+python3 -m venv /tmp/pv >/dev/null && /tmp/pv/bin/pip -q install pillow >/dev/null
+mkdir -p "$OUT/crops"
+/tmp/pv/bin/python - "$OUT" <<'PY'
+import sys, glob, os
+from PIL import Image, ImageChops
+out = sys.argv[1]
+for mask in sorted(glob.glob(os.path.join(out, "*-mask.png"))):
+    plain = mask.replace("-mask.png", ".png")
+    if not os.path.exists(plain): continue
+    a = Image.open(plain).convert("RGB"); b = Image.open(mask).convert("RGB")
+    print("=====", os.path.basename(plain), a.size)
+    if a.size == b.size:
+        d = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 24 else 0)
+        print("  mask differs from plain in box (px):", d.getbbox())
+        # The hardware mask's pixels in the top quarter: bounding box of each blob, row by row.
+        w, h = b.size
+        top = b.crop((0, 0, w, h // 4)); px = top.load()
+        dd = d.crop((0, 0, w, h // 4)).load()
+        xs = [x for x in range(w) for y in range(0, h // 4, 2) if dd[x, y]]
+        ys = [y for y in range(0, h // 4, 2) for x in range(0, w, 2) if dd[x, y]]
+        if xs: print("  top-quarter masked x %d..%d  y %d..%d" % (min(xs), max(xs), min(ys), max(ys)))
+    w, h = a.size
+    if w < 1500:  # the cover screen: keep a small crop of its top for a look
+        name = os.path.basename(plain)[:-4]
+        a.crop((0, 0, w, 520)).save(os.path.join(out, "crops", name + ".jpg"), quality=80)
+        b.crop((0, 0, w, 520)).save(os.path.join(out, "crops", name + "-mask.jpg"), quality=80)
+PY
