@@ -24,13 +24,12 @@ xcrun simctl install "$UDID" "$APP"
 xcrun simctl launch "$UDID" "$BUNDLE" -marketingSeed YES -screenshotPlay YES >/dev/null; sleep 40
 xcrun simctl terminate "$UDID" "$BUNDLE" || true
 
-COMMON=(-marketingSeed YES -motionLighting NO -haptics NO -mechanicalSounds 0)
-# c1-c2: the fix with the readout the release candidate shows; c3: the system's
-# reports ignored, so the known camera area acts alone (with the safe-area fallback).
+COMMON=(-motionLighting NO -haptics NO -mechanicalSounds 0)
+# d1-d2: the SwiftUI-only header fix; d3: the known camera area alone.
 SCENES=(
-  "c1-still|-screenshotTape 0"
-  "c2-playing|-playerID es88 -screenshotTape 3 -screenshotPlay YES"
-  "c3-known-only|-occlusionSafeAreaOnly YES -screenshotTape 0"
+  "d1-still|-marketingSeed YES -screenshotTape 0"
+  "d2-deck|-marketingSeed YES -playerID es88 -screenshotTape 3 -screenshotPlay YES"
+  "d3-known-only|-marketingSeed YES -occlusionKnownOnly YES -screenshotTape 0"
 )
 for entry in "${SCENES[@]}"; do
   name="${entry%%|*}"; args="${entry#*|}"
@@ -52,6 +51,16 @@ for entry in "${SCENES[@]}"; do
   echo "$name done"
 done
 rm -f "$OUT/err.txt"
+
+# Auto-reverse on the demo tape: play side A to its end and watch side B start.
+echo "== auto-reverse"
+xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+xcrun simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+xcrun simctl install "$UDID" "$APP"
+xcrun simctl launch "$UDID" "$BUNDLE" "${COMMON[@]}" -deckProbe YES -autoReverse once -cleanByDefault YES -screenshotPlay YES >/dev/null
+sleep 240
+DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
+{ echo "== auto-reverse"; grep "deck t" "$DATA/Documents/occlusion.txt" 2>/dev/null || echo "(no log)"; } >> "$OUT/occlusion-log.txt"
 xcrun simctl shutdown "$UDID" || true; xcrun simctl delete "$UDID" || true
 
 # Print what was found (the run's artifact may not be reachable).

@@ -1017,3 +1017,15 @@ final class DeckController {
         MPNowPlayingInfoCenter.default().playbackState = isRunning ? .playing : (transport == .stopped ? .stopped : .paused)
     }
 }
+
+#if DEBUG
+// Marketing-branch diagnostics only: the deck and its audio, for the simulator probe.
+extension DeckController {
+    var debugState: String {
+        String(format: "%@ dir=%@ side=%@ pos=%.1f/%.0f music=%.1f backend=%@ bpos=%.1f runout=%@ needle=%.3f",
+               "\(transport)", "\(direction)", "\(playingSide)", positionInSide, sideLength, musicLength,
+               (backend?.isPlaying ?? false) ? "playing" : "silent", backend?.position ?? -1,
+               runout ? "yes" : "no", motion.needleL)
+    }
+}
+#endif

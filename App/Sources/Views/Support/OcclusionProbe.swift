@@ -6,7 +6,7 @@ import UIKit
 /// with -occlusionProbe YES, logs what each way of reading the reserved regions sees
 /// to Documents/occlusion.txt and outlines the regions on screen.
 enum OcclusionProbe {
-    static var on: Bool { UserDefaults.standard.bool(forKey: "occlusionProbe") }
+    static var on: Bool { UserDefaults.standard.bool(forKey: "occlusionProbe") || UserDefaults.standard.bool(forKey: "deckProbe") }
     static let start = Date()
     static var url: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("occlusion.txt")
@@ -132,6 +132,23 @@ extension View {
         } else {
             clearOfOcclusions()
         }
+    }
+}
+#endif
+
+#if DEBUG
+/// With -deckProbe YES: logs the deck and its audio every second (to occlusion.txt).
+struct DeckProbe: View {
+    @Environment(DeckController.self) var deck
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .task {
+                for i in 0..<300 {
+                    try? await Task.sleep(for: .seconds(1))
+                    OcclusionProbe.log("deck t\(i): \(deck.debugState)")
+                }
+            }
     }
 }
 #endif

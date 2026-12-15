@@ -24,6 +24,9 @@ struct RootView: View {
     var body: some View {
         GeometryReader { geo in
             let expanded = isExpanded(geo.size)
+            #if RC_DIAGNOSTICS
+            let _ = { OcclusionReport.root = geo.size; OcclusionReport.layouts += 1 }()
+            #endif
             ZStack {
                 Backdrop()
                 if expanded {
@@ -41,7 +44,8 @@ struct RootView: View {
                 TapeInHand()
                 PocketDimmer()
                 #if DEBUG
-                if OcclusionProbe.on { OcclusionOverlay() }
+                if UserDefaults.standard.bool(forKey: "occlusionProbe") { OcclusionOverlay() }
+                if UserDefaults.standard.bool(forKey: "deckProbe") { DeckProbe() }
                 #endif
                 #if RC_DIAGNOSTICS
                 RCDiagnostics()
