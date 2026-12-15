@@ -104,6 +104,8 @@ struct SettingsView: View {
 
                 BackupSection()
 
+                TipJarSection()
+
                 Section("About") {
                     LabeledContent("Version", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
                     NavigationLink("Acknowledgements") { AcknowledgementsView() }
