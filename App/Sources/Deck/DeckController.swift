@@ -370,6 +370,16 @@ final class DeckController {
         removeTape()
     }
 
+    /// The cassette slid out of the deck by hand: playing stops as it leaves the heads,
+    /// and with nothing in it the door shuts again.
+    func slideOut() {
+        takeOut()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self, self.tape == nil else { return }
+            self.closeDoor()
+        }
+    }
+
     /// A tape held over the player: the door springs open for it, and shuts again if it
     /// is carried away without going in.
     func hoverTape(_ over: Bool) {

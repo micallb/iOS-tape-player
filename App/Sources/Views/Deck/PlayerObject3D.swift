@@ -294,6 +294,80 @@ final class PlayerRig {
         SCNTransaction.commit()
     }
 
+    // MARK: sliding the tape out by hand
+
+    private var slideBase: SCNVector3?
+
+    /// One tape's length out of the door, the way a finger pulls it.
+    private var slideVector: SCNVector3 {
+        guard let node = tapeNode else { return outward(0) }
+        let (lo, hi) = node.boundingBox
+        return outward(CGFloat(upright ? hi.x - lo.x : hi.y - lo.y) * 1.05)
+    }
+
+    /// A finger has hold of the tape: where on screen pulling it all the way out goes.
+    func beginSlide(in view: SCNView) -> CGVector? {
+        guard let node = tapeNode, let parent = node.parent, slideBase == nil else { return nil }
+        node.removeAllActions()
+        slideBase = node.position
+        let v = slideVector
+        let a = view.projectPoint(parent.convertPosition(node.position, to: nil))
+        let b = view.projectPoint(parent.convertPosition(shifted(node.position, v), to: nil))
+        // Lifted a hair off the spindles, so it's clear it has come loose.
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0.12
+        node.position = shifted(node.position, SCNVector3(v.x * 0.03, v.y * 0.03, v.z * 0.03))
+        SCNTransaction.commit()
+        return CGVector(dx: CGFloat(b.x - a.x), dy: CGFloat(b.y - a.y))
+    }
+
+    /// `t` of the tape's length out of the door.
+    func slide(_ t: CGFloat) {
+        guard let node = tapeNode, let base = slideBase else { return }
+        let v = slideVector, k = Float(max(0.03, t))
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0
+        node.position = shifted(base, SCNVector3(v.x * k, v.y * k, v.z * k))
+        SCNTransaction.commit()
+    }
+
+    /// Let go: out past the door the tape is gone; short of that it drops back in.
+    func endSlide(out: Bool) {
+        guard let node = tapeNode, let base = slideBase else { return }
+        slideBase = nil
+        let v = slideVector
+        SCNTransaction.begin()
+        if out {
+            tapeNode = nil
+            SCNTransaction.animationDuration = 0.28
+            SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeOut)
+            SCNTransaction.completionBlock = { node.removeFromParentNode() }
+            node.position = shifted(base, SCNVector3(v.x * 1.7, v.y * 1.7, v.z * 1.7))
+            node.opacity = 0
+        } else {
+            SCNTransaction.animationDuration = 0.22
+            SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeIn)
+            node.position = base
+        }
+        SCNTransaction.commit()
+    }
+
+    /// A tap on the tape: it gives a little in its holder, and nothing more.
+    func nudgeTape() {
+        guard let node = tapeNode, slideBase == nil else { return }
+        let rest = node.position, v = slideVector
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0.08
+        SCNTransaction.completionBlock = {
+            SCNTransaction.begin()
+            SCNTransaction.animationDuration = 0.18
+            node.position = rest
+            SCNTransaction.commit()
+        }
+        node.position = shifted(rest, SCNVector3(v.x * 0.04, v.y * 0.04, v.z * 0.04))
+        SCNTransaction.commit()
+    }
+
     /// The cassette, sized to fill the window the way the 2D face does, standing in the
     /// door's holder (only as much of it as the door holds).
     func makeTape(_ tape: Tape, side: Side) -> SCNNode {
@@ -810,9 +884,8 @@ struct PlayerObjectViewer: View {
                 .ignoresSafeArea()
             if let rig {
                 PlayerStage(rig: rig, tapeID: deck.tape?.id, tape: deck.tape, side: deck.faceUp, resets: resets,
-                            onWindow: {
-                                if deck.tape != nil { deck.unload() } else { choosing = true }
-                            },
+                            onWindow: { choosing = true },
+                            onSlideOut: { deck.slideOut() },
                             doorOpen: deck.doorOpen,
                             onKey: { deck.pressKey($0) },
                             latched: deck.latchedKeys)
@@ -837,7 +910,7 @@ struct PlayerObjectViewer: View {
                 Spacer()
                 Text(deck.tape == nil
                      ? "Drag to spin it round · pinch to look closer · press its keys · tap the window to put a tape in"
-                     : "Drag to spin it round · pinch to look closer · press its keys · tap the window to take the tape out")
+                     : "Drag to spin it round · pinch to look closer · press its keys · hold the tape and slide it out to take it out")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.55))
                     .multilineTextAlignment(.center)
@@ -899,6 +972,10 @@ struct PlayerStage: UIViewRepresentable {
     let side: Side
     let resets: Int
     var onWindow: () -> Void
+    /// The tape slid out of the deck by hand.
+    var onSlideOut: () -> Void = {}
+    /// The tape tapped (it can only be taken out by sliding it).
+    var onTapeTap: () -> Void = {}
     var doorOpen = false
     var onKey: ((Int) -> Void)? = nil
     /// Which keys the mechanism is holding down.
@@ -925,10 +1002,17 @@ struct PlayerStage: UIViewRepresentable {
         v.cameraControlConfiguration.allowsTranslation = false
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
         v.addGestureRecognizer(tap)
+        let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.held(_:)))
+        hold.minimumPressDuration = 0.3
+        hold.delegate = context.coordinator
+        v.addGestureRecognizer(hold)
+        context.coordinator.hold = hold
         context.coordinator.view = v
         context.coordinator.tapeID = tapeID
         context.coordinator.resets = resets
         context.coordinator.onWindow = onWindow
+        context.coordinator.onSlideOut = onSlideOut
+        context.coordinator.onTapeTap = onTapeTap
         context.coordinator.onKey = onKey
         context.coordinator.rig = rig
         context.coordinator.doorOpen = doorOpen
@@ -947,6 +1031,8 @@ struct PlayerStage: UIViewRepresentable {
     func updateUIView(_ v: SCNView, context: Context) {
         let c = context.coordinator
         c.onWindow = onWindow
+        c.onSlideOut = onSlideOut
+        c.onTapeTap = onTapeTap
         c.onKey = onKey
         if c.tapeID != tapeID {
             c.tapeID = tapeID
@@ -968,14 +1054,68 @@ struct PlayerStage: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         weak var view: SCNView?
         var tapeID: UUID?
         var resets = 0
         var onWindow: () -> Void = {}
+        var onSlideOut: () -> Void = {}
+        var onTapeTap: () -> Void = {}
         var onKey: ((Int) -> Void)?
         var rig: PlayerRig?
         var doorOpen = false
+        weak var hold: UILongPressGestureRecognizer?
+        /// While a finger is sliding the tape: where it started and where "all the way out" is.
+        private var slideStart: CGPoint?
+        private var slideTravel: CGVector = .zero
+        private var slideT: CGFloat = 0
+
+        /// Only a hold on the tape itself takes hold of it; held anywhere else, the
+        /// finger goes on turning the player.
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard g === hold, let v = view, let rig else { return true }
+            let hits = v.hitTest(g.location(in: v), options: [SCNHitTestOption.searchMode: SCNHitTestSearchMode.all.rawValue])
+            let onTape = hits.contains(where: { ["bay", "tape"].contains($0.node.name ?? "") })
+            return onTape && MainActor.assumeIsolated { rig.tapeNode != nil }
+        }
+
+        /// Hold the tape until it comes loose, then slide it out of the door to take it
+        /// out; let go short of that and it drops back in.
+        @objc func held(_ g: UILongPressGestureRecognizer) {
+            guard let v = view, let rig else { return }
+            let p = g.location(in: v)
+            switch g.state {
+            case .began:
+                let hits = v.hitTest(p, options: [SCNHitTestOption.searchMode: SCNHitTestSearchMode.all.rawValue])
+                guard hits.contains(where: { ["bay", "tape"].contains($0.node.name ?? "") }) else { return }
+                let travel: CGVector? = MainActor.assumeIsolated { rig.beginSlide(in: v) }
+                guard let travel, hypot(travel.dx, travel.dy) > 8 else { return }
+                slideStart = p
+                slideTravel = travel
+                slideT = 0
+                // The finger is holding the tape now, not turning the player.
+                for r in v.gestureRecognizers ?? [] where r !== g { r.isEnabled = false }
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            case .changed:
+                guard let s = slideStart else { return }
+                let d = CGVector(dx: p.x - s.x, dy: p.y - s.y)
+                let len2 = slideTravel.dx * slideTravel.dx + slideTravel.dy * slideTravel.dy
+                slideT = min(1.25, max(0, (d.dx * slideTravel.dx + d.dy * slideTravel.dy) / len2))
+                let t = slideT
+                MainActor.assumeIsolated { rig.slide(t) }
+            case .ended, .cancelled, .failed:
+                guard slideStart != nil else { return }
+                slideStart = nil
+                for r in v.gestureRecognizers ?? [] { r.isEnabled = true }
+                let out = g.state == .ended && slideT > 0.5
+                MainActor.assumeIsolated {
+                    rig.endSlide(out: out)
+                    if out { onSlideOut() }
+                }
+            default:
+                break
+            }
+        }
 
         @objc func tapped(_ g: UITapGestureRecognizer) {
             guard let v = view else { return }
@@ -997,7 +1137,15 @@ struct PlayerStage: UIViewRepresentable {
                 }
             }
             if hits.contains(where: { ["bay", "tape"].contains($0.node.name ?? "") }) {
-                MainActor.assumeIsolated { onWindow() }
+                MainActor.assumeIsolated {
+                    if rig?.tapeNode != nil {
+                        // A tap can't take the tape out: it only gives in its holder.
+                        rig?.nudgeTape()
+                        onTapeTap()
+                    } else {
+                        onWindow()
+                    }
+                }
             }
         }
     }
@@ -1024,14 +1172,27 @@ struct PlayerSpace: View {
     @Environment(TapeLibrary.self) private var library
     @State private var rig: PlayerRig?
     @State private var resets = 0
+    @State private var hint = false
+    @State private var hints = 0
+
+    private func flashHint() {
+        hints += 1
+        let mine = hints
+        deck.haptics.tap()
+        withAnimation(.easeOut(duration: 0.2)) { hint = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            guard hints == mine else { return }
+            withAnimation(.easeIn(duration: 0.3)) { hint = false }
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
             if let rig {
                 PlayerStage(rig: rig, tapeID: deck.tape?.id, tape: deck.tape, side: deck.faceUp, resets: resets,
-                            onWindow: {
-                                if deck.tape != nil { deck.unload() } else { onEmptyWindow() }
-                            },
+                            onWindow: { onEmptyWindow() },
+                            onSlideOut: { deck.slideOut() },
+                            onTapeTap: { flashHint() },
                             doorOpen: deck.doorOpen,
                             onKey: { deck.pressKey($0) },
                             latched: deck.latchedKeys)
@@ -1039,7 +1200,7 @@ struct PlayerSpace: View {
                 ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack(spacing: 8) {
-                Text("Drag to turn · pinch to zoom · press its keys")
+                Text(hint ? "Hold the tape, then slide it out" : "Drag to turn · pinch to zoom · press its keys")
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.55))
                     .lineLimit(1)

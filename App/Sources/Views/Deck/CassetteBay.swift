@@ -43,6 +43,11 @@ struct CassetteBay: View {
     /// carries on after the deck lets go of it.
     @State private var holding: Tape?
     @State private var grab: CGSize = .zero
+    /// Held long enough to come loose: the tape lifts a little under the finger.
+    @GestureState private var gripped = false
+    @State private var lifted = false
+    /// A tap only says how to take the tape out; tapping can't take it out or turn it.
+    @State private var hint = 0
     /// The tape the door is showing: it follows the deck's, a beat behind, so a new
     /// tape is seen dropping into the open door and an old one lifting out of it.
     @State private var shown: Tape?
@@ -97,21 +102,23 @@ struct CassetteBay: View {
                     .rotationEffect(.degrees(upright ? -90 : 0))
                     .offset(y: bare ? 0 : Self.markerBand / 2)
                     .rotation3DEffect(.degrees(flipAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.35)
-                    .scaleEffect(deck.doorOpen ? 1.03 : 1)
-                    .shadow(color: .black.opacity(0.7), radius: deck.doorOpen ? 14 : 4, y: deck.doorOpen ? 10 : 2)
+                    .scaleEffect((deck.doorOpen ? 1.03 : 1) * (gripped ? 1.035 : 1))
+                    .shadow(color: .black.opacity(0.7), radius: deck.doorOpen || gripped ? 14 : 4, y: deck.doorOpen || gripped ? 10 : 2)
+                    .animation(.spring(response: 0.25, dampingFraction: 0.7), value: gripped)
                     .opacity(carried ? 0 : 1)
                     .contentShape(Rectangle())
-                    // Tap to turn the tape over. Drag it to take it out: a shut door ejects
-                    // first, the tape comes free past the door, and drops back in if you
-                    // let go over the deck.
-                    .onTapGesture { if holding == nil { deck.flip() } }
+                    // Nothing happens to a tape by accident: hold it until it comes loose,
+                    // then slide it out past the door (playing stops as it leaves the
+                    // heads). Let go over the deck and it drops back in. Double-tap turns
+                    // it over; a single tap only shows how.
+                    .onTapGesture(count: 2) { if holding == nil { deck.flip() } }
+                    .onTapGesture { if holding == nil { showHint() } }
                     .gesture(carrying(tape: tape, frame: frame, size: CGSize(width: cassetteW, height: cassetteH), upright: upright))
                     .accessibilityLabel("\(tape.title), side \(shownSide.letter)")
-                    .accessibilityHint("Turns the tape over. Drag it out to take it out of the deck.")
+                    .accessibilityHint("Hold it, then slide it out to take it out of the deck. Double-tap to turn it over.")
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityAction(named: deck.doorOpen ? "Take the tape out" : "Eject") {
-                        if deck.doorOpen { deck.unload() } else { deck.eject() }
-                    }
+                    .accessibilityAction(named: "Turn the tape over") { deck.flip() }
+                    .accessibilityAction(named: "Take the tape out") { deck.unload() }
                     .accessibilityAction(named: "Close the door") { deck.closeDoor() }
                     .id(tape.id)
                     .transition(.offset(x: upright ? -cassetteH * 1.25 : 0, y: upright ? 0 : -cassetteH * 1.25)
@@ -121,6 +128,19 @@ struct CassetteBay: View {
                     .onTapGesture { onEmptyTap() }
                     .accessibilityLabel("Empty cassette compartment")
                     .accessibilityHint("Choose a tape")
+            }
+            if hint > 0 {
+                Text("Hold the tape, then slide it out · double-tap to turn it over")
+                    .font(.caption2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Capsule().fill(.black.opacity(0.72)))
+                    .padding(.horizontal, 8)
+                    .rotationEffect(.degrees(-screenAngle))
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+                    .zIndex(5)
             }
             // Smoked glass with a moving reflection.
             shape.inset(by: 6)
@@ -182,61 +202,98 @@ struct CassetteBay: View {
         return CGRect(x: frame.midX - w / 2, y: frame.midY - h / 2, width: w, height: h).insetBy(dx: -18, dy: -18)
     }
 
-    /// Lift the tape out with a finger and carry it: past the door it leaves the deck;
-    /// let go over the deck and it goes back in, anywhere else and it goes to the shelf.
+    private func showHint() {
+        withAnimation(.easeOut(duration: 0.2)) { hint += 1 }
+        let mine = hint
+        deck.haptics.tap()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            guard hint == mine else { return }
+            withAnimation(.easeIn(duration: 0.3)) { hint = 0 }
+        }
+    }
+
+    /// Hold the tape until it comes loose, then carry it with the finger: past the door
+    /// it leaves the deck (and the deck stops); let go over the deck and it goes back in,
+    /// anywhere else and it goes to the shelf.
     private func carrying(tape: Tape, frame: CGRect, size: CGSize, upright: Bool) -> some Gesture {
-        DragGesture(minimumDistance: 10, coordinateSpace: .global)
-            .onChanged { g in
-                guard let hand else { return }
-                let bay = screenRect(frame)
-                let centre = CGPoint(x: bay.midX, y: bay.midY)
-                let angle = screenAngle + (upright ? -90 : 0)
-                if holding == nil {
-                    // Fingers on the shell: lift it (ejecting first if the door is shut).
-                    holding = tape
-                    grab = CGSize(width: g.startLocation.x - centre.x, height: g.startLocation.y - centre.y)
-                    let k = min(1, 280 / max(size.width, 1))
-                    hand.pick(tape, side: shownSide, at: centre, size: CGSize(width: size.width * k, height: size.height * k), angle: angle)
-                    if !deck.doorOpen { deck.eject() }
-                }
-                hand.location = CGPoint(x: g.location.x - grab.width, y: g.location.y - grab.height)
-                if hand.stillInDeck, !bay.contains(g.location) {
-                    // Past the door: the deck lets go of it.
-                    hand.stillInDeck = false
-                    deck.takeOut()
-                }
+        LongPressGesture(minimumDuration: 0.3)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .updating($gripped) { value, state, _ in
+                if case .second(true, _) = value { state = true }
             }
-            .onEnded { g in
-                guard let hand, holding != nil else { holding = nil; return }
-                let bay = screenRect(frame)
-                let centre = CGPoint(x: bay.midX, y: bay.midY)
-                let angle = screenAngle + (upright ? -90 : 0)
-                if bay.contains(g.location) {
-                    let wasIn = hand.stillInDeck
-                    hand.settle(at: centre, angle: angle) {
-                        let back = library.tape(tape.id) ?? tape
-                        quietly {
-                            holding = nil
-                            if !wasIn { shown = back }
-                        }
-                        if wasIn {
-                            deck.closeDoor()
-                        } else {
-                            deck.insert(back)
-                        }
-                    }
-                } else {
-                    if hand.stillInDeck { deck.takeOut() }
-                    hand.putAway()
-                    quietly {
-                        holding = nil
-                        shown = deck.tape
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
-                        if deck.tape == nil { deck.closeDoor() }
-                    }
+            .onChanged { value in
+                guard case .second(true, let drag) = value else { return }
+                if !lifted {
+                    lifted = true
+                    hint = 0
+                    deck.haptics.tap()
                 }
+                if let drag { carry(drag, tape: tape, frame: frame, size: size, upright: upright) }
             }
+            .onEnded { value in
+                lifted = false
+                guard case .second(true, let drag?) = value else {
+                    holding = nil
+                    return
+                }
+                drop(drag, tape: tape, frame: frame, upright: upright)
+            }
+    }
+
+    private func carry(_ g: DragGesture.Value, tape: Tape, frame: CGRect, size: CGSize, upright: Bool) {
+        guard let hand else { return }
+        let bay = screenRect(frame)
+        let centre = CGPoint(x: bay.midX, y: bay.midY)
+        let angle = screenAngle + (upright ? -90 : 0)
+        if holding == nil {
+            // Fingers on the shell: it lifts, still in the deck and still playing.
+            holding = tape
+            grab = CGSize(width: g.startLocation.x - centre.x, height: g.startLocation.y - centre.y)
+            let k = min(1, 280 / max(size.width, 1))
+            hand.pick(tape, side: shownSide, at: centre, size: CGSize(width: size.width * k, height: size.height * k), angle: angle)
+        }
+        hand.location = CGPoint(x: g.location.x - grab.width, y: g.location.y - grab.height)
+        if hand.stillInDeck, !bay.contains(g.location) {
+            // Past the door: off the heads, the deck stops and lets go of it.
+            hand.stillInDeck = false
+            deck.takeOut()
+        }
+    }
+
+    private func drop(_ g: DragGesture.Value, tape: Tape, frame: CGRect, upright: Bool) {
+        let bay = screenRect(frame)
+        guard let hand, holding != nil else {
+            // No hand to carry it with: a long enough slide out of the bay still takes it out.
+            holding = nil
+            if self.hand == nil, !bay.contains(g.location),
+               hypot(g.location.x - g.startLocation.x, g.location.y - g.startLocation.y) > 60 {
+                deck.unload()
+            }
+            return
+        }
+        let centre = CGPoint(x: bay.midX, y: bay.midY)
+        let angle = screenAngle + (upright ? -90 : 0)
+        if bay.contains(g.location) {
+            let wasIn = hand.stillInDeck
+            hand.settle(at: centre, angle: angle) {
+                let back = library.tape(tape.id) ?? tape
+                quietly {
+                    holding = nil
+                    if !wasIn { shown = back }
+                }
+                if !wasIn { deck.insert(back) }
+            }
+        } else {
+            if hand.stillInDeck { deck.takeOut() }
+            hand.putAway()
+            quietly {
+                holding = nil
+                shown = deck.tape
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                if deck.tape == nil { deck.closeDoor() }
+            }
+        }
     }
 
     /// Keep the door's tape in step with the deck's. By hand the tape is already where
