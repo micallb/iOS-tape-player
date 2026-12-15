@@ -11,11 +11,16 @@ struct PocketDimmer: View {
     @State var lastTouch = Date()
     @State var dimmed = false
     @State var savedBrightness: CGFloat?
+    /// The window the player is in. On a phone with two displays (the iPhone Duo) "the
+    /// main screen" is ambiguous, so the screen to dim is always the one this window is on.
+    @State private var host = HostWindow()
+    /// The screen that was dimmed, so waking restores the same one even after a fold.
+    @State private var dimmedScreen: UIScreen?
     let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ZStack {
-            TouchWatcher { lastTouch = Date() }
+            TouchWatcher(host: host) { lastTouch = Date() }
                 .allowsHitTesting(false)
             if dimmed {
                 Color.black
@@ -44,39 +49,52 @@ struct PocketDimmer: View {
     }
 
     private func dim() {
-        savedBrightness = UIScreen.main.brightness
+        let screen = host.window?.windowScene?.screen
+        dimmedScreen = screen
+        savedBrightness = screen?.brightness
         withAnimation(.easeInOut(duration: 1.2)) { dimmed = true }
-        UIScreen.main.brightness = 0.02
+        screen?.brightness = 0.02
     }
 
     private func wake() {
-        if let b = savedBrightness { UIScreen.main.brightness = b }
+        if let b = savedBrightness, let screen = dimmedScreen { screen.brightness = b }
         savedBrightness = nil
+        dimmedScreen = nil
         lastTouch = Date()
         withAnimation(.easeOut(duration: 0.25)) { dimmed = false }
     }
 }
 
+/// A weak hold on the window a view is in (filled in by `TouchWatcher`).
+private final class HostWindow {
+    weak var window: UIWindow?
+}
+
 /// Notices every touch on the window without taking it from the views underneath.
 private struct TouchWatcher: UIViewRepresentable {
+    let host: HostWindow
     let onTouch: () -> Void
 
     func makeUIView(context: Context) -> WatcherView {
         let v = WatcherView()
+        v.host = host
         v.onTouch = onTouch
         return v
     }
 
     func updateUIView(_ uiView: WatcherView, context: Context) {
+        uiView.host = host
         uiView.onTouch = onTouch
     }
 
     final class WatcherView: UIView {
         var onTouch: (() -> Void)?
+        var host: HostWindow?
         private var recognizer: Recognizer?
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            host?.window = window
             if let r = recognizer { r.view?.removeGestureRecognizer(r) }
             guard let window else { return }
             let r = Recognizer(target: nil, action: nil)
