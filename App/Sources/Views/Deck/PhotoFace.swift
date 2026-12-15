@@ -148,7 +148,10 @@ struct PhotoFace: View {
             .padding(.horizontal, FaceMetrics.hPad(fullBleed))
             .padding(.top, fullBleed ? 8 : 4)
             .padding(.bottom, fullBleed ? 10 : 4)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
+        // On the cover screen the machine takes the whole width, edge to edge.
+        .ignoresSafeArea(.container, edges: fullBleed ? .horizontal : [])
         .animation(.easeInOut(duration: 0.35), value: spatial)
     }
 
@@ -335,9 +338,9 @@ struct PhotoPlate: View {
                         .frame(width: s.width, height: s.height)
                         .offset(x: -door.minX, y: -door.minY)
                         .allowsHitTesting(false)
-                    // The seam round the door.
+                    // The seam round the door: shut, it's flush and you don't see it.
                     Rectangle()
-                        .strokeBorder(.black.opacity(0.3), lineWidth: 1)
+                        .strokeBorder(.black.opacity(deck.doorOpen ? 0.3 : 0), lineWidth: 1)
                         .mask {
                             Image(uiImage: assets.plate)
                                 .resizable()

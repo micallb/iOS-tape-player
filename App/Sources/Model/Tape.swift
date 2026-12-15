@@ -198,6 +198,17 @@ struct Tape: Codable, Identifiable, Hashable {
     var sideLength: Double { minutesPerSide * 60 }
     var lengthName: String { "C\(Int((minutesPerSide * 2).rounded()))" }
 
+    /// What's on it, in words: "12 songs", "1 song", or a podcast's running time.
+    var contentsName: String {
+        let n = allTracks.count
+        if podcast != nil {
+            let mins = Int((allTracks.reduce(0) { $0 + $1.duration } / 60).rounded())
+            if mins <= 0 { return n == 1 ? "1 episode" : "\(n) episodes" }
+            return mins >= 60 ? "\(mins / 60) h \(mins % 60) min" : "\(mins) min"
+        }
+        return n == 1 ? "1 song" : "\(n) songs"
+    }
+
     func tracks(_ side: Side) -> [TrackRef] { side == .a ? sideA : sideB }
     func musicLength(_ side: Side) -> Double { tracks(side).reduce(0) { $0 + $1.duration } }
     var allTracks: [TrackRef] { sideA + sideB }

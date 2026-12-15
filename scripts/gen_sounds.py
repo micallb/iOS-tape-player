@@ -151,36 +151,40 @@ def close_room(x, mix=0.16):
 
 
 def door_open():
-    # EJECT: the latch lets go with a steel tick, the spring shoves the door, it swings
-    # out and clacks against its stop, and the loose reels in the cassette rattle.
+    # EJECT: the steel latch lets go, the heavy door spring fires it open with a twang,
+    # it swings out and slams its stop, and the loose reels in the cassette rattle.
     n = int(0.62 * SR)
-    latch = impulse(n, 0.004, 0.9, 0.12) + impulse(n, 0.011, 0.35, 0.1)
+    latch = impulse(n, 0.004, 1.0, 0.12) + impulse(n, 0.011, 0.4, 0.1)
     swing = friction(n, 0.02, 0.09, lambda u: np.sin(np.pi * u) * 0.5, 0.35)
     stop_hit = impulse(n, 0.118, 1.0, 0.28) + impulse(n, 0.131, 0.3, 0.2)  # hits stop, bounces
-    x = resonators(latch, SPRING) * 1.8 + resonators(latch, CHASSIS) * 0.6 + contact(latch, 0.6)
+    x = resonators(latch, LATCH_STEEL) * 1.3 + resonators(latch, CHASSIS) * 0.6 + snap(n, 0.004, 0.6, 0.45)
+    x += thud(n, 0.004, 0.6, 120, 0.025)
+    x += twang(latch, SPRING_IR) * 0.9                                     # the spring lets fly
     x += resonators(swing, DOOR) * 0.5
-    x += resonators(stop_hit, DOOR) + resonators(stop_hit, CHASSIS) * 0.6 + resonators(stop_hit, SHELL) * 0.45
-    x += contact(stop_hit, 0.35)
+    x += resonators(stop_hit, DOOR) + resonators(stop_hit, CHASSIS) * 0.8 + resonators(stop_hit, SHELL) * 0.45
+    x += thud(n, 0.118, 0.7, 105) + snap(n, 0.118, 0.35, 0.6, 500, 8000)
+    x += twang(stop_hit, SPRING_IR) * 0.35                                 # spring shudders at the stop
     x += resonators(rattle(n, 0.122, 6, 0.03, 0.5), REELS) * 0.9
-    x += resonators(stop_hit * 0.4, SPRING)
-    return finish(close_room(x), 0.88)
+    return finish(punch(close_room(x), 2.0), 0.92)
 
 
 def door_close():
-    # Door pushed shut: it meets the latch cam, scrapes over it, snaps home against the
-    # frame, the cassette settles on the spindles and the reels give a last tick.
+    # Door pushed shut against its spring: over the latch cam, then the steel catch snaps
+    # home, the door slams the frame and the cassette settles on the spindles.
     n = int(0.42 * SR)
     push = friction(n, 0.0, 0.05, lambda u: 0.3 + 0.7 * u, 0.3)
     cam = friction(n, 0.05, 0.022, lambda u: 1.0, 0.6)
-    snap = impulse(n, 0.074, 1.0, 0.1)
+    catch = impulse(n, 0.074, 1.0, 0.1)
     seat = impulse(n, 0.078, 0.9, 0.35)
-    x = resonators(push, DOOR) * 0.35
-    x += resonators(cam, DOOR) * 0.5 + resonators(cam, SPRING) * 0.6
-    x += resonators(snap, SPRING) * 3 + resonators(snap, DOOR) * 0.7 + contact(snap, 0.6)
-    x += resonators(seat, DOOR) + resonators(seat, CHASSIS) * 0.9 + resonators(seat, SHELL) * 0.5
+    x = resonators(push, DOOR) * 0.35 + twang(push * 0.3, SPRING_IR_SMALL)
+    x += resonators(cam, DOOR) * 0.5 + resonators(cam, LATCH_STEEL) * 0.5
+    x += resonators(catch, LATCH_STEEL) * 1.4 + resonators(catch, DOOR) * 0.7 + snap(n, 0.074, 0.7, 0.45)
+    x += twang(catch, SPRING_IR) * 0.5
+    x += resonators(seat, DOOR) + resonators(seat, CHASSIS) * 1.0 + resonators(seat, SHELL) * 0.5
+    x += thud(n, 0.078, 0.9, 95)
     x += resonators(impulse(n, 0.093, 0.35, 0.25), SHELL)  # cassette drops onto the spindles
     x += resonators(rattle(n, 0.085, 4, 0.025, 0.35), REELS) * 0.8
-    return finish(close_room(x), 0.95)
+    return finish(punch(close_room(x)), 0.95)
 
 
 def insert():
@@ -236,81 +240,154 @@ def travel(n, start, dur, amp=0.3):
     return friction(n, start, dur, lambda u: 0.4 + 0.6 * np.sin(np.pi * u), amp)
 
 
+def steel(f0, decay, gain=1.0, count=14, seed=3):
+    """A stamped steel part: many inharmonic modes close together, so it clanks rather
+    than rings one note. Lower modes last longest, as in a real plate."""
+    r = np.random.default_rng(seed)
+    ratios = [1, 1.59, 2.14, 2.30, 2.65, 2.92, 3.16, 3.50, 3.91, 4.15, 4.60, 5.10, 5.70, 6.30]
+    return [(f0 * k * (1 + r.uniform(-0.025, 0.025)), decay / k ** 0.6, gain * 0.9 / k ** 0.5)
+            for k in ratios[:count]]
+
+
+# The latch plate and its catch: thick steel, riveted to the frame.
+LATCH_STEEL = steel(820, 0.022, seed=5)
+# The head plate: the big steel sled carrying heads and pinch roller.
+PLATE_STEEL = steel(300, 0.045, 1.2, seed=9)
+
+
+def spring_ir(trip_ms=9.5, stages=56, coeff=-0.62, fb=0.58, rounds=8, dur=0.22):
+    """A coil spring's response. A coil is dispersive: a knock travels along it as a
+    falling chirp, reflects off the far end and comes back, chirping again, quieter and
+    duller each time. That's the "tchwang" of a heavy return spring."""
+    n = int(dur * SR)
+    h = np.zeros(n)
+    wave_ = np.zeros(n)
+    wave_[0] = 1.0
+    delay = int(trip_ms / 1000 * SR)
+    b, a = signal.butter(1, 5200 / (SR / 2))
+    gain = 1.0
+    for k in range(rounds):
+        for _ in range(stages):
+            wave_ = signal.lfilter([coeff, 1.0], [1.0, coeff], wave_)
+        h += gain * wave_
+        wave_ = np.concatenate([np.zeros(delay), wave_[:-delay]])
+        wave_ = signal.lfilter(b, a, wave_)
+        gain *= fb
+    hb, ha = signal.butter(2, [380 / (SR / 2), 7000 / (SR / 2)], btype="band")
+    h = signal.lfilter(hb, ha, h)
+    return h / (np.max(np.abs(h)) + 1e-9)
+
+
+SPRING_IR = spring_ir()
+SPRING_IR_SMALL = spring_ir(trip_ms=6.0, stages=40, coeff=-0.55, fb=0.5, rounds=6)
+
+
+def twang(exc, ir=None):
+    ir = SPRING_IR if ir is None else ir
+    return signal.fftconvolve(exc, ir)[: len(exc)]
+
+
+def thud(n, at, amp=1.0, f=92, decay=0.035):
+    """The weight of the mechanism landing: a low knock that drops in pitch."""
+    x = np.zeros(n)
+    i = int(at * SR)
+    m = min(n - i, int(decay * 8 * SR))
+    if m <= 0:
+        return x
+    t = np.arange(m) / SR
+    sweep = f * (1 + 0.8 * np.exp(-t / 0.005))
+    x[i:i + m] = amp * np.sin(2 * np.pi * np.cumsum(sweep) / SR) * np.exp(-t / decay) * (1 - np.exp(-t / 0.0004))
+    return x
+
+
+def punch(x, drive=2.4):
+    """Hit it harder: soft saturation, like a mic close to a mechanism slamming home."""
+    x = x / (np.max(np.abs(x)) + 1e-9)
+    return np.tanh(drive * x) / np.tanh(drive)
+
+
 def press(n, at, depth=1.0):
-    """Key pushed home: travel, over the cam, latch catches, key bottoms, heads come up."""
-    x = resonators(impulse(n, at, 0.15 * depth, 0.5), KEY) * 0.6           # fingertip on the key
-    t = travel(n, at + 0.002, 0.022, 0.35 * depth)
-    x += resonators(t, KEY) * 0.5 + resonators(t, LATCH) * 0.25
-    cam = impulse(n, at + 0.013, 0.35 * depth, 0.14)                       # over the cam
-    x += resonators(cam, LATCH) * 0.7 + snap(n, at + 0.013, 0.12 * depth, 0.35)
-    home = impulse(n, at + 0.026, 1.0 * depth, 0.18)                       # latch catches
-    x += resonators(home, LATCH) + resonators(home, KEY) * 0.8 + snap(n, at + 0.026, 0.45 * depth, 0.5)
-    x += resonators(impulse(n, at + 0.027, 0.9 * depth, 0.6), CHASSIS) * 0.7 + resonators(home, SPRING) * 0.25
-    plate = impulse(n, at + 0.034, 0.8 * depth, 0.45)                      # head plate up, roller on
-    x += resonators(plate, HEADPLATE) + resonators(plate, CHASSIS) * 0.5 + snap(n, at + 0.034, 0.18 * depth, 0.6, 500, 6000)
-    x += resonators(impulse(n, at + 0.039, 0.22 * depth, 0.3), LATCH) * 0.6  # bounce
+    """Key pushed home, ka-CHUNK: travel against the spring, over the cam, the steel
+    latch snaps into its catch and the head plate slams the heads up to the tape."""
+    x = resonators(impulse(n, at, 0.15 * depth, 0.5), KEY) * 0.5            # fingertip on the key
+    t = travel(n, at + 0.002, 0.03, 0.4 * depth)
+    x += resonators(t, KEY) * 0.5 + resonators(t, LATCH_STEEL) * 0.25
+    x += twang(t * 0.25, SPRING_IR_SMALL)                                    # return spring stretching
+    cam = impulse(n, at + 0.016, 0.4 * depth, 0.12)                         # over the cam
+    x += resonators(cam, LATCH_STEEL) * 0.6 + snap(n, at + 0.016, 0.15 * depth, 0.35)
+    home = impulse(n, at + 0.034, 1.0 * depth, 0.12)                        # latch snaps in
+    x += resonators(home, LATCH_STEEL) * 1.4 + resonators(home, KEY) * 0.6 + snap(n, at + 0.034, 0.7 * depth, 0.45)
+    x += twang(home, SPRING_IR_SMALL) * 0.35
+    plate = impulse(n, at + 0.041, 1.0 * depth, 0.35)                       # head plate slams up
+    x += resonators(plate, PLATE_STEEL) * 1.3 + resonators(plate, CHASSIS) * 0.9
+    x += thud(n, at + 0.041, 0.9 * depth) + snap(n, at + 0.041, 0.35 * depth, 0.7, 400, 7000)
+    x += twang(plate, SPRING_IR) * 0.55                                     # the plate's big springs
+    x += resonators(impulse(n, at + 0.047, 0.3 * depth, 0.2), LATCH_STEEL) * 0.7  # bounce
     return x
 
 
 def release(n, at, amp=1.0, plate=True):
-    """Latch lets go: the spring throws the key up against its stop, heads drop back."""
-    trip = impulse(n, at, 0.6 * amp, 0.15)
-    x = resonators(trip, LATCH) * 0.8 + snap(n, at, 0.25 * amp, 0.4) + resonators(trip, SPRING) * 0.3
+    """Latch lets go: the spring fires the key up against its stop, heads crash back."""
+    trip = impulse(n, at, 0.7 * amp, 0.12)
+    x = resonators(trip, LATCH_STEEL) * 1.1 + snap(n, at, 0.4 * amp, 0.4)
+    x += twang(trip, SPRING_IR) * 0.7                                       # the spring lets fly
     if plate:
-        drop = impulse(n, at + 0.006, 0.7 * amp, 0.5)
-        x += resonators(drop, HEADPLATE) * 0.9 + resonators(drop, CHASSIS) * 0.5
-    up = travel(n, at + 0.004, 0.014, 0.25 * amp)
+        drop = impulse(n, at + 0.007, 0.9 * amp, 0.4)
+        x += resonators(drop, PLATE_STEEL) * 1.1 + resonators(drop, CHASSIS) * 0.7 + thud(n, at + 0.007, 0.7 * amp, 110)
+    up = travel(n, at + 0.004, 0.012, 0.3 * amp)
     x += resonators(up, KEY) * 0.45
-    top = impulse(n, at + 0.019, 0.85 * amp, 0.22)                         # key hits its top stop
-    x += resonators(top, KEY) + resonators(top, LATCH) * 0.4 + snap(n, at + 0.019, 0.35 * amp, 0.45)
-    x += resonators(impulse(n, at + 0.024, 0.2 * amp, 0.25), KEY) * 0.6     # and settles
+    top = impulse(n, at + 0.018, 1.0 * amp, 0.18)                           # key slams its top stop
+    x += resonators(top, KEY) * 1.1 + resonators(top, LATCH_STEEL) * 0.7 + snap(n, at + 0.018, 0.55 * amp, 0.45)
+    x += thud(n, at + 0.018, 0.35 * amp, 150, 0.02)
+    x += resonators(impulse(n, at + 0.024, 0.25 * amp, 0.25), KEY) * 0.6    # and settles
     return x
 
 
 def key_down():
-    n = int(0.2 * SR)
-    return finish(close_room(press(n, 0.002), 0.12), 0.9)
+    n = int(0.3 * SR)
+    return finish(punch(close_room(press(n, 0.002), 0.14)), 0.95)
 
 
 def key_up():
-    n = int(0.16 * SR)
-    return finish(close_room(release(n, 0.002), 0.12), 0.62)
+    n = int(0.26 * SR)
+    return finish(punch(close_room(release(n, 0.002), 0.14), 2.0), 0.78)
 
 
 def stop():
-    # STOP: pushed down, it trips the latch plate, the latched key flies up, heads drop.
-    n = int(0.26 * SR)
-    x = resonators(impulse(n, 0.002, 0.15, 0.5), KEY) * 0.6
-    t = travel(n, 0.004, 0.02)
-    x += resonators(t, KEY) * 0.5 + resonators(t, LATCH) * 0.2
-    bottom = impulse(n, 0.024, 0.9, 0.2)
-    x += resonators(bottom, KEY) + resonators(bottom, LATCH) * 0.7 + snap(n, 0.024, 0.4, 0.5)
-    x += resonators(impulse(n, 0.025, 0.7, 0.6), CHASSIS) * 0.6
-    x += release(n, 0.036, 0.95)
+    # STOP: pushed down, it trips the latch plate, the latched key fires up, heads crash back.
+    n = int(0.36 * SR)
+    x = resonators(impulse(n, 0.002, 0.15, 0.5), KEY) * 0.5
+    t = travel(n, 0.004, 0.024, 0.4)
+    x += resonators(t, KEY) * 0.5 + resonators(t, LATCH_STEEL) * 0.2 + twang(t * 0.25, SPRING_IR_SMALL)
+    bottom = impulse(n, 0.028, 0.9, 0.15)
+    x += resonators(bottom, KEY) + resonators(bottom, LATCH_STEEL) * 0.9 + snap(n, 0.028, 0.5, 0.5)
+    x += thud(n, 0.028, 0.5, 120)
+    x += release(n, 0.038, 1.0)
     # STOP's own spring brings it back up once the finger lifts.
-    x += release(n, 0.15, 0.4, plate=False)
-    return finish(close_room(x, 0.12), 0.9)
+    x += release(n, 0.2, 0.35, plate=False)
+    return finish(punch(close_room(x, 0.14)), 0.95)
 
 
 def pause():
-    # The pause key: a small lever with its own toggle latch, no head plate.
-    n = int(0.13 * SR)
-    t = travel(n, 0.002, 0.012, 0.25)
-    x = resonators(t, KEY) * 0.4
-    hit = impulse(n, 0.014, 0.8, 0.16)
-    x += resonators(hit, LATCH) + resonators(hit, KEY) * 0.6 + snap(n, 0.014, 0.4, 0.4)
-    x += resonators(impulse(n, 0.015, 0.4, 0.5), CHASSIS) * 0.4
-    x += resonators(impulse(n, 0.026, 0.35, 0.2), KEY) * 0.7 + snap(n, 0.026, 0.12, 0.3)
-    return finish(close_room(x, 0.1), 0.55)
+    # The pause lever: its own over-centre spring throws it across with a snap.
+    n = int(0.2 * SR)
+    t = travel(n, 0.002, 0.014, 0.3)
+    x = resonators(t, KEY) * 0.4 + twang(t * 0.3, SPRING_IR_SMALL)
+    hit = impulse(n, 0.016, 0.9, 0.12)
+    x += resonators(hit, LATCH_STEEL) * 1.2 + resonators(hit, KEY) * 0.6 + snap(n, 0.016, 0.55, 0.4)
+    x += twang(hit, SPRING_IR_SMALL) * 0.6 + thud(n, 0.016, 0.35, 130, 0.02)
+    x += resonators(impulse(n, 0.027, 0.35, 0.2), KEY) * 0.7 + snap(n, 0.027, 0.15, 0.3)
+    return finish(punch(close_room(x, 0.12), 2.0), 0.7)
 
 
 def click():
-    # A small detent: a selector or switch stepping one notch.
-    n = int(0.06 * SR)
-    hit = impulse(n, 0.002, 1.0, 0.12)
-    x = resonators(hit, LATCH) * 0.8 + resonators(hit, KEY) * 0.3 + snap(n, 0.002, 0.5, 0.3, 1500, 14000)
-    x += resonators(impulse(n, 0.008, 0.25, 0.15), LATCH) * 0.5
-    return finish(close_room(x, 0.08), 0.42)
+    # A small steel detent: a selector or switch stepping one notch.
+    n = int(0.08 * SR)
+    hit = impulse(n, 0.002, 1.0, 0.1)
+    x = resonators(hit, LATCH_STEEL) * 0.9 + resonators(hit, KEY) * 0.3 + snap(n, 0.002, 0.6, 0.3, 1500, 14000)
+    x += twang(hit, SPRING_IR_SMALL) * 0.15
+    x += resonators(impulse(n, 0.008, 0.25, 0.15), LATCH_STEEL) * 0.5
+    return finish(punch(close_room(x, 0.08), 1.8), 0.5)
 
 
 def flip():
@@ -331,27 +408,30 @@ def flip():
 
 def autostop():
     # End of the tape: the tape goes tight, the take-up stalls, the auto-stop trips with a
-    # thunk and throws the PLAY key back up.
-    n = int(0.3 * SR)
+    # heavy thunk and fires the PLAY key back up.
+    n = int(0.38 * SR)
     stall = friction(n, 0.0, 0.03, lambda u: 1 - u, 0.25)
-    x = resonators(stall, HEADPLATE) * 0.4
-    trip = impulse(n, 0.03, 1.0, 0.7)
-    x += resonators(trip, CHASSIS) * 1.1 + resonators(trip, HEADPLATE) * 0.6 + snap(n, 0.03, 0.2, 0.6, 400, 5000)
+    x = resonators(stall, PLATE_STEEL) * 0.3
+    trip = impulse(n, 0.03, 1.0, 0.6)
+    x += resonators(trip, CHASSIS) * 1.1 + resonators(trip, PLATE_STEEL) * 0.8 + thud(n, 0.03, 1.0, 80, 0.045)
+    x += snap(n, 0.03, 0.25, 0.6, 400, 5000)
     x += release(n, 0.045, 1.0)
-    return finish(close_room(x, 0.14), 0.85)
+    return finish(punch(close_room(x, 0.14)), 0.9)
 
 
 def reverse():
-    # Auto-reverse: a solenoid pulls in and the head block turns over to the other track.
-    n = int(0.24 * SR)
-    pull = impulse(n, 0.002, 1.0, 0.8)
-    x = resonators(pull, CHASSIS) + resonators(pull, HEADPLATE) * 0.8 + snap(n, 0.002, 0.25, 0.8, 300, 4000)
+    # Auto-reverse: a solenoid slams in and the head block swings over to the other track.
+    n = int(0.3 * SR)
+    pull = impulse(n, 0.002, 1.0, 0.7)
+    x = resonators(pull, CHASSIS) + resonators(pull, PLATE_STEEL) * 0.9 + thud(n, 0.002, 0.9, 100)
+    x += snap(n, 0.002, 0.3, 0.8, 300, 4000) + twang(pull, SPRING_IR) * 0.4
     turn = travel(n, 0.01, 0.035, 0.3)
-    x += resonators(turn, LATCH) * 0.4
-    seat = impulse(n, 0.048, 0.8, 0.18)
-    x += resonators(seat, LATCH) + resonators(seat, HEADPLATE) * 0.5 + snap(n, 0.048, 0.35, 0.45)
-    x += resonators(impulse(n, 0.054, 0.25, 0.2), LATCH) * 0.6
-    return finish(close_room(x, 0.12), 0.7)
+    x += resonators(turn, LATCH_STEEL) * 0.35
+    seat = impulse(n, 0.048, 0.9, 0.15)
+    x += resonators(seat, LATCH_STEEL) * 1.1 + resonators(seat, PLATE_STEEL) * 0.5 + snap(n, 0.048, 0.45, 0.45)
+    x += resonators(impulse(n, 0.054, 0.25, 0.2), LATCH_STEEL) * 0.6
+    return finish(punch(close_room(x, 0.12)), 0.85)
+
 
 def loop_crossfade(x, fade=0.25):
     n = int(fade * SR)

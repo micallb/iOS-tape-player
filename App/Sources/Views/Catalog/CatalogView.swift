@@ -348,6 +348,7 @@ struct CatalogView: View {
                 }
             }
             .padding(.horizontal, 12)
+            .frame(minWidth: 96)
             .frame(height: 38)
             .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.1)))
@@ -357,7 +358,8 @@ struct CatalogView: View {
                 }
             }
             .pickerStyle(.segmented)
-            .frame(width: 172)
+            .frame(maxWidth: 172)
+            .layoutPriority(-1)
             Menu {
                 Picker("Sort by", selection: $sort) {
                     ForEach(TapeSort.allCases) { o in
@@ -375,6 +377,8 @@ struct CatalogView: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(sort == .shelf && !sortReversed ? 0.4 : 0.7)))
                     .foregroundStyle(sort == .shelf && !sortReversed ? .white.opacity(0.9) : Color.orange)
             }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
             .accessibilityLabel("Sort tapes: \(sort.name)")
             Button { if shelf == .podcasts { showPodcasts = true } else { showNew = true } } label: {
                 Image(systemName: shelf == .podcasts ? "dot.radiowaves.up.forward" : "plus")
@@ -383,6 +387,7 @@ struct CatalogView: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
                     .foregroundStyle(.white.opacity(0.9))
             }
+            .buttonStyle(.plain)
             .accessibilityLabel(shelf == .podcasts ? "Record a podcast" : "Record a new tape")
         }
         .padding(.horizontal, 16)
@@ -451,7 +456,7 @@ struct TapeDetails: View {
                 .foregroundStyle(Color(red: 0.98, green: 0.95, blue: 0.88))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Text([tape.artist, "\(tape.allTracks.count) songs", tape.lengthName, tape.original?.summary ?? ""]
+            Text([tape.artist, tape.contentsName, tape.lengthName, tape.original?.summary ?? ""]
                 .filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.55))
@@ -549,8 +554,10 @@ private struct RackSlot: View {
         VStack(spacing: 0) {
             TapeSpine(tape: tape, loaded: loaded)
                 .frame(height: spineH)
-                .offset(x: pulled ? rackW * 0.08 : 0)
-                .shadow(color: .black.opacity(pulled ? 0.7 : 0), radius: 10, x: -6, y: 6)
+                // Lifted up out of the crate toward you: a touch bigger, its shadow dropping
+                // onto the cases below. It stays between the crate's boards.
+                .scaleEffect(pulled ? 1.025 : 1)
+                .shadow(color: .black.opacity(pulled ? 0.75 : 0), radius: 12, y: 9)
                 .zIndex(pulled ? 1 : 0)
                 .onTapGesture { if pulled { actions.load(tape, false) } else { pull() } }
                 .tapeDrag(tape.id) {
@@ -653,24 +660,30 @@ struct SpineCard: View {
             )
             .background(SpineEdge.color(scan))
             .clipped()
-        } else if tape.label.isPrinted {
+        } else if tape.label.isPrinted || tape.podcast != nil {
+            // Printed, like a shop-bought tape. A recorded podcast is printed too: the show's
+            // artwork and name, and the episode, which matters most, gets the room.
+            let podcast = tape.podcast != nil
             HStack(spacing: 10) {
                 if let art = library.artwork(for: tape) {
                     Image(uiImage: art).resizable().scaledToFill()
                         .frame(width: h * 0.55, height: h * 0.55).clipped()
                 }
                 Text(tape.artist.uppercased())
-                    .font(.system(size: h * 0.28, weight: .black))
+                    .font(.system(size: h * (podcast ? 0.2 : 0.28), weight: .black))
                     .lineLimit(1)
+                    .layoutPriority(podcast ? 0 : 1)
                 Text(tape.title)
                     .font(.system(size: h * 0.26, weight: .semibold))
                     .lineLimit(1)
                     .opacity(0.85)
+                    .layoutPriority(podcast ? 1 : 0)
                 Spacer(minLength: 4)
                 Text(tape.original?.catalog ?? tape.lengthName)
                     .font(.system(size: h * 0.18, weight: .bold))
                     .opacity(0.6)
                     .lineLimit(1)
+                    .fixedSize()
             }
             .foregroundStyle(pal.ink)
             .padding(.horizontal, h * 0.3)
@@ -689,10 +702,14 @@ struct SpineCard: View {
                 Text(tape.lengthName)
                     .font(.system(size: h * 0.18, weight: .heavy))
                     .foregroundStyle(.black.opacity(0.4))
+                    .lineLimit(1)
+                    .fixedSize()
             }
             .padding(.horizontal, h * 0.3)
+            // Written below the red rule along the card's top edge, not through it.
+            .padding(.top, h * 0.08)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(BlankCardStock())
+            .background(BlankCardStock(spine: true))
         }
     }
 }
@@ -810,7 +827,7 @@ private struct TapeList: View {
                     .allowsHitTesting(false)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tape.title).font(.body.weight(.semibold)).lineLimit(1)
-                        Text([tape.artist, "\(tape.allTracks.count) songs", tape.lengthName].filter { !$0.isEmpty }.joined(separator: " · "))
+                        Text([tape.artist, tape.contentsName, tape.lengthName].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
@@ -1104,6 +1121,8 @@ struct PodcastLinkPaste: View {
                 .font(.caption2)
                 .foregroundStyle(.white.opacity(0.5))
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 24)
         }
     }
 }

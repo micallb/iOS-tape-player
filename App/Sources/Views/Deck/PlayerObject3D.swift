@@ -135,14 +135,18 @@ final class PlayerRig {
             } else {
                 // Keys of their own: along the top, piano-style, the way portables and
                 // boomboxes carry them.
+                // Only on the flat of the top: clear of anything standing up from it.
                 let ka = assets.keyLayout?.aspect ?? 4.5
-                let kw = min(W * 0.8, D * 0.85 * ka)
+                let span = CGFloat(outline.topSpan.to - outline.topSpan.from) * unit
+                let spanMid = (CGFloat(outline.topSpan.from + outline.topSpan.to) / 2 - CGFloat(outline.width) / 2) * unit
+                let room = span > W * 0.3 ? span * 0.92 : W * 0.8
+                let kw = min(room, W * 0.8, D * 0.85 * ka)
                 let size = CGSize(width: kw, height: kw / ka)
                 let depth = max(1.5, min(size.height * 0.35, 4))
                 let top = (CGFloat(outline.height) / 2 - CGFloat(outline.topRow)) * unit
                 let row = Self.keyRow(image: assets.keys, layout: assets.keyLayout, size: size, depth: depth)
                 row.node.eulerAngles.x = -.pi / 2
-                row.node.position = SCNVector3(0, Float(top) + 0.1, 0)
+                row.node.position = SCNVector3(Float(span > W * 0.3 ? spanMid : 0), Float(top) + 0.1, 0)
                 root.addChildNode(row.node)
                 keys = row.keys
                 keysDepth = depth
@@ -195,7 +199,9 @@ final class PlayerRig {
         }
 
         camera = Objects3D.camera(fieldOfView: 30, occlusion: false)
-        let dist = Float((max(W, H) / 2) / tan(.pi / 12) * 1.3 + D / 2)
+        // Far enough back that the whole machine, keys and all, sits inside the view with
+        // a margin, even seen from the corner it starts at.
+        let dist = Float((max(W, H) / 2) / tan(.pi / 12) * 1.5 + D)
         home = Pose.looking(from: SCNVector3(-dist * 0.3, dist * 0.2, dist * 0.93), at: SCNVector3Zero)
         home.apply(to: camera)
         scene.rootNode.addChildNode(camera)
@@ -527,14 +533,45 @@ final class PlayerRig {
         return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
             let g = ctx.cgContext
             let wound = max(0, min(1, tape.wound))
+            let space = CGColorSpaceCreateDeviceRGB()
             for (hub, share) in [(CassetteGeometry.leftHub, 1 - wound), (CassetteGeometry.rightHub, wound)] {
                 let c = CGPoint(x: hub.x * s, y: hub.y * s)
+                // The wound pack: oxide brown, a sheen across it and the fine rings of the tape.
                 let r = (11 + 12 * CGFloat(share)) * s
-                UIColor(red: 0.2, green: 0.13, blue: 0.09, alpha: 1).setFill()
-                g.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
-                let hr = 5.5 * s
-                UIColor(white: 0.93, alpha: 1).setFill()
+                let pack = [UIColor(red: 0.36, green: 0.22, blue: 0.13, alpha: 1).cgColor,
+                            UIColor(red: 0.24, green: 0.14, blue: 0.08, alpha: 1).cgColor,
+                            UIColor(red: 0.3, green: 0.18, blue: 0.1, alpha: 1).cgColor] as CFArray
+                g.saveGState()
+                g.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+                g.clip()
+                if let grad = CGGradient(colorsSpace: space, colors: pack, locations: [0, 0.6, 1]) {
+                    g.drawRadialGradient(grad, startCenter: c, startRadius: 0, endCenter: c, endRadius: r, options: [])
+                }
+                g.setLineWidth(max(0.4, 0.25 * s))
+                for ring in stride(from: 10.5 * s, to: r, by: 1.4 * s) {
+                    g.setStrokeColor(UIColor(white: 0, alpha: 0.12).cgColor)
+                    g.strokeEllipse(in: CGRect(x: c.x - ring, y: c.y - ring, width: ring * 2, height: ring * 2))
+                }
+                g.restoreGState()
+                // The hub: white moulded ring, dark spindle hole with its six drive teeth.
+                let hr = 10 * s
+                UIColor(white: 0.9, alpha: 1).setFill()
                 g.fillEllipse(in: CGRect(x: c.x - hr, y: c.y - hr, width: hr * 2, height: hr * 2))
+                UIColor(white: 0.72, alpha: 1).setStroke()
+                g.setLineWidth(0.5 * s)
+                g.strokeEllipse(in: CGRect(x: c.x - hr, y: c.y - hr, width: hr * 2, height: hr * 2))
+                let hole = 5 * s
+                UIColor(white: 0.12, alpha: 1).setFill()
+                g.fillEllipse(in: CGRect(x: c.x - hole, y: c.y - hole, width: hole * 2, height: hole * 2))
+                UIColor(white: 0.9, alpha: 1).setFill()
+                for k in 0..<6 {
+                    let a = CGFloat(k) * .pi / 3
+                    g.saveGState()
+                    g.translateBy(x: c.x, y: c.y)
+                    g.rotate(by: a)
+                    g.fill(CGRect(x: hole - 1.8 * s, y: -0.9 * s, width: 1.8 * s, height: 1.8 * s))
+                    g.restoreGState()
+                }
             }
             shell.draw(in: CGRect(origin: .zero, size: size))
         }
@@ -613,6 +650,9 @@ struct PlateOutline {
     let height: Int
     /// The highest row of the body across its middle (for things that sit on top).
     let topRow: Int
+    /// The columns where the top is flat at that height: a button or handle standing up
+    /// from it (the Hotline's talk button) is left out, so keys aren't put through it.
+    let topSpan: (from: Int, to: Int)
     /// The body's colour, from just inside its edge.
     let edgeColour: UIColor
 
@@ -721,6 +761,19 @@ struct PlateOutline {
         }
         topRow = top
         height = h
+        // Each column's highest solid cell; the flat run of them around the middle.
+        func colTop(_ x: Int) -> Int {
+            for y in 0..<h where solid[y * w + x] { return y }
+            return h
+        }
+        let tops = (0..<w).map(colTop)
+        func flat(_ x: Int) -> Bool { abs(tops[x] - top) <= 1 }
+        var a = w / 2, b = w / 2
+        if flat(w / 2) {
+            while a > 0 && flat(a - 1) { a -= 1 }
+            while b < w - 1 && flat(b + 1) { b += 1 }
+        }
+        topSpan = (a, b + 1)
 
         // Colour of the body just inside its edge.
         var sum = (r: 0.0, g: 0.0, b: 0.0), count = 0.0
