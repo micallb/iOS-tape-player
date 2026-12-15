@@ -8,16 +8,18 @@ struct BackupSection: View {
     @Environment(AppSettings.self) private var settings
     @Environment(DeckController.self) private var deck
     @State private var busy: String?
-    @State private var made: MadeFile?
     @State private var picking = false
     @State private var opened: (manifest: Backup.Manifest, folder: URL)?
     @State private var message: String?
 
     var body: some View {
         Section {
-            Button { backUp() } label: {
+            // The dialogs hang off this first row, which never goes away. Put on the
+            // section, a Form hands them to every row, and the "Backing up…" row
+            // vanishing as one opened took it straight back down.
+            withDialogs(Button { backUp() } label: {
                 Label("Back up to Files…", systemImage: "externaldrive.badge.timemachine")
-            }
+            })
             Button { picking = true } label: {
                 Label("Restore from a backup…", systemImage: "clock.arrow.circlepath")
             }
@@ -33,14 +35,10 @@ struct BackupSection: View {
             Text("A backup is one file with every tape, recording, cover and setting. Keep it in iCloud Drive or on a computer, and open it on any iPhone with Spindle to bring everything back. Restoring replaces the tapes on this iPhone.")
         }
         .disabled(busy != nil)
-        .sheet(item: $made, onDismiss: { if let made { try? FileManager.default.removeItem(at: made.url) }; made = nil }) { file in
-            ExportPicker(file: file.url) { saved in
-                if saved { message = "Backed up. Keep the file somewhere safe, like iCloud Drive." }
-                try? FileManager.default.removeItem(at: file.url)
-                made = nil
-            }
-            .ignoresSafeArea()
-        }
+    }
+
+    private func withDialogs(_ content: some View) -> some View {
+        content
         .fileImporter(isPresented: $picking, allowedContentTypes: [.spindleBackup]) { result in
             guard case .success(let url) = result else { return }
             check(url)
@@ -68,7 +66,11 @@ struct BackupSection: View {
         Task { @MainActor in
             defer { busy = nil }
             do {
-                made = MadeFile(url: try await Backup.make(library: library, settings: settings))
+                let file = try await Backup.make(library: library, settings: settings)
+                SaveToFiles.present(file) { saved in
+                    try? FileManager.default.removeItem(at: file)
+                    if saved { message = "Backed up. Keep the file somewhere safe, like iCloud Drive." }
+                }
             } catch {
                 message = error.localizedDescription
             }
@@ -100,32 +102,39 @@ struct BackupSection: View {
     }
 }
 
-/// A file Spindle made, waiting to be saved.
-struct MadeFile: Identifiable {
-    let url: URL
-    var id: URL { url }
-}
+/// "Save to Files" for a file Spindle made, shown straight from UIKit over whatever is
+/// on screen, so no SwiftUI redraw underneath can close it.
+@MainActor
+final class SaveToFiles: NSObject, UIDocumentPickerDelegate {
+    /// The picker holds its delegate weakly: keep it alive until the picker is done.
+    private static var showing: SaveToFiles?
+    private let done: (Bool) -> Void
 
-/// "Save to Files" for a file Spindle made.
-struct ExportPicker: UIViewControllerRepresentable {
-    let file: URL
-    let done: (Bool) -> Void
+    private init(_ done: @escaping (Bool) -> Void) { self.done = done }
 
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+    static func present(_ file: URL, done: @escaping (Bool) -> Void) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+              var top = scene.keyWindow?.rootViewController else { done(false); return }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        let me = SaveToFiles(done)
+        showing = me
         let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
-        picker.delegate = context.coordinator
-        return picker
+        picker.delegate = me
+        top.present(picker, animated: true)
     }
 
-    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+    nonisolated func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        MainActor.assumeIsolated { finish(true) }
+    }
 
-    func makeCoordinator() -> Coordinator { Coordinator(done) }
+    nonisolated func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        MainActor.assumeIsolated { finish(false) }
+    }
 
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let done: (Bool) -> Void
-        init(_ done: @escaping (Bool) -> Void) { self.done = done }
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { done(true) }
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { done(false) }
+    private func finish(_ saved: Bool) {
+        done(saved)
+        Self.showing = nil
     }
 }
 
