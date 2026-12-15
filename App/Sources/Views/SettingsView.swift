@@ -30,7 +30,7 @@ struct SettingsView: View {
                             PlayerSwatch(model: settings.player).frame(width: 54, height: 40)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(settings.player.name)
-                                Text("\(String(settings.player.year)) · modelled on the \(settings.player.inspiredBy)")
+                                Text("\(String(settings.player.year)) · \(settings.player.family.single)")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -104,7 +104,7 @@ struct SettingsView: View {
 
                 Section("About") {
                     LabeledContent("Version", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
-                    Link("Source & updates", destination: URL(string: "https://github.com/micallb/iOS-tape-player")!)
+                    NavigationLink("Acknowledgements") { AcknowledgementsView() }
                 }
             }
             .navigationTitle("Settings")
@@ -208,7 +208,6 @@ struct PlayerPicker: View {
                                     PlayerSwatch(model: m).frame(width: 72, height: 52)
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text("\(m.name)  ·  \(String(m.year))").font(.body.weight(.semibold)).foregroundStyle(.primary)
-                                        Text("Modelled on the \(m.inspiredBy)").font(.caption).foregroundStyle(.secondary)
                                         Text(features(m)).font(.caption2).foregroundStyle(.tertiary)
                                     }
                                     Spacer()

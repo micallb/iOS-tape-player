@@ -897,7 +897,7 @@ struct PlayerObjectViewer: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(model.name).font(.headline).foregroundStyle(.white)
-                        Text("\(String(model.year)) · modelled on the \(model.inspiredBy)")
+                        Text("\(String(model.year)) · \(model.family.single)")
                             .font(.caption).foregroundStyle(.white.opacity(0.55))
                     }
                     Spacer()
