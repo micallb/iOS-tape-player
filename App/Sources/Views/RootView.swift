@@ -34,6 +34,9 @@ struct RootView: View {
                 }
                 TapeInHand()
                 PocketDimmer()
+                #if RC_DIAGNOSTICS
+                RCDiagnostics()
+                #endif
                 if let toast = PodcastRecorder.shared.status ?? toast {
                     VStack {
                         Text(toast)
