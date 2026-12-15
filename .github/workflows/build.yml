@@ -1,16 +1,18 @@
 name: Build IPA
 
-# Builds an unsigned Spindle.ipa on every push, with Xcode 27 / the iOS 27 SDK so the
+# Builds an unsigned Spindle.ipa on each push to the development branch, with Xcode 27 / the iOS 27 SDK so the
 # iPhone Duo gives the app its full inner screen (older SDKs get letterboxed there).
 # Pushes to the default branch, main or the working branch also publish a GitHub
 # Release with the IPA and a SideStore / AltStore source:
 #   https://github.com/<owner>/<repo>/releases/latest/download/source.json
 
+# Only the development branch builds here: the production branch has its own
+# App Store build. Mac build minutes are free on public repos but metered on private
+# ones, so nothing else spends them.
 on:
   push:
-    branches: ["**"]
+    branches: ["claude/sharp-ptolemy-miu2v8", "main"]
     paths-ignore: ["**.md", "docs/**"]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -69,6 +71,8 @@ jobs:
         with:
           name: Spindle-ipa
           path: dist/Spindle.ipa
+          # The release keeps the IPA. A private repo gets 500 MB for artifacts.
+          retention-days: 2
 
       - name: Publish release + SideStore source
         if: "!contains(github.event.head_commit.message, '[no release]') && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'main' || github.ref_name == 'claude/sharp-ptolemy-miu2v8')))"
