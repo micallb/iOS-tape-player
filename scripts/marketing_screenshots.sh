@@ -124,6 +124,7 @@ shoot_device() {
   xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
   mkdir -p "$OUT/$label"
   echo "$tname" > "$OUT/$label/DEVICE.txt"
+  echo "   displays:"; xcrun simctl io "$udid" enumerate 2>&1 | sed 's/^/     /' | head -40
   # (macOS bash 3.2 has no namerefs)
   eval 'local scenes=("${'"$scenes_name"'[@]}")'
   for entry in "${scenes[@]}"; do
@@ -134,8 +135,17 @@ shoot_device() {
     # shellcheck disable=SC2086
     xcrun simctl launch "$udid" "$BUNDLE" "${COMMON[@]}" $args >/dev/null || { echo "  $name: launch failed"; continue; }
     sleep "$WAIT"
-    xcrun simctl io "$udid" screenshot --type=png "$OUT/$label/$name.png" >/dev/null 2>&1 \
-      && echo "  $name" || echo "  $name: screenshot failed"
+    if xcrun simctl io "$udid" screenshot --type=png "$OUT/$label/$name.png" >/dev/null 2>"$OUT/err.txt"; then
+      echo "  $name"
+    else
+      # A device with two screens: try each display by name.
+      local got=""
+      for disp in internal external inner outer cover main secondary; do
+        xcrun simctl io "$udid" screenshot --type=png --display="$disp" "$OUT/$label/$name-$disp.png" >/dev/null 2>>"$OUT/err.txt" && got="$got $disp"
+      done
+      [ -n "$got" ] && echo "  $name (displays:$got)" || { echo "  $name: screenshot failed: $(tr '\n' ' ' < "$OUT/err.txt" | cut -c1-400)"; }
+    fi
+    rm -f "$OUT/err.txt"
   done
   xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
   xcrun simctl shutdown "$udid" || true
@@ -145,7 +155,9 @@ shoot_device() {
 # Any fold / posture controls this simctl has, for the record.
 xcrun simctl help 2>&1 | grep -iE "fold|hinge|posture|display" | sed 's/^/  simctl: /' || true
 
-shoot_device "iphone-6.9" PHONE_SCENES "^iPhone 1[7-9] Pro Max$" "^iPhone 1[6-9] Pro Max$" "Pro Max"
-shoot_device "ipad-13" TABLET_SCENES "^iPad Pro 13-inch" "^iPad Pro \(12.9-inch\)" "^iPad Air 13"
+# ONLY=<label> shoots just that device (e.g. ONLY=iphone-duo).
+want() { [ -z "${ONLY:-}" ] || [ "$ONLY" = "$1" ]; }
+want iphone-6.9 && shoot_device "iphone-6.9" PHONE_SCENES "^iPhone 1[7-9] Pro Max$" "^iPhone 1[6-9] Pro Max$" "Pro Max"
+want ipad-13 && shoot_device "ipad-13" TABLET_SCENES "^iPad Pro 13-inch" "^iPad Pro \(12.9-inch\)" "^iPad Air 13"
 # The foldable, if this Xcode has a simulator for it: its inner screen is the studio deck.
-shoot_device "iphone-duo" DUO_SCENES "Duo" "Fold"
+want iphone-duo && shoot_device "iphone-duo" DUO_SCENES "Duo" "Fold"

@@ -53,11 +53,13 @@ jobs:
 
       - name: Take screenshots
         run: |
-          rm -rf marketing/screenshots
+          # This run: the Duo only (the iPhone and iPad sets are already committed).
+          export ONLY=iphone-duo
+          rm -rf "marketing/screenshots/$ONLY"
           bash scripts/marketing_screenshots.sh build/Build/Products/Debug-iphonesimulator/Spindle.app marketing/screenshots 2>&1 | tee shots.log
           COUNT=$(find marketing/screenshots -name '*.png' | wc -l | tr -d ' ')
           echo "::notice title=Screenshots::$COUNT screenshots taken"
-          MSG=$(grep -E "failed|skipped|==|runtime|simctl:|rror|ncompatible" shots.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          MSG=$(grep -E "failed|skipped|==|runtime|simctl:|rror|ncompatible|displays|^     |^  [0-9]" shots.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=Devices::$MSG"
 
       - name: Commit screenshots
