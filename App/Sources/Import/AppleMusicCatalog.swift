@@ -16,6 +16,7 @@ enum AppleMusicCatalog {
         let year: String?
         let artworkURL: URL?
         var rating: Rating = .plain
+        var artistID: Int?
     }
 
     struct Artist: Identifiable, Hashable {
@@ -54,6 +55,7 @@ enum AppleMusicCatalog {
         let artworkURL: URL?
         var duration: Double = 180
         var rating: Rating = .plain
+        var artistID: Int?
 
         /// The song as it goes on a tape: streamed by its catalogue ID.
         var track: TrackRef {
@@ -150,9 +152,10 @@ enum AppleMusicCatalog {
             guard let id = i.artistId, let name = i.artistName else { return nil }
             return Artist(id: id, name: name, genre: i.primaryGenreName)
         }
-        r.albums = choose(albumItems.compactMap(albumItem), prefer, key: albumKey)
-        r.songs = choose(songItems.compactMap(song), prefer,
-                         key: { "\(plainTitle($0.title))|\($0.artist.lowercased())|\(plainTitle($0.album))" })
+        let (albums, songs) = await withExplicitTwins(albums: albumItems.compactMap(albumItem),
+                                                      songs: songItems.compactMap(song), country: country)
+        r.albums = choose(albums, prefer, key: albumKey)
+        r.songs = choose(songs, prefer, key: songKey)
         if scope == .top {
             r.albums = Array(r.albums.prefix(8))
             r.songs = Array(r.songs.prefix(8))
@@ -181,7 +184,64 @@ enum AppleMusicCatalog {
         guard let id = i.collectionId, let title = i.collectionName else { return nil }
         return Album(id: id, title: title, artist: i.artistName ?? "", trackCount: i.trackCount ?? 0,
                      year: i.releaseDate.map { String($0.prefix(4)) }, artworkURL: art(i.artworkUrl100, size: 120),
-                     rating: Rating(i.collectionExplicitness))
+                     rating: Rating(i.collectionExplicitness), artistID: i.artistId)
+    }
+
+    private static func songKey(_ s: Song) -> String {
+        "\(plainTitle(s.title))|\(s.artist.lowercased())|\(plainTitle(s.album))"
+    }
+
+    /// Apple's search service only hands back the clean edition of a record that has
+    /// both; the explicit one is still in the catalogue, under its artist. Find each clean
+    /// result's explicit twin and put it alongside, so the Versions setting can choose.
+    private static func withExplicitTwins(albums: [Album], songs: [Song], country: String) async -> ([Album], [Song]) {
+        let cleanAlbums = albums.filter { $0.rating == .clean }
+        let cleanSongs = songs.filter { $0.rating == .clean }
+        guard !cleanAlbums.isEmpty || !cleanSongs.isEmpty else { return (albums, songs) }
+        var artists: [Int] = []
+        for id in (cleanAlbums.map(\.artistID) + cleanSongs.map(\.artistID)).compactMap({ $0 }) where !artists.contains(id) {
+            artists.append(id)
+        }
+        guard !artists.isEmpty else { return (albums, songs) }
+        let catalogue = await get("lookup", ["id": artists.prefix(8).map(String.init).joined(separator: ","),
+                                             "entity": "album", "limit": "200", "country": country])
+        func key(_ artist: Int?, _ title: String) -> String { "\(artist ?? 0)|\(plainTitle(title))" }
+        var explicitAlbums: [String: Album] = [:]
+        for i in catalogue where i.wrapperType == "collection" && i.collectionExplicitness == "explicit" {
+            if let a = albumItem(i), explicitAlbums[key(a.artistID, a.title)] == nil { explicitAlbums[key(a.artistID, a.title)] = a }
+        }
+        guard !explicitAlbums.isEmpty else { return (albums, songs) }
+
+        var outAlbums: [Album] = []
+        var seen = Set(albums.map(\.id))
+        for a in albums {
+            if a.rating == .clean, let twin = explicitAlbums[key(a.artistID, a.title)], !seen.contains(twin.id) {
+                seen.insert(twin.id)
+                outAlbums.append(twin)
+            }
+            outAlbums.append(a)
+        }
+
+        // Songs: the same song on the explicit edition of its album.
+        let twinAlbumIDs = Array(Set(cleanSongs.compactMap { explicitAlbums[key($0.artistID, $0.album)]?.id })).prefix(10)
+        guard !twinAlbumIDs.isEmpty else { return (outAlbums, songs) }
+        let tracks = await get("lookup", ["id": twinAlbumIDs.map(String.init).joined(separator: ","),
+                                          "entity": "song", "limit": "200", "country": country])
+        var explicitSongs: [String: Song] = [:]
+        for i in tracks where i.wrapperType == "track" {
+            if let s = song(i) { explicitSongs["\(s.albumID)|\(plainTitle(s.title))"] = s }
+        }
+        var outSongs: [Song] = []
+        var seenSongs = Set(songs.map(\.id))
+        for s in songs {
+            if s.rating == .clean, let album = explicitAlbums[key(s.artistID, s.album)],
+               let twin = explicitSongs["\(album.id)|\(plainTitle(s.title))"], !seenSongs.contains(twin.id) {
+                seenSongs.insert(twin.id)
+                outSongs.append(twin)
+            }
+            outSongs.append(s)
+        }
+        return (outAlbums, outSongs)
     }
 
     private static func albumKey(_ a: Album) -> String { "\(plainTitle(a.title))|\(a.artist.lowercased())" }
@@ -191,7 +251,7 @@ enum AppleMusicCatalog {
         return Song(id: id, title: title, artist: i.artistName ?? "", album: i.collectionName ?? "",
                     albumID: album, artworkURL: art(i.artworkUrl100, size: 120),
                     duration: max(1, (i.trackTimeMillis ?? 180_000) / 1000),
-                    rating: Rating(i.trackExplicitness))
+                    rating: Rating(i.trackExplicitness), artistID: i.artistId)
     }
 
     /// Explicit and clean editions of the same record come back side by side: keep the one
@@ -225,9 +285,10 @@ enum AppleMusicCatalog {
         let q = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
         let country = await storefront()
-        let songs = await get("search", ["term": q, "media": "music", "entity": "song", "limit": "50", "country": country])
+        let found = await get("search", ["term": q, "media": "music", "entity": "song", "limit": "50", "country": country])
             .compactMap(song)
-        return choose(songs, prefer, key: { "\(plainTitle($0.title))|\($0.artist.lowercased())|\(plainTitle($0.album))" })
+        let (_, songs) = await withExplicitTwins(albums: [], songs: found, country: country)
+        return choose(songs, prefer, key: songKey)
     }
 
     /// Everything needed to record an album onto a tape: its songs in order and its cover.

@@ -263,10 +263,15 @@ private struct SongPage: View {
     let track: TrackRef
     let pal: TapePalette
     @Environment(TapeLibrary.self) var library
+    @Environment(DeckController.self) var deck
     @State private var lyrics: String?
 
+    /// An episode's file carries its show notes where a song's carries lyrics.
+    private var isEpisode: Bool { tape.podcast != nil }
+
     var body: some View {
-        TextPage(kicker: "\(side.letter)\(number)", title: track.title, pal: pal) {
+        let accent = pal.background.luminance > 0.6 ? Color(red: 0.75, green: 0.3, blue: 0.1) : pal.background
+        TextPage(kicker: isEpisode ? "SHOW NOTES" : "\(side.letter)\(number)", title: track.title, pal: pal) {
             HStack(spacing: 8) {
                 if !track.artist.isEmpty && track.artist != tape.artist {
                     Text(track.artist).font(.system(size: 14, weight: .semibold, design: .serif))
@@ -281,12 +286,18 @@ private struct SongPage: View {
                     .padding(.top, 4)
             }
             if let lyrics {
-                Text(lyrics)
+                Text(ShowNotes.render(lyrics, timestamps: isEpisode, linkColor: accent))
                     .font(.system(size: 15, design: .serif))
                     .lineSpacing(5)
+                    .tint(accent)
                     .padding(.top, 10)
             }
         }
+        .environment(\.openURL, OpenURLAction { url in
+            guard let t = ShowNotes.seconds(in: url) else { return .systemAction }
+            deck.cue(library.tape(tape.id) ?? tape, side: side, track: number - 1, at: t)
+            return .handled
+        })
         .task(id: track.id) { lyrics = await Lyrics.text(for: track, library: library) }
     }
 }

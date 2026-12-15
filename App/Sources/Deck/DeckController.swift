@@ -513,6 +513,33 @@ final class DeckController {
         seek(to: starts[track], play: true)
     }
 
+    /// Wind to a moment in a song and play (a timestamp in an episode's show notes),
+    /// putting its tape in first if another is in the deck.
+    func cue(_ t: Tape, side: Side, track: Int, at offset: Double) {
+        wake()
+        if tape?.id != t.id {
+            insert(t)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in
+                guard let self, self.tape?.id == t.id else { return }
+                self.cue(t, side: side, track: track, at: offset)
+            }
+            return
+        }
+        guard track >= 0, track < t.tracks(side).count else { return }
+        if doorOpen { closeDoor() }
+        if playingSide != side {
+            if transport != .stopped { halt() }
+            direction = faceUp == side ? .forward : .reverse
+            fx.play(.reverse)
+            loadSide()
+        }
+        let starts = trackStarts
+        guard track < starts.count else { return }
+        let into = min(max(0, offset), max(0, sideDurations[track] - 1))
+        fx.play(.click, gain: 0.6)
+        seek(to: starts[track] + into, play: true)
+    }
+
     private func seek(to target: Double, play: Bool) {
         guard target.isFinite else { return }
         let p = positionInSide
