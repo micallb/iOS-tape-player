@@ -138,10 +138,12 @@ shoot_device() {
     if xcrun simctl io "$udid" screenshot --type=png "$OUT/$label/$name.png" >/dev/null 2>"$OUT/err.txt"; then
       echo "  $name"
     else
-      # A device with two screens: try each display by name.
+      # A device with two screens (the Duo): simctl names them in its refusal, as
+      # "--display=3  LCD-1 (primary-1) 2007x2853". Shoot each, named by its size.
       local got=""
-      for disp in internal external inner outer cover main secondary; do
-        xcrun simctl io "$udid" screenshot --type=png --display="$disp" "$OUT/$label/$name-$disp.png" >/dev/null 2>>"$OUT/err.txt" && got="$got $disp"
+      for disp in $(grep -oE -- '--display=[0-9]+ +[^ ]+ +\([^)]*\) +[0-9]+x[0-9]+' "$OUT/err.txt" | awk '{sub("--display=","",$1); print $1 ":" $NF}' | sort -u); do
+        local n="${disp%%:*}" size="${disp#*:}"
+        xcrun simctl io "$udid" screenshot --type=png --display="$n" "$OUT/$label/$name-$size.png" >/dev/null 2>&1 && got="$got $size"
       done
       [ -n "$got" ] && echo "  $name (displays:$got)" || { echo "  $name: screenshot failed: $(tr '\n' ' ' < "$OUT/err.txt" | cut -c1-400)"; }
     fi
