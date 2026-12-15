@@ -254,6 +254,7 @@ private struct FaceHeader: View {
             EngravedButton(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
         }
         .padding(.horizontal, 6)
+        .clearOfOcclusions()
     }
 }
 
