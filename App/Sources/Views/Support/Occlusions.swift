@@ -8,7 +8,9 @@ extension View {
     ///
     /// Uses the system's reserved regions (iOS 27.1): wherever an occlusion crosses the
     /// row, or comes close to it, the row is inset from that side, past the region and
-    /// its system margin, plus room of our own. Everywhere else nothing moves.
+    /// its system margin, plus room of our own. A safe area that is cut in on one side
+    /// only (the cover screen's camera and status column) counts as such a region too.
+    /// Everywhere else nothing moves.
     func clearOfOcclusions() -> some View { modifier(ClearOfOcclusions()) }
 }
 
@@ -19,7 +21,7 @@ struct OcclusionClearance: Equatable {
 
     /// Room beyond the region and its system margin, so a button never sits flush
     /// against the camera's housing.
-    static let extra: CGFloat = 12
+    static let extra: CGFloat = 16
     /// A region this close above or below the row counts as crossing it.
     static let reach: CGFloat = 12
 
@@ -117,6 +119,11 @@ private struct OcclusionReader: UIViewRepresentable {
             recheck()
         }
 
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            recheck()
+        }
+
         func recheck() {
             setNeedsUpdateConstraints()
             updateConstraintsIfNeeded()
@@ -128,11 +135,26 @@ private struct OcclusionReader: UIViewRepresentable {
         }
 
         private func read() {
-            guard window != nil, bounds.width > 0 else { return }
+            guard let w = window, bounds.width > 0 else { return }
             var frames: [CGRect] = []
             if #available(iOS 27.1, *) {
                 // Inactive ones too, so the row doesn't jump when the camera turns on or off.
                 frames = reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame) // margins included
+            }
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "occlusionSafeAreaOnly") { frames = [] }
+            #endif
+            // Belt and braces, and for systems without reserved regions: a window whose
+            // safe area is cut in on one side only has something over that side (on the
+            // Duo's cover screen, the camera and the status column). Phones in landscape
+            // are cut in on both sides alike and are left as they are.
+            let s = w.safeAreaInsets
+            if abs(s.left - s.right) > 1 {
+                let b = w.bounds
+                let strip = s.right > s.left
+                    ? CGRect(x: b.maxX - s.right, y: b.minY, width: s.right, height: b.height)
+                    : CGRect(x: b.minX, y: b.minY, width: s.left, height: b.height)
+                frames.append(w.convert(strip, to: self))
             }
             let new = OcclusionClearance(regions: frames, readerSize: bounds.size,
                                          rightToLeft: effectiveUserInterfaceLayoutDirection == .rightToLeft)
