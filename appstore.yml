@@ -19,3 +19,7 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APPSTORE
         # Signed by Xcode with your team (pass DEVELOPMENT_TEAM, or pick it in Xcode).
         CODE_SIGN_STYLE: Automatic
+        # iPhone only (the iPhone Duo is an iPhone). The SideStore build stays universal.
+        # Apple has no way to limit an app to one iPhone model, so this is the narrowest
+        # supported setting. Decide before release: an update can't drop iPad later.
+        TARGETED_DEVICE_FAMILY: "1"
