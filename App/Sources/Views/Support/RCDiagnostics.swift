@@ -7,24 +7,11 @@ import UIKit
 // at the foot of the screen saying what this device reports about what covers the
 // screen, so a screenshot from a real iPhone Duo shows why the header sits where it does.
 
-/// What the header's occlusion reader last saw.
+/// What the header last worked out, and the size the root view was last laid out at.
 enum OcclusionReport {
-    static var reader = "reader: not run yet"
-    static var reads = 0
-
-    @MainActor static func note(reader v: UIView, window w: UIWindow, regions: [CGRect], clearance: OcclusionClearance) {
-        reads += 1
-        var system = "n/a (iOS < 27.1)"
-        if #available(iOS 27.1, *) {
-            let all = w.reservedRegions(kind: .occlusion, options: .includeInactive)
-            system = all.isEmpty ? "none" : all.map { "\(r($0.frame))\($0.isActive ? "" : " off")" }.joined(separator: " ")
-        }
-        let me = v.convert(v.bounds, to: w)
-        reader = """
-        regions (window): \(system)
-        header reader \(r(me)) inputs \(regions.count) -> trailing \(Int(clearance.trailing)) leading \(Int(clearance.leading)) · reads \(reads)
-        """
-    }
+    static var clearance = OcclusionClearance()
+    static var root = CGSize.zero
+    static var layouts = 0
 
     static func r(_ c: CGRect) -> String { "\(Int(c.minX)),\(Int(c.minY)) \(Int(c.width))x\(Int(c.height))" }
 }
@@ -61,7 +48,12 @@ struct RCDiagnostics: View {
         } else {
             lines.append("no key window")
         }
-        lines.append(OcclusionReport.reader)
+        if let w, #available(iOS 27.1, *) {
+            let all = w.reservedRegions(kind: .occlusion, options: .includeInactive)
+            lines.append("regions (window): " + (all.isEmpty ? "none" : all.map { "\(OcclusionReport.r($0.frame))\($0.isActive ? "" : " off")" }.joined(separator: " ")))
+        }
+        let c = OcclusionReport.clearance
+        lines.append("root \(Int(OcclusionReport.root.width))x\(Int(OcclusionReport.root.height)) (layouts \(OcclusionReport.layouts)) · header trailing \(Int(c.trailing)) leading \(Int(c.leading))")
         return lines.joined(separator: "\n")
     }
 }
