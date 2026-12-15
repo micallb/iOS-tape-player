@@ -18,6 +18,33 @@ enum AppleMusicCatalog {
         var rating: Rating = .plain
     }
 
+    struct Artist: Identifiable, Hashable {
+        let id: Int
+        let name: String
+        let genre: String?
+    }
+
+    /// What a search looks for, like the row of choices along the top of Apple Music's search.
+    enum Scope: String, CaseIterable, Identifiable {
+        case top, artists, albums, songs
+        var id: String { rawValue }
+        var name: String {
+            switch self {
+            case .top: "Top Results"
+            case .artists: "Artists"
+            case .albums: "Albums"
+            case .songs: "Songs"
+            }
+        }
+    }
+
+    struct Results {
+        var artists: [Artist] = []
+        var albums: [Album] = []
+        var songs: [Song] = []
+        var isEmpty: Bool { artists.isEmpty && albums.isEmpty && songs.isEmpty }
+    }
+
     struct Song: Identifiable, Hashable {
         let id: Int
         let title: String
@@ -72,6 +99,9 @@ enum AppleMusicCatalog {
         let kind: String?
         let collectionId: Int?
         let trackId: Int?
+        let artistId: Int?
+        let artistType: String?
+        let primaryGenreName: String?
         let collectionName: String?
         let trackName: String?
         let artistName: String?
@@ -105,23 +135,56 @@ enum AppleMusicCatalog {
     }
 
     @MainActor
-    static func search(_ term: String, prefer: VersionPreference = .explicit) async -> (albums: [Album], songs: [Song]) {
+    static func search(_ term: String, scope: Scope = .top, prefer: VersionPreference = .explicit) async -> Results {
         let q = term.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return ([], []) }
+        guard !q.isEmpty else { return Results() }
         let country = await storefront()
-        async let a = get("search", ["term": q, "media": "music", "entity": "album", "limit": "25", "country": country])
-        async let s = get("search", ["term": q, "media": "music", "entity": "song", "limit": "25", "country": country])
-        let albumItems = await a, songItems = await s
-        let albums = albumItems.compactMap { i -> Album? in
-            guard let id = i.collectionId, let title = i.collectionName else { return nil }
-            return Album(id: id, title: title, artist: i.artistName ?? "", trackCount: i.trackCount ?? 0,
-                         year: i.releaseDate.map { String($0.prefix(4)) }, artworkURL: art(i.artworkUrl100, size: 120),
-                         rating: Rating(i.collectionExplicitness))
+        // Top results asks for a few of everything; a scope asks for plenty of one kind.
+        let top = scope == .top
+        async let ar = find(q, "musicArtist", top ? 4 : 30, country, on: top || scope == .artists)
+        async let al = find(q, "album", top ? 25 : 60, country, on: top || scope == .albums)
+        async let so = find(q, "song", top ? 25 : 60, country, on: top || scope == .songs)
+        let artistItems = await ar, albumItems = await al, songItems = await so
+        var r = Results()
+        r.artists = artistItems.compactMap { i in
+            guard let id = i.artistId, let name = i.artistName else { return nil }
+            return Artist(id: id, name: name, genre: i.primaryGenreName)
         }
-        let songs = songItems.compactMap(song)
-        return (choose(albums, prefer, key: { "\(plainTitle($0.title))|\($0.artist.lowercased())" }),
-                choose(songs, prefer, key: { "\(plainTitle($0.title))|\($0.artist.lowercased())|\(plainTitle($0.album))" }))
+        r.albums = choose(albumItems.compactMap(albumItem), prefer, key: albumKey)
+        r.songs = choose(songItems.compactMap(song), prefer,
+                         key: { "\(plainTitle($0.title))|\($0.artist.lowercased())|\(plainTitle($0.album))" })
+        if scope == .top {
+            r.albums = Array(r.albums.prefix(8))
+            r.songs = Array(r.songs.prefix(8))
+        }
+        return r
     }
+
+    private static func find(_ q: String, _ entity: String, _ limit: Int, _ country: String, on: Bool) async -> [Item] {
+        guard on else { return [] }
+        return await get("search", ["term": q, "media": "music", "entity": entity, "limit": String(limit), "country": country])
+    }
+
+    /// Everything an artist has out, newest first.
+    @MainActor
+    static func albums(byArtist id: Int, prefer: VersionPreference = .explicit) async -> [Album] {
+        let country = await storefront()
+        let items = await get("lookup", ["id": String(id), "entity": "album", "limit": "200", "country": country])
+        let albums = items
+            .filter { $0.wrapperType == "collection" }
+            .sorted { ($0.releaseDate ?? "") > ($1.releaseDate ?? "") }
+            .compactMap(albumItem)
+        return choose(albums, prefer, key: albumKey)
+    }
+
+    private static func albumItem(_ i: Item) -> Album? {
+        guard let id = i.collectionId, let title = i.collectionName else { return nil }
+        return Album(id: id, title: title, artist: i.artistName ?? "", trackCount: i.trackCount ?? 0,
+                     year: i.releaseDate.map { String($0.prefix(4)) }, artworkURL: art(i.artworkUrl100, size: 120),
+                     rating: Rating(i.collectionExplicitness))
+    }
+
+    private static func albumKey(_ a: Album) -> String { "\(plainTitle(a.title))|\(a.artist.lowercased())" }
 
     private static func song(_ i: Item) -> Song? {
         guard let id = i.trackId, let title = i.trackName, let album = i.collectionId else { return nil }

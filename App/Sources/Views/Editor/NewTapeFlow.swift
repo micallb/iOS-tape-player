@@ -152,7 +152,7 @@ struct LooseTrackPicker: View {
                                 }
                             }
                             VStack(alignment: .leading) {
-                                Text(t.title).foregroundStyle(.primary)
+                                Text(t.title).foregroundStyle(Color.primary)
                                 Text(t.artist).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
@@ -343,7 +343,7 @@ struct MusicLibraryPicker: View {
             .frame(width: 48, height: 48)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             VStack(alignment: .leading) {
-                Text(c.title).foregroundStyle(.primary).lineLimit(1)
+                Text(c.title).foregroundStyle(Color.primary).lineLimit(1)
                 Text(c.artist.isEmpty ? "\(c.count) songs" : "\(c.artist) · \(c.count) songs")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -360,9 +360,9 @@ struct MusicLibraryPicker: View {
 struct AppleMusicSearch: View {
     let onPick: (TapeDraftSource) -> Void
     @Environment(AppSettings.self) private var settings
+    @AppStorage("appleMusicScope") private var scope: AppleMusicCatalog.Scope = .top
     @State private var query = ""
-    @State private var albums: [AppleMusicCatalog.Album] = []
-    @State private var songs: [AppleMusicCatalog.Song] = []
+    @State private var results = AppleMusicCatalog.Results()
     @State private var searching = false
     @State private var searched = ""
     @State private var opening: Int?
@@ -381,31 +381,51 @@ struct AppleMusicSearch: View {
             if let problem {
                 Section { Text(problem).font(.footnote).foregroundStyle(.secondary) }
             }
-            if !albums.isEmpty {
-                Section("Albums") {
-                    ForEach(albums) { a in
-                        Button { open(a.id) } label: {
-                            row(a.artworkURL, a.title,
-                                [a.artist, a.year, a.trackCount > 0 ? "\(a.trackCount) songs" : nil].compactMap { $0 }.joined(separator: " · "),
-                                rating: a.rating, busy: opening == a.id)
+            if !results.artists.isEmpty {
+                Section {
+                    ForEach(results.artists) { a in
+                        NavigationLink {
+                            ArtistAlbums(artist: a, onPick: onPick)
+                        } label: {
+                            ArtistRow(artist: a)
                         }
-                        .disabled(opening != nil)
                     }
+                } header: {
+                    header("Artists", .artists)
                 }
             }
-            if !songs.isEmpty {
-                Section("Songs") {
-                    ForEach(songs) { s in
-                        Button { open(s.albumID) } label: {
-                            row(s.artworkURL, s.title, "\(s.artist) · \(s.album)", rating: s.rating, busy: opening == s.albumID)
+            if !results.albums.isEmpty {
+                Section {
+                    ForEach(results.albums) { a in
+                        let d = CatalogRow.describe(a)
+                        Button { open(a.id) } label: {
+                            CatalogRow(art: a.artworkURL, title: d.title, subtitle: d.subtitle, rating: a.rating, busy: opening == a.id)
                         }
                         .disabled(opening != nil)
                     }
+                } header: {
+                    header("Albums", .albums)
+                }
+            }
+            if !results.songs.isEmpty {
+                Section {
+                    ForEach(results.songs) { s in
+                        Button { open(s.albumID) } label: {
+                            CatalogRow(art: s.artworkURL, title: s.title, subtitle: "Song · \(s.artist) · \(CatalogRow.plain(s.album))",
+                                       rating: s.rating, busy: opening == s.albumID)
+                        }
+                        .disabled(opening != nil)
+                    }
+                } header: {
+                    header("Songs", .songs)
                 }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            ScopeBar(scope: $scope)
+        }
         .overlay {
-            if albums.isEmpty && songs.isEmpty {
+            if results.isEmpty {
                 if searching {
                     ProgressView()
                 } else if !searched.isEmpty {
@@ -416,23 +436,24 @@ struct AppleMusicSearch: View {
                 }
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Albums, artists, songs")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
         .autocorrectionDisabled()
         .navigationTitle("Apple Music")
-        .task(id: "\(query)|\(settings.versions.rawValue)") {
+        .task(id: "\(query)|\(scope.rawValue)|\(settings.versions.rawValue)") {
             let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !q.isEmpty else {
-                albums = []; songs = []; searched = ""; searching = false
+                results = AppleMusicCatalog.Results(); searched = ""; searching = false
                 return
             }
-            // Wait for a pause in typing before asking.
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            guard !Task.isCancelled else { return }
+            // Wait for a pause in typing before asking (a new scope asks straight away).
+            if q != searched {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard !Task.isCancelled else { return }
+            }
             searching = true
-            let found = await AppleMusicCatalog.search(q, prefer: settings.versions)
+            let found = await AppleMusicCatalog.search(q, scope: scope, prefer: settings.versions)
             guard !Task.isCancelled else { return }
-            albums = found.albums
-            songs = found.songs
+            results = found
             searched = q
             searching = false
         }
@@ -443,25 +464,157 @@ struct AppleMusicSearch: View {
         }
     }
 
+    private var prompt: String {
+        switch scope {
+        case .top: "Artists, albums, songs"
+        case .artists: "Artists"
+        case .albums: "Albums"
+        case .songs: "Songs"
+        }
+    }
+
+    /// A section title, with "See All" to jump to that scope from the top results.
+    private func header(_ title: String, _ to: AppleMusicCatalog.Scope) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            if scope == .top {
+                Button("See All") { withAnimation(.snappy) { scope = to } }
+                    .font(.footnote.weight(.semibold))
+                    .textCase(nil)
+            }
+        }
+    }
+
     private func open(_ albumID: Int) {
         guard opening == nil else { return }
         opening = albumID
         problem = nil
         Task {
             defer { opening = nil }
-            guard await MusicLibrary.requestAccess() else {
-                problem = "Allow Spindle into Media & Apple Music in Settings to play Apple Music tapes."
-                return
+            let r = await CatalogRow.load(albumID)
+            if let src = r.source { onPick(src) } else { problem = r.problem }
+        }
+    }
+}
+
+/// The choices along the top of the search, the way Apple Music lays them out.
+private struct ScopeBar: View {
+    @Binding var scope: AppleMusicCatalog.Scope
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(AppleMusicCatalog.Scope.allCases) { s in
+                    let on = scope == s
+                    Button { withAnimation(.snappy) { scope = s } } label: {
+                        Text(s.name)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .foregroundStyle(on ? Color(.systemBackground) : Color.primary)
+                            .background(Capsule().fill(on ? Color.primary : Color.secondary.opacity(0.16)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
             }
-            if let src = await AppleMusicCatalog.album(albumID) {
-                onPick(src)
-            } else {
-                problem = "Couldn't load that album. Check your connection and try again."
+            .padding(.horizontal, 16).padding(.vertical, 8)
+        }
+        .background(.bar)
+    }
+}
+
+/// An artist's records, newest first: albums, then singles and EPs.
+struct ArtistAlbums: View {
+    let artist: AppleMusicCatalog.Artist
+    let onPick: (TapeDraftSource) -> Void
+    @Environment(AppSettings.self) private var settings
+    @State private var albums: [AppleMusicCatalog.Album]?
+    @State private var opening: Int?
+    @State private var problem: String?
+
+    var body: some View {
+        let all = albums ?? []
+        let short = all.filter { CatalogRow.describe($0, artist: false).short }
+        let full = all.filter { !CatalogRow.describe($0, artist: false).short }
+        List {
+            if let problem {
+                Section { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+            }
+            if !full.isEmpty { section("Albums", full) }
+            if !short.isEmpty { section("Singles & EPs", short) }
+        }
+        .overlay {
+            if albums == nil {
+                ProgressView()
+            } else if all.isEmpty {
+                ContentUnavailableView("Nothing to record", systemImage: "square.stack",
+                                       description: Text("Apple Music has no albums for \(artist.name) here."))
+            }
+        }
+        .navigationTitle(artist.name)
+        .navigationBarTitleDisplayMode(.large)
+        .task(id: settings.versions.rawValue) {
+            albums = await AppleMusicCatalog.albums(byArtist: artist.id, prefer: settings.versions)
+        }
+    }
+
+    private func section(_ title: String, _ list: [AppleMusicCatalog.Album]) -> some View {
+        Section(title) {
+            ForEach(list) { a in
+                let d = CatalogRow.describe(a, artist: false)
+                Button {
+                    guard opening == nil else { return }
+                    opening = a.id
+                    problem = nil
+                    Task {
+                        defer { opening = nil }
+                        let r = await CatalogRow.load(a.id)
+                        if let src = r.source { onPick(src) } else { problem = r.problem }
+                    }
+                } label: {
+                    CatalogRow(art: a.artworkURL, title: d.title, subtitle: d.subtitle, rating: a.rating, busy: opening == a.id)
+                }
+                .disabled(opening != nil)
+            }
+        }
+    }
+}
+
+private struct ArtistRow: View {
+    let artist: AppleMusicCatalog.Artist
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Circle()
+                .fill(LinearGradient(colors: [Color(white: 0.55), Color(white: 0.3)], startPoint: .top, endPoint: .bottom))
+                .overlay(Text(initials).font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(.white))
+                .frame(width: 48, height: 48)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(artist.name).foregroundStyle(Color.primary).lineLimit(1)
+                Text(["Artist", artist.genre].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
     }
 
-    private func row(_ art: URL?, _ title: String, _ subtitle: String, rating: Rating = .plain, busy: Bool) -> some View {
+    private var initials: String {
+        let words = artist.name.split(separator: " ").prefix(2)
+        return words.compactMap { $0.first.map(String.init) }.joined().uppercased()
+    }
+}
+
+/// One record in a catalogue list: its cover, its name in the ordinary text colour (not
+/// the tint), and a line about it.
+struct CatalogRow: View {
+    let art: URL?
+    let title: String
+    let subtitle: String
+    var rating: Rating = .plain
+    var busy = false
+
+    var body: some View {
         HStack(spacing: 12) {
             AsyncImage(url: art) { img in
                 img.resizable().scaledToFill()
@@ -473,14 +626,41 @@ struct AppleMusicSearch: View {
             .allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(title).foregroundStyle(.primary).lineLimit(1)
+                    Text(title).foregroundStyle(Color.primary).lineLimit(1)
                     RatingBadge(rating: rating)
                 }
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(subtitle).font(.caption).foregroundStyle(Color.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
             if busy { ProgressView() }
         }
         .contentShape(Rectangle())
+    }
+
+    /// The catalogue calls a single "Name - Single": Apple Music shows "Name", and "Single" underneath.
+    static func describe(_ a: AppleMusicCatalog.Album, artist: Bool = true) -> (title: String, subtitle: String, short: Bool) {
+        var title = a.title
+        var kind: String?
+        for k in ["Single", "EP"] where title.hasSuffix(" - \(k)") {
+            title = String(title.dropLast(k.count + 3))
+            kind = k
+        }
+        let count = a.trackCount == 1 ? "1 song" : a.trackCount > 1 ? "\(a.trackCount) songs" : nil
+        let parts: [String?] = [kind ?? (artist ? "Album" : nil), artist ? a.artist : nil, a.year, kind == nil ? count : nil]
+        return (title, parts.compactMap { $0 }.joined(separator: " · "), kind != nil)
+    }
+
+    static func plain(_ album: String) -> String {
+        for k in [" - Single", " - EP"] where album.hasSuffix(k) { return String(album.dropLast(k.count)) }
+        return album
+    }
+
+    @MainActor
+    static func load(_ albumID: Int) async -> (source: TapeDraftSource?, problem: String?) {
+        guard await MusicLibrary.requestAccess() else {
+            return (nil, "Allow Spindle into Media & Apple Music in Settings to play Apple Music tapes.")
+        }
+        if let src = await AppleMusicCatalog.album(albumID) { return (src, nil) }
+        return (nil, "Couldn't load that album. Check your connection and try again.")
     }
 }

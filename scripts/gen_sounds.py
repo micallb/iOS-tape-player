@@ -7,6 +7,7 @@ app ships with no third-party recordings. Run:  python3 scripts/gen_sounds.py
 Output: App/Resources/Sounds/*.wav (44.1 kHz, 16-bit mono)
 """
 import os
+import sys
 import wave
 
 import numpy as np
@@ -511,10 +512,17 @@ def radio_static():
     return finish(loop_crossfade(x, 0.4), 0.6, 0)
 
 if __name__ == "__main__":
+    # The keys, the door and the cassette handling are real recordings now
+    # (scripts/import_sounds.py). Pass --synth to hear the modelled versions again.
+    recorded = {"key_down", "key_up", "stop", "pause", "autostop",
+                "door_open", "door_close", "insert", "remove"}
+    synth_all = "--synth" in sys.argv
     for name, fn in [
         ("key_down", key_down), ("key_up", key_up), ("stop", stop), ("pause", pause),
         ("door_open", door_open), ("door_close", door_close), ("insert", insert),
         ("remove", remove), ("flip", flip), ("autostop", autostop), ("click", click), ("reverse", reverse),
         ("wind_loop", wind_loop), ("motor_loop", motor_loop), ("radio_static", radio_static),
     ]:
+        if name in recorded and not synth_all:
+            continue
         write(name, fn())

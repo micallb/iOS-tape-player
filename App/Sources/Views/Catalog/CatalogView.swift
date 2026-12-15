@@ -155,8 +155,6 @@ struct CatalogView: View {
                 .foregroundStyle(.white.opacity(0.85))
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Capsule().fill(.white.opacity(0.08)))
-            } else if shelf == .podcasts && !(filtered.isEmpty && query.isEmpty) {
-                PodcastLinkPaste()
             }
             switch mode {
             case .rack, .cases, .list:
@@ -719,8 +717,6 @@ struct SpineCard: View {
                     .fixedSize()
             }
             .padding(.horizontal, h * 0.3)
-            // Written below the red rule along the card's top edge, not through it.
-            .padding(.top, h * 0.08)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(BlankCardStock(spine: true))
         }

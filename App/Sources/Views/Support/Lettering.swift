@@ -56,14 +56,13 @@ struct LabelTapeStrip: View {
 /// Blank J-card stock: bright white board with the faint printed rules of a
 /// shop-bought blank tape's insert.
 struct BlankCardStock: View {
-    /// Just the spine: a thin strip whose only rule is the red one along its top edge.
+    /// Just the spine: a thin strip of plain board, no printed rules.
     var spine = false
 
     var body: some View {
         if spine {
             ZStack(alignment: .top) {
                 Color(red: 0.965, green: 0.96, blue: 0.945)
-                Rectangle().fill(Color(red: 0.62, green: 0.1, blue: 0.1).opacity(0.75)).frame(height: 1.6)
                 LinearGradient(colors: [.white.opacity(0.25), .clear, .black.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
             .grain(0.1, blend: .multiply)

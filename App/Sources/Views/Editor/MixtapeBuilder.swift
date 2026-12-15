@@ -325,7 +325,7 @@ private func songRow(art: URL?, image: UIImage?, title: String, subtitle: String
             artwork(image, url: art)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(title).foregroundStyle(.primary).lineLimit(1)
+                    Text(title).foregroundStyle(Color.primary).lineLimit(1)
                     RatingBadge(rating: rating)
                 }
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)

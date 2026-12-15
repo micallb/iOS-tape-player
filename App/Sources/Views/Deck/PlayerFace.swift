@@ -593,10 +593,6 @@ struct TrackStrip: View {
                 Color.black.opacity(0.85)
                 Color(red: 0.95, green: 0.94, blue: 0.91)
                     .grain(0.12, blend: .multiply)
-                    .overlay(alignment: .top) {
-                        Rectangle().fill(Color(red: 0.62, green: 0.12, blue: 0.1).opacity(0.55)).frame(height: 1)
-                            .padding(.top, 5)
-                    }
                     .padding(2.5)
                     .shadow(color: .black.opacity(0.5), radius: 1.5, y: 1)
             }
