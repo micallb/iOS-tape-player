@@ -23,7 +23,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: "1.28.1"
+  # SideStore offers an update only when the version goes up, so the last part is
+  # the build number and every build counts up by itself. Raise "1.29" for big
+  # releases if you like; never lower it.
+  VERSION: "1.29.${{ github.run_number }}"
 
 jobs:
   build:
