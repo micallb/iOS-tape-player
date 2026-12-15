@@ -14,9 +14,10 @@ name: App Store build
 #   ASC_ISSUER_ID    its issuer ID
 #   ASC_KEY_P8       the whole AuthKey_XXXX.p8 file, pasted as text
 
+# Production branch only: Mac build minutes are metered once the repo is private.
 on:
   push:
-    branches: ["**"]
+    branches: ["claude/loving-faraday-qrd8gw"]
     paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 
@@ -79,6 +80,7 @@ jobs:
         with:
           name: Spindle-AppStore-unsigned
           path: dist/Spindle-AppStore-unsigned.ipa
+          retention-days: 2
 
       - name: Archive, sign and upload to TestFlight
         if: env.HAS_KEYS == 'true' && github.ref_name == env.PRODUCTION_BRANCH
