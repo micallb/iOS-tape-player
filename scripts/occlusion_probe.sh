@@ -25,15 +25,12 @@ xcrun simctl launch "$UDID" "$BUNDLE" -marketingSeed YES -screenshotPlay YES >/d
 xcrun simctl terminate "$UDID" "$BUNDLE" || true
 
 COMMON=(-marketingSeed YES -motionLighting NO -haptics NO -mechanicalSounds 0)
-# b1-b2: the final fix still and playing; b3: with the reserved regions ignored, so
-# only the safe-area fallback acts; b4-b5: other players.
+# c1-c2: the fix with the readout the release candidate shows; c3: the system's
+# reports ignored, so the known camera area acts alone (with the safe-area fallback).
 SCENES=(
-  "b1-final-still|-screenshotTape 0"
-  "b2-final-playing|-screenshotTape 0 -screenshotPlay YES"
-  "b3-safearea-only|-occlusionSafeAreaOnly YES -screenshotTape 0"
-  "b4-final-deck|-playerID es88 -screenshotTape 3 -screenshotPlay YES"
-  "b5-final-boombox|-playerID street85 -screenshotTape 7 -screenshotPlay YES"
-  "b6-final-logged|-occlusionProbe YES -screenshotTape 0"
+  "c1-still|-screenshotTape 0"
+  "c2-playing|-playerID es88 -screenshotTape 3 -screenshotPlay YES"
+  "c3-known-only|-occlusionSafeAreaOnly YES -screenshotTape 0"
 )
 for entry in "${SCENES[@]}"; do
   name="${entry%%|*}"; args="${entry#*|}"

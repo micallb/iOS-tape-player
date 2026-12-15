@@ -43,6 +43,9 @@ struct RootView: View {
                 #if DEBUG
                 if OcclusionProbe.on { OcclusionOverlay() }
                 #endif
+                #if RC_DIAGNOSTICS
+                RCDiagnostics()
+                #endif
                 if let toast = PodcastRecorder.shared.status ?? toast {
                     VStack {
                         Text(toast)
