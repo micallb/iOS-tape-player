@@ -102,6 +102,8 @@ struct SettingsView: View {
                     Text("Applied to imported audio files. Songs from the music library are played by iOS itself, so they sound clean.")
                 }
 
+                BackupSection()
+
                 Section("About") {
                     LabeledContent("Version", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
                     NavigationLink("Acknowledgements") { AcknowledgementsView() }

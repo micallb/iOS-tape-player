@@ -59,7 +59,17 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.micallb.spindle.backup
+            UTTypeDescription: Spindle Backup
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [spindlebackup]
         CFBundleDocumentTypes:
+          - CFBundleTypeName: Spindle Backup
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.micallb.spindle.backup]
           - CFBundleTypeName: Audio
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate

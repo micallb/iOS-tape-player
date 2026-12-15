@@ -96,8 +96,13 @@ final class RadioTuner {
     @ObservationIgnored private var request = 0
     @ObservationIgnored private var titlesSeen = false
 
-    init() {
+    init() { reload() }
+
+    /// Read the saved dial (at launch, and after a restore).
+    func reload() {
+        turnOff()
         let d = UserDefaults.standard
+        stations = []
         if let data = d.data(forKey: "radioStations"),
            let list = try? JSONDecoder().decode([RadioStation].self, from: data) {
             stations = list.filter { $0.kind == .stream }

@@ -11,7 +11,8 @@ final class TapeLibrary {
 
     let musicDir: URL
     let artworkDir: URL
-    private let dataURL: URL
+    /// The collection itself (the tapes and their order), as JSON.
+    let dataURL: URL
     /// Decoded pictures, dropped by the system under memory pressure (and capped), so a
     /// big collection of scans can't run the app out of memory.
     private let artCache: NSCache<NSString, UIImage> = {
@@ -52,6 +53,19 @@ final class TapeLibrary {
     }
 
     // MARK: persistence
+
+    /// Read the collection again from disk (after a restore).
+    func reload() {
+        tapes = []
+        looseTracks = []
+        artCache.removeAllObjects()
+        load()
+    }
+
+    /// Whether this is a Spindle collection this version can read.
+    static func isLibrary(_ data: Data) -> Bool {
+        (try? JSONDecoder().decode(Stored.self, from: data)) != nil
+    }
 
     private func load() {
         guard let data = try? Data(contentsOf: dataURL),

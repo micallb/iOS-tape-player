@@ -9,6 +9,8 @@ struct RootView: View {
     @State var showShelf = false
     @State var showSettings = false
     @State var toast: String?
+    /// A Spindle backup opened from Files or AirDrop, waiting to be checked and restored.
+    @State var openedBackup: URL?
     @State var hand = TapeHand()
     /// The shelf on the cover screen: half height while a tape is carried to the player.
     @State var shelfDetent: PresentationDetent = .large
@@ -104,7 +106,9 @@ struct RootView: View {
             if let text = n.object as? String { Task { await showToast(text) } }
         }
         .onOpenURL { url in
-            if ["zip", "json"].contains(url.pathExtension.lowercased()) {
+            if url.pathExtension.lowercased() == Backup.fileExtension {
+                openedBackup = url
+            } else if ["zip", "json"].contains(url.pathExtension.lowercased()) {
                 // ChatGPT's package for an imagined original, opened with Spindle.
                 if let t = Imagine.openPackage(url, library: library, deck: deck) {
                     Task { await showToast("The imagined original of \(t.title) is on the tape") }
@@ -115,6 +119,7 @@ struct RootView: View {
                 Task { await adopt() }
             }
         }
+        .modifier(OpenedBackupPrompt(file: $openedBackup) { text in Task { await showToast(text) } })
     }
 
     private func isExpanded(_ size: CGSize) -> Bool {
