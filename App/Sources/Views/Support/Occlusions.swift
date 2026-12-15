@@ -10,7 +10,8 @@ extension View {
     /// row, or comes close to it, the row is inset from that side, past the region and
     /// its system margin, plus room of our own. A safe area that is cut in on one side
     /// only (the cover screen's camera and status column) counts as such a region too.
-    /// Everywhere else nothing moves.
+    /// And on the Duo's cover screen the camera's place is known, so the row clears it
+    /// from its first layout whatever the system reports. Everywhere else nothing moves.
     func clearOfOcclusions() -> some View { modifier(ClearOfOcclusions()) }
 }
 
@@ -33,7 +34,12 @@ struct OcclusionClearance: Equatable {
     init(regions: [CGRect], readerSize size: CGSize, rightToLeft: Bool) {
         let r = Self.reach
         let row = CGRect(x: r, y: r, width: max(0, size.width - 2 * r), height: max(0, size.height - 2 * r))
-        let near = row.insetBy(dx: 0, dy: -r)
+        self.init(regions: regions, row: row, rightToLeft: rightToLeft)
+    }
+
+    /// From region frames and the row's frame, in the same (unmirrored) space.
+    init(regions: [CGRect], row: CGRect, rightToLeft: Bool) {
+        let near = row.insetBy(dx: 0, dy: -Self.reach)
         var left: CGFloat = 0, right: CGFloat = 0
         for f in regions where f.intersects(near) {
             if f.midX >= row.midX {
@@ -49,17 +55,69 @@ struct OcclusionClearance: Equatable {
         leading = rightToLeft ? right : left
         trailing = rightToLeft ? left : right
     }
+
+    /// The bigger inset on each side.
+    func union(_ o: OcclusionClearance) -> OcclusionClearance {
+        var c = OcclusionClearance()
+        c.leading = max(leading, o.leading)
+        c.trailing = max(trailing, o.trailing)
+        return c
+    }
+
+    /// For a row at `row` in its window's space (as SwiftUI's global frame gives it).
+    @MainActor static func known(row: CGRect, rightToLeft: Bool) -> OcclusionClearance {
+        guard let size = KnownOcclusions.windowSize() else { return OcclusionClearance() }
+        return OcclusionClearance(regions: KnownOcclusions.regions(window: size), row: row, rightToLeft: rightToLeft)
+    }
+}
+
+/// Hardware whose place on the screen is known in advance, for when the system's report
+/// of it is late, missing or wrong: the iPhone Duo's cover screen, 466 x 678 points
+/// upright, has its front camera near the top right. This is the camera with the
+/// system's margin round it, as the iPhone Duo simulator reports it (the hole itself is
+/// 37 points across, at x 400, y 29).
+enum KnownOcclusions {
+    static func regions(window size: CGSize) -> [CGRect] {
+        if abs(size.width - 466) < 1, abs(size.height - 678) < 1 {
+            return [CGRect(x: 382, y: 0, width: 84, height: 82)]
+        }
+        return []
+    }
+
+    /// The size of the window the app is in: SwiftUI's global space.
+    @MainActor static func windowSize() -> CGSize? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = scenes.flatMap(\.windows)
+        return (windows.first(where: \.isKeyWindow) ?? windows.first)?.bounds.size
+    }
 }
 
 private struct ClearOfOcclusions: ViewModifier {
+    /// What the system reports (through the reader below).
     @State private var clearance = OcclusionClearance()
+    /// What is known about the screen, worked out from the row's own place on it.
+    @State private var known = OcclusionClearance()
+    @State private var row: CGRect?
+    @Environment(\.layoutDirection) private var direction
 
     func body(content: Content) -> some View {
+        let c = clearance.union(known)
         content
-            .padding(.leading, clearance.leading)
-            .padding(.trailing, clearance.trailing)
-            // Measured round the outside of the padding, so the measurement doesn't move
-            // with it.
+            .padding(.leading, c.leading)
+            .padding(.trailing, c.trailing)
+            // Both measured round the outside of the padding, so the measurement doesn't
+            // move with it.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                row = frame
+                updateKnown()
+            }
+            // Again shortly after, in case the window wasn't there to measure at first.
+            .task {
+                for delay in [0.3, 1.0, 3.0] {
+                    try? await Task.sleep(for: .seconds(delay))
+                    updateKnown()
+                }
+            }
             .background {
                 OcclusionReader { new in
                     withAnimation(.easeOut(duration: 0.2)) { clearance = new }
@@ -68,6 +126,12 @@ private struct ClearOfOcclusions: ViewModifier {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
+    }
+
+    private func updateKnown() {
+        guard let row else { return }
+        let new = OcclusionClearance.known(row: row, rightToLeft: direction == .rightToLeft)
+        if new != known { withAnimation(.easeOut(duration: 0.2)) { known = new } }
     }
 }
 
@@ -144,6 +208,8 @@ private struct OcclusionReader: UIViewRepresentable {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "occlusionSafeAreaOnly") { frames = [] }
             #endif
+            // Where the camera is known to be (the Duo's cover screen).
+            frames += KnownOcclusions.regions(window: w.bounds.size).map { w.convert($0, to: self) }
             // Belt and braces, and for systems without reserved regions: a window whose
             // safe area is cut in on one side only has something over that side (on the
             // Duo's cover screen, the camera and the status column). Phones in landscape
@@ -158,6 +224,9 @@ private struct OcclusionReader: UIViewRepresentable {
             }
             let new = OcclusionClearance(regions: frames, readerSize: bounds.size,
                                          rightToLeft: effectiveUserInterfaceLayoutDirection == .rightToLeft)
+            #if RC_DIAGNOSTICS
+            OcclusionReport.note(reader: self, window: w, regions: frames, clearance: new)
+            #endif
             guard new != reported else { return }
             reported = new
             // Not during this layout pass: SwiftUI picks it up on the next one.
