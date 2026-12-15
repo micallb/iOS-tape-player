@@ -97,6 +97,9 @@ struct RootView: View {
             // Carrying a tape out of the shelf: it steps down so the player is in reach.
             if showShelf { withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { shelfDetent = .medium } }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .tapeHint)) { _ in
+            Task { await showToast("Hold the tape, then slide it out · double-tap to turn it over") }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .appleMusicProblem)) { n in
             if let text = n.object as? String { Task { await showToast(text) } }
         }

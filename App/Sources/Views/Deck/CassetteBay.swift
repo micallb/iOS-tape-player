@@ -46,8 +46,6 @@ struct CassetteBay: View {
     /// Held long enough to come loose: the tape lifts a little under the finger.
     @GestureState private var gripped = false
     @State private var lifted = false
-    /// A tap only says how to take the tape out; tapping can't take it out or turn it.
-    @State private var hint = 0
     /// The tape the door is showing: it follows the deck's, a beat behind, so a new
     /// tape is seen dropping into the open door and an old one lifting out of it.
     @State private var shown: Tape?
@@ -129,19 +127,6 @@ struct CassetteBay: View {
                     .accessibilityLabel("Empty cassette compartment")
                     .accessibilityHint("Choose a tape")
             }
-            if hint > 0 {
-                Text("Hold the tape, then slide it out · double-tap to turn it over")
-                    .font(.caption2.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Capsule().fill(.black.opacity(0.72)))
-                    .padding(.horizontal, 8)
-                    .rotationEffect(.degrees(-screenAngle))
-                    .transition(.opacity)
-                    .allowsHitTesting(false)
-                    .zIndex(5)
-            }
             // Smoked glass with a moving reflection.
             shape.inset(by: 6)
                 .fill(LinearGradient(colors: [Color(red: 0.2, green: 0.17, blue: 0.14).opacity(0.28), .black.opacity(0.18)], startPoint: .top, endPoint: .bottom))
@@ -202,14 +187,11 @@ struct CassetteBay: View {
         return CGRect(x: frame.midX - w / 2, y: frame.midY - h / 2, width: w, height: h).insetBy(dx: -18, dy: -18)
     }
 
+    /// A tap only says how to take the tape out (the window is too small, and under the
+    /// faceplate, so it says it in the banner at the top).
     private func showHint() {
-        withAnimation(.easeOut(duration: 0.2)) { hint += 1 }
-        let mine = hint
         deck.haptics.tap()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-            guard hint == mine else { return }
-            withAnimation(.easeIn(duration: 0.3)) { hint = 0 }
-        }
+        NotificationCenter.default.post(name: .tapeHint, object: nil)
     }
 
     /// Hold the tape until it comes loose, then carry it with the finger: past the door
@@ -225,7 +207,6 @@ struct CassetteBay: View {
                 guard case .second(true, let drag) = value else { return }
                 if !lifted {
                     lifted = true
-                    hint = 0
                     deck.haptics.tap()
                 }
                 if let drag { carry(drag, tape: tape, frame: frame, size: size, upright: upright) }

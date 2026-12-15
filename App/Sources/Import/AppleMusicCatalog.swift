@@ -359,4 +359,6 @@ struct RatingBadge: View {
 extension Notification.Name {
     /// Posted with a sentence for the listener when Apple Music won't play a tape.
     static let appleMusicProblem = Notification.Name("SpindleAppleMusicProblem")
+    /// The tape in the deck was tapped: say how to take it out.
+    static let tapeHint = Notification.Name("SpindleTapeHint")
 }
