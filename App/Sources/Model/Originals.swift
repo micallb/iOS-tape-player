@@ -126,7 +126,8 @@ struct OriginalCandidate: Identifiable, Hashable {
 /// an honest User-Agent, both of which are kept here.
 @MainActor
 enum Originals {
-    static let userAgent = "Spindle/1.4 ( https://github.com/micallb/iOS-tape-player )"
+    /// MusicBrainz wants the app, its version and a way to reach whoever makes it.
+    static let userAgent = "Spindle/\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0") ( https://chariot.ventures )"
     private static var lastRequest = Date.distantPast
     private static var running = false
 
