@@ -11,15 +11,21 @@ set -uo pipefail
 APP="$1"
 OUT="$2"
 BUNDLE=com.micallb.spindle
-WAIT=${WAIT:-8}
+WAIT=${WAIT:-14}
 mkdir -p "$OUT"
 
-RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
+# The newest iOS runtime that supports a device type (the Duo may need a different
+# runtime from the other phones).
+runtime_for() {
+  xcrun simctl list runtimes -j | python3 -c '
 import json,sys
-rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r["identifier"].split(".")[-1].startswith("iOS")]
+want=sys.argv[1]
+rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r["identifier"].split(".")[-1].startswith("iOS")
+    and any(t.get("identifier")==want for t in r.get("supportedDeviceTypes",[]))]
 rs.sort(key=lambda r: tuple(int(x) for x in r["version"].split(".")))
-print(rs[-1]["identifier"])')
-echo "Runtime: $RUNTIME"
+print(rs[-1]["identifier"] if rs else "")' "$1"
+}
+xcrun simctl list runtimes | sed 's/^/  /'
 echo "Device types:"; xcrun simctl list devicetypes | grep -E "iPhone|iPad" | sed 's/^/  /'
 
 # First device type whose name matches one of the patterns, in order.
@@ -75,12 +81,25 @@ TABLET_SCENES=(
   "05-studio-3d-player|-playerStyle threeD -playerID chrome80 -screenshotTape 9 -screenshotPlay YES"
   "06-studio-sports|-playerID sports84 -screenshotTape 1 -screenshotPlay YES"
   "07-studio-list|-playerID gold83 -browserMode list -screenshotTape 2 -screenshotPlay YES"
-  "08-landscape-playing|-screenshotLandscape YES -screenshotTape 0 -screenshotPlay YES"
-  "09-landscape-boombox|-screenshotLandscape YES -playerID chrome80 -crateStyle threeD -screenshotTape 4 -screenshotPlay YES"
-  "10-landscape-deck|-screenshotLandscape YES -playerID dragon82 -browserMode now -screenshotTape 5 -screenshotPlay YES"
-  "11-landscape-booklet|-screenshotLandscape YES -playerID titanium89 -browserMode booklet -screenshotTape 13 -screenshotPlay YES"
-  "12-tape-editor|-screenshotTape 1 -screenshotScreen editor"
-  "13-player-picker|-screenshotScreen players"
+  "08-tape-editor|-screenshotTape 1 -screenshotScreen editor"
+  "09-player-picker|-screenshotScreen players"
+  "10-studio-titanium|-playerID titanium89 -screenshotTape 13 -screenshotPlay YES"
+  "11-studio-azimuth|-playerID dragon82 -screenshotTape 5 -screenshotPlay YES"
+)
+
+# The Duo as the simulator first shows it, whichever screen that is.
+DUO_SCENES=(
+  "01-playing|-screenshotTape 0 -screenshotPlay YES"
+  "02-boombox-crate3d|-playerID street85 -crateStyle threeD -screenshotTape 7 -screenshotPlay YES"
+  "03-deck-jcard|-playerID es88 -browserMode now -screenshotTape 3 -screenshotPlay YES"
+  "04-sports|-playerID sports84 -screenshotTape 1 -screenshotPlay YES"
+  "05-gold-list|-playerID gold83 -browserMode list -screenshotTape 2 -screenshotPlay YES"
+  "06-chrome-blaster|-playerID chrome80 -screenshotTape 4 -screenshotPlay YES"
+  "07-studio-forced|-layoutMode studio -playerID dragon82 -screenshotTape 5 -screenshotPlay YES"
+  "08-pocket-forced|-layoutMode portable -screenshotTape 0 -screenshotPlay YES"
+  "09-shelf-sheet|-layoutMode portable -screenshotTape 0 -screenshotPlay YES -screenshotScreen shelf -screenshotDetent medium"
+  "10-tape-editor|-screenshotTape 1 -screenshotScreen editor"
+  "11-settings|-screenshotScreen settings"
 )
 
 shoot_device() {
@@ -90,12 +109,19 @@ shoot_device() {
   if [ -z "$found" ]; then echo "No device type for $label ($*), skipped"; return; fi
   local type="${found%%$'\t'*}" tname="${found#*$'\t'}"
   echo "== $label: $tname"
-  local udid; udid=$(xcrun simctl create "shots-$label" "$type" "$RUNTIME") || return
+  local runtime; runtime=$(runtime_for "$type")
+  if [ -z "$runtime" ]; then echo "No runtime supports $tname, skipped"; return; fi
+  echo "   runtime $runtime"
+  local udid; udid=$(xcrun simctl create "shots-$label" "$type" "$runtime") || { echo "create failed for $tname"; return; }
   xcrun simctl boot "$udid"
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl ui "$udid" appearance dark || true
   xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 \
     --cellularBars 4 --wifiBars 3 --dataNetwork wifi || true
+  # Warm up: the first launch after a boot is slow to draw (shaders, caches).
+  xcrun simctl install "$udid" "$APP" && xcrun simctl launch "$udid" "$BUNDLE" "${COMMON[@]}" -screenshotPlay YES >/dev/null
+  sleep 45
+  xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
   mkdir -p "$OUT/$label"
   echo "$tname" > "$OUT/$label/DEVICE.txt"
   # (macOS bash 3.2 has no namerefs)
@@ -116,7 +142,10 @@ shoot_device() {
   xcrun simctl delete "$udid" || true
 }
 
+# Any fold / posture controls this simctl has, for the record.
+xcrun simctl help 2>&1 | grep -iE "fold|hinge|posture|display" | sed 's/^/  simctl: /' || true
+
 shoot_device "iphone-6.9" PHONE_SCENES "^iPhone 1[7-9] Pro Max$" "^iPhone 1[6-9] Pro Max$" "Pro Max"
 shoot_device "ipad-13" TABLET_SCENES "^iPad Pro 13-inch" "^iPad Pro \(12.9-inch\)" "^iPad Air 13"
 # The foldable, if this Xcode has a simulator for it: its inner screen is the studio deck.
-shoot_device "iphone-duo" TABLET_SCENES "Duo" "Fold"
+shoot_device "iphone-duo" DUO_SCENES "Duo" "Fold"

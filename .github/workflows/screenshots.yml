@@ -7,11 +7,10 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/stoic-wozniak-yjj4qc"]
+    # Only the screenshot tooling itself: app changes on this branch don't start a run.
     paths:
       - ".github/workflows/screenshots.yml"
       - "scripts/marketing_screenshots.sh"
-      - "App/**"
-      - "project.yml"
 
 permissions:
   contents: write
@@ -23,7 +22,7 @@ concurrency:
 jobs:
   shoot:
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
 
@@ -54,16 +53,17 @@ jobs:
 
       - name: Take screenshots
         run: |
+          rm -rf marketing/screenshots
           bash scripts/marketing_screenshots.sh build/Build/Products/Debug-iphonesimulator/Spindle.app marketing/screenshots 2>&1 | tee shots.log
           COUNT=$(find marketing/screenshots -name '*.png' | wc -l | tr -d ' ')
           echo "::notice title=Screenshots::$COUNT screenshots taken"
-          MSG=$(grep -E "failed|skipped|==" shots.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          MSG=$(grep -E "failed|skipped|==|runtime|simctl:|rror|ncompatible" shots.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=Devices::$MSG"
 
       - name: Commit screenshots
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add marketing/screenshots
+          git add -A marketing/screenshots
           git commit -m "Marketing screenshots from ${GITHUB_SHA::7}" || exit 0
           for i in 1 2 3; do git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && break; sleep 5; done
