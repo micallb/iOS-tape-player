@@ -1,0 +1,117 @@
+name: App Store build
+
+# The App Store flavour (appstore.yml over project.yml, with APPSTORE set).
+#
+# * Always: builds it unsigned, which proves it compiles, and keeps that IPA as an
+#   artifact (sideload it to try the App Store code paths without paying Apple).
+# * On the production branch, once the App Store Connect secrets are set: archives it,
+#   signs it with your team (Xcode's automatic signing, through the API key) and uploads
+#   it to App Store Connect, where it shows up in TestFlight.
+#
+# Secrets (Settings › Secrets and variables › Actions), see docs/APP_STORE.md:
+#   APPLE_TEAM_ID    10-character Team ID
+#   ASC_KEY_ID       App Store Connect API key ID
+#   ASC_ISSUER_ID    its issuer ID
+#   ASC_KEY_P8       the whole AuthKey_XXXX.p8 file, pasted as text
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appstore-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The version the App Store shows. Raise it for each version you submit for review;
+  # TestFlight builds of one version are told apart by the build number (the run number).
+  VERSION: "1.0.0"
+  PRODUCTION_BRANCH: claude/loving-faraday-qrd8gw
+
+jobs:
+  appstore:
+    runs-on: xcode-27
+    env:
+      HAS_KEYS: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode 27
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Generate the App Store project
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec appstore.yml
+
+      - name: Build unsigned (compile check)
+        run: |
+          set -o pipefail
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*APPSTORE|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/Spindle.app dist/Payload/
+          (cd dist && zip -qry Spindle-AppStore-unsigned.ipa Payload)
+
+      - name: Check the App Store build has no sideload-only code in it
+        run: |
+          BIN=build/Build/Products/Release-iphoneos/Spindle.app
+          # Browser impersonation and Apple's undocumented services (what the old Apple
+          # Music radio used) must never come back into an App Store build.
+          if strings -a "$BIN/Spindle" | grep -E "itsliveradio|radio-browser|Mozilla/5.0"; then
+            echo "::error::Sideload-only code made it into the App Store build"; exit 1
+          fi
+          test -f "$BIN/PrivacyInfo.xcprivacy"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spindle-AppStore-unsigned
+          path: dist/Spindle-AppStore-unsigned.ipa
+
+      - name: Archive, sign and upload to TestFlight
+        if: env.HAS_KEYS == 'true' && github.ref_name == env.PRODUCTION_BRANCH
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -o pipefail
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY"
+                -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Spindle.xcarchive \
+            DEVELOPMENT_TEAM="$TEAM_ID" MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            "${AUTH[@]}" archive 2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
+          grep -q "ARCHIVE SUCCEEDED" archive.log
+          cp AppStore/ExportOptions.plist "$RUNNER_TEMP/ExportOptions.plist"
+          plutil -replace teamID -string "$TEAM_ID" "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath build/Spindle.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath build/export \
+            "${AUTH[@]}" 2>&1 | tee export.log | grep -E "error:|Upload|EXPORT (SUCCEEDED|FAILED)" || true
+          grep -q "EXPORT SUCCEEDED" export.log
+          rm -f "$KEY"
+          echo "Uploaded $VERSION (${{ github.run_number }}). It shows in TestFlight once App Store Connect has processed it."
+
+      - name: Show the log on failure
+        if: failure()
+        run: |
+          for f in build.log archive.log export.log; do
+            [ -f "$f" ] && { echo "===== $f"; grep -nE "error:|fatal" "$f" | head -100; tail -n 60 "$f"; }
+          done
+          true

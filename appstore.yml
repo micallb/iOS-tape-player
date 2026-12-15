@@ -1,0 +1,21 @@
+# The App Store build of Spindle: project.yml (the sideloaded build, untouched) with the
+# App Store differences laid on top. Everything here is merged over project.yml; lists
+# are added to, settings replaced.
+#
+#   xcodegen generate --spec appstore.yml
+#
+# App Store-only files live in AppStore/. Code that must differ between the builds goes
+# behind `#if APPSTORE` (none does today). See docs/APP_STORE.md.
+include:
+  - project.yml
+
+targets:
+  Spindle:
+    sources:
+      - path: AppStore/Privacy/App/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APPSTORE
+        # Signed by Xcode with your team (pass DEVELOPMENT_TEAM, or pick it in Xcode).
+        CODE_SIGN_STYLE: Automatic

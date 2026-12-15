@@ -1,0 +1,146 @@
+# Spindle on the App Store
+
+This branch (`claude/loving-faraday-qrd8gw`) is the **App Store edition** of Spindle. The
+development branch (`claude/sharp-ptolemy-miu2v8`) stays the sideloaded SideStore build,
+and its work comes into this branch by merging. Nothing about the SideStore build changes.
+
+## How the two builds stay one app
+
+| | SideStore build | App Store build |
+|---|---|---|
+| Project | `xcodegen generate` (`project.yml`) | `xcodegen generate --spec appstore.yml` (`project.yml` plus the App Store settings on top) |
+| Code | the same | the same, compiled with `APPSTORE` set (no code needs it today) |
+| Only in this build | – | `appstore.yml`, `AppStore/` (privacy manifest, export options), the `appstore.yml` workflow |
+| CI | `build.yml`: unsigned IPA, SideStore source | `appstore.yml`: compile check and unsigned IPA on every push; TestFlight upload from this branch once the keys are set |
+
+The Swift code is identical on both branches, and `project.yml` is never edited here.
+Merging the development branch in therefore can't conflict.
+
+### Bringing in the latest SideStore work
+
+```
+scripts/sync_from_main.sh
+git push origin claude/loving-faraday-qrd8gw
+```
+
+The script merges the development branch, then lists anything the merge **added** that
+the App Store won't take: runtime tricks such as `NSSelectorFromString`, posing as a
+browser, Apple's undocumented services, new required-reason APIs, and new extensions,
+entitlements or `project.yml` settings that need App Store setup. Fix those on the
+development branch, so both builds keep the same code. If a feature really must differ,
+put it inside `#if APPSTORE` / `#if !APPSTORE`. The push runs the App Store build, which
+fails if the known-bad code ends up in the App Store binary.
+
+## What was in the way, and what happened to it
+
+The audit for this branch found two things App Review would reject. Both were taken
+out of **both** builds (development-branch commit "Take out Apple Music radio and the
+share extension"):
+
+1. **Apple Music radio.** It read the station IDs out of `music.apple.com`'s HTML while
+   posing as Safari, and played Apple's undocumented live streams. That breaks the App
+   Review Guidelines (2.5.1) and the Apple Music rules (4.5.2). It never worked
+   reliably, either. The radio is internet radio by stream address.
+2. **The share extension.** It opened Spindle by looking up `UIApplication`'s `openURL:`
+   by name, an API app extensions aren't allowed. Podcasts come in through the search
+   in the podcasts crate, or by pasting an Apple Podcasts link there.
+
+What this branch adds:
+
+* **A privacy manifest** (`PrivacyInfo.xcprivacy`), which Apple requires: no tracking and
+  no collected data. Required-reason APIs: UserDefaults (`CA92.1`) and a file-size read
+  in the app's own container (`C617.1`).
+* **Automatic signing** with your team, and the TestFlight upload.
+
+### Checked and fine as they are
+
+* Apple Music tapes and the music library: `MPMusicPlayerController` with store IDs and
+  persistent IDs, `MPMediaLibrary.addItem`, `SKCloudServiceController`. These are all
+  public APIs. Playback always starts from a key you press.
+* Search through the iTunes Search API (`itunes.apple.com/search` and `/lookup`). It's
+  public and needs no key.
+* Recording podcast episodes from their public RSS feeds, internet radio, MusicBrainz /
+  Cover Art Archive (with an honest User-Agent), the ChatGPT hand-off by clipboard,
+  alternate icons, background audio, file sharing.
+* No third-party SDKs, no accounts, no in-app purchases, no tracking.
+
+### Judgement calls to know about
+
+* **"Modelled on the Sony Walkman TPS-L2"** and similar captions in Settings name real
+  brands. That's factual reference and usually fine, and the artwork itself has no
+  logos. If App Review objects under 5.2.1, hide `inspiredBy` in the App Store build.
+* **`NSAllowsArbitraryLoads`** stays on, because internet radio and many podcast feeds
+  are still plain `http://`. App Review accepts this for user-chosen streams. The review
+  notes below explain it.
+* **The name "Spindle"** must be free on the App Store. App Store Connect tells you when
+  you create the app record.
+* **App Store builds need a released Xcode/SDK**, not a beta. The workflow uses the
+  newest Xcode 27 on the runner.
+
+## Testing: what you can do for free and what needs the $99
+
+**You don't have to pay to start.** Every push to this branch builds the App Store
+edition unsigned, and the run keeps it as an artifact (`Spindle-AppStore-unsigned`, on
+the run's page under Actions). Unzip it and install the `.ipa` with SideStore as you do
+now. Since the code is the same as the SideStore build, though, your normal SideStore
+copy already tests nearly everything.
+
+**What needs the paid Apple Developer Program ($99/year):**
+* **TestFlight**, which runs the real App Store binary, signed with Apple's
+  distribution certificate, on your phone. Builds you upload are installable through
+  the TestFlight app once processing finishes, usually within minutes. Internal testers
+  (you) don't need Beta App Review. The TestFlight copy installs alongside your SideStore
+  copy, because SideStore gives its copy a different bundle ID.
+* Submitting for review.
+
+So: develop and test for free as now. Pay when you're ready for TestFlight, and test the
+release candidate there before you submit. You don't need a Mac: CI signs and uploads.
+
+## One-time setup after joining the Developer Program
+
+1. **appstoreconnect.apple.com › Apps › +** › New App: iOS, name *Spindle* (or what's
+   free), SKU `spindle`, bundle ID `com.micallb.spindle`. If the bundle ID isn't in the
+   list, first register it at developer.apple.com › Certificates, Identifiers & Profiles
+   › Identifiers › **+** › App IDs › App, with no extra capabilities.
+2. **Users and Access › Integrations › App Store Connect API › +**: a key with the
+   **Admin** role. Admin lets CI make the signing certificates (cloud signing). Download
+   the `.p8`; it can only be downloaded once.
+3. **GitHub › Settings › Secrets and variables › Actions** › New repository secret:
+   * `APPLE_TEAM_ID`: developer.apple.com › Account › Membership details › Team ID
+   * `ASC_KEY_ID`: the key's ID
+   * `ASC_ISSUER_ID`: shown above the keys list
+   * `ASC_KEY_P8`: open the `.p8` in a text editor and paste all of it
+4. Push to this branch, or run **App Store build** from the Actions tab. The build goes
+   to App Store Connect, and once it's processed it's in **TestFlight**. Add yourself
+   as an internal tester and install it with the TestFlight app.
+
+Raise `VERSION` in `.github/workflows/appstore.yml` for each new version you submit.
+Builds within a version are numbered by the workflow run. Each CI run may add an "Apple
+Development … Created via API" certificate to your account. That's expected with cloud
+signing; revoke old ones now and then.
+
+## Submitting
+
+App Store Connect needs, besides the build: screenshots (from the Duo or the
+simulator), a description, a support URL, a **privacy policy URL**, and the age rating
+questionnaire. Under App Privacy, answer **"No, we do not collect data"**.
+
+**Privacy policy** (host it anywhere public, e.g. GitHub Pages):
+
+> Spindle doesn't collect, store or share any personal data. It has no accounts, analytics,
+> advertising or tracking. Your tapes, recordings and settings stay on your device. When
+> you search, Spindle sends your search words to Apple (iTunes Search) or MusicBrainz to
+> find music, podcasts and cassette editions. Podcast episodes and radio stations are
+> fetched straight from their publishers. If you allow access to your music library or
+> Apple Music, that's used only on your device to play your music.
+
+**Notes for App Review** (App Store Connect › the version › App Review Information):
+
+> Spindle is a cassette-deck player. It plays the user's own audio files, songs from their
+> music library and Apple Music (through MPMusicPlayerController, with the user's own
+> subscription; playback always starts from a key the user presses), podcast episodes
+> recorded from public RSS feeds, and internet radio stations the user adds by address.
+> NSAllowsArbitraryLoads is set because many internet radio streams and podcast feeds
+> are served over plain HTTP. Background audio keeps the tape or radio playing with the
+> screen off. To try it without signing in to anything: open the tape shelf, insert the
+> demo tape and press PLAY.
