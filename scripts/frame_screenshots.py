@@ -15,14 +15,15 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 SIZES = {"iphone-6.9": (1320, 2868), "ipad-13": (2064, 2752), "iphone-duo": (2064, 2752)}
 
-# device, screenshot, headline, subhead, accent (r, g, b)
+# device, screenshot, headline, subhead, accent (r, g, b). The tape-editor shots aren't
+# used: they show the ChatGPT button, and third-party names don't belong in App Store art.
 SLIDES = [
     ("iphone-6.9", "01-hotline-playing", "A cassette player\nin your pocket", "Real reels. Real physics. Real clunk.", (247, 120, 26)),
     ("iphone-6.9", "17-shelf-rack", "Your music,\non tape", "Turn albums and playlists into cassettes", (232, 74, 112)),
     ("iphone-6.9", "21-jcard-tracklist", "Tap a song\non the J-card", "The deck winds right to it", (240, 180, 60)),
     ("iphone-6.9", "02-street-boombox", "Pick your\nmachine", "20 portables, boomboxes and hi-fi decks", (250, 64, 115)),
     ("iphone-6.9", "19-crate-3d", "Flick through\nthe crate", "Solid cases you can pull out and turn over", (90, 160, 240)),
-    ("iphone-6.9", "24-tape-editor", "Make every\nmixtape yours", "Shells, labels and lettering", (110, 210, 170)),
+    ("iphone-6.9", "18-shelf-half", "Pull a tape.\nDrop it in.", "Your shelf, one swipe from the player", (110, 210, 170)),
     ("iphone-6.9", "22-booklet", "Open the case", "J-card, liner notes and the tape itself", (200, 120, 240)),
     ("iphone-6.9", "15-hotline-3d", "Turn it round.\nPress the keys.", "A solid machine you can zoom into", (247, 120, 26)),
     ("iphone-6.9", "05-azimuth-deck", "Hiss, flutter\nand Type IV EQ", "Tape character, if you want it", (255, 175, 50)),
@@ -31,8 +32,9 @@ SLIDES = [
     ("ipad-13", "02-studio-boombox-crate3d", "Crate digging,\nthe real way", "Flick through solid cases, drop one in", (250, 64, 115)),
     ("ipad-13", "03-studio-deck-jcard", "Tap a song\non the J-card", "The deck winds right to it", (240, 180, 60)),
     ("ipad-13", "04-studio-booklet", "Open the case", "J-card, liner notes and the tape itself", (200, 120, 240)),
-    ("ipad-13", "08-landscape-playing", "Open it up", "Shelf and player side by side", (90, 160, 240)),
-    ("ipad-13", "09-landscape-boombox", "Turn it up", "Boomboxes, portables and hi-fi decks", (232, 74, 112)),
+    ("ipad-13", "06-studio-sports", "Built for\nthe weekend", "Every key latches. Auto-reverse included.", (250, 200, 20)),
+    ("ipad-13", "11-studio-azimuth", "Hiss, flutter\nand Type IV EQ", "Tape character, if you want it", (255, 175, 50)),
+    ("ipad-13", "10-studio-titanium", "Pick your\nmachine", "20 portables, boomboxes and hi-fi decks", (110, 210, 170)),
 ]
 
 
@@ -105,7 +107,7 @@ def frame(shot_path, device, headline, sub, accent, out_path, bold, regular):
     d.rounded_rectangle((x0 - bezel, y0 - bezel, x0 + sw + bezel, y0 + sh + bezel), radius + bezel,
                         outline=(70, 68, 74), width=3)
     canvas.alpha_composite(rounded(shot, radius), (x0, y0))
-    canvas.convert("RGB").save(out_path, optimize=True)
+    canvas.convert("RGB").save(out_path, quality=92, subsampling=0, optimize=True)
 
 
 def main():
@@ -123,7 +125,7 @@ def main():
             continue
         os.makedirs(os.path.join(a.out, device), exist_ok=True)
         n = sum(1 for s in SLIDES[:i] if s[0] == device) + 1
-        dst = os.path.join(a.out, device, f"{n:02d}-{name.split('-', 1)[1]}.png")
+        dst = os.path.join(a.out, device, f"{n:02d}-{name.split('-', 1)[1]}.jpg")
         frame(src, device, head, sub, accent, dst, a.font, a.font_regular)
         made += 1
         print(dst)
