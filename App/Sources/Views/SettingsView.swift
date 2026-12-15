@@ -40,6 +40,19 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Tape crate", selection: $s.crateStyle) {
+                        ForEach(CrateStyle.allCases) { Text($0.name).tag($0) }
+                    }
+                    Picker("Player", selection: $s.playerStyle) {
+                        ForEach(PlayerStyle.allCases) { Text($0.name).tag($0) }
+                    }
+                } header: {
+                    Text("Look")
+                } footer: {
+                    Text("Top-down looks into the crate from above, spines up, mostly flat. 3D gives solid cases to flick through and a solid machine to turn round, zoom into and press. Players without a photographed face are always 2D.")
+                }
+
+                Section {
                     AppIconPicker()
                 } header: {
                     Text("App icon")
@@ -49,6 +62,7 @@ struct SettingsView: View {
                     Picker("Auto reverse", selection: $s.autoReverse) {
                         ForEach(AutoReverseMode.allCases) { Text($0.name).tag($0) }
                     }
+                    labeled("Tape volume", value: $s.volume)
                     labeled("Mechanical sounds", value: $s.mechanicalSounds)
                     NavigationLink {
                         SoundEffectsSettings()
@@ -95,6 +109,7 @@ struct SettingsView: View {
             deck.applySettings()
         }
         .onChange(of: settings.hiss) { _, _ in deck.applySettings() }
+        .onChange(of: settings.volume) { _, _ in deck.applySettings() }
         .onChange(of: settings.tapeEQ) { _, _ in deck.applySettings() }
         .onChange(of: settings.mechanicalSounds) { _, _ in deck.applySettings() }
         .onChange(of: settings.mutedSounds) { _, _ in deck.applySettings() }

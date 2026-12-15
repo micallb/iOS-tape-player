@@ -26,6 +26,20 @@ enum AutoReverseMode: String, CaseIterable, Identifiable {
     var symbol: String { switch self { case .off: "→"; case .once: "⇄"; case .loop: "∞" } }
 }
 
+/// How the crate of tapes is shown: looked down into, spines up, or as solid cases to flick through.
+enum CrateStyle: String, CaseIterable, Identifiable {
+    case topDown, threeD
+    var id: String { rawValue }
+    var name: String { self == .topDown ? "Top-down" : "3D" }
+}
+
+/// How the player is shown: its flat face, or the solid machine to turn round and press.
+enum PlayerStyle: String, CaseIterable, Identifiable {
+    case flat, threeD
+    var id: String { rawValue }
+    var name: String { self == .flat ? "2D" : "3D" }
+}
+
 /// User preferences, persisted to UserDefaults when `save()` is called.
 @Observable
 final class AppSettings {
@@ -50,6 +64,8 @@ final class AppSettings {
     var playerID: String = PlayerModel.defaultID
     var player: PlayerModel { PlayerModel.find(playerID) }
     var volume: Double = 0.85
+    var crateStyle: CrateStyle = .topDown
+    var playerStyle: PlayerStyle = .flat
 
     private let d = UserDefaults.standard
 
@@ -68,7 +84,17 @@ final class AppSettings {
         if d.object(forKey: "keepAwake") != nil { keepAwake = d.bool(forKey: "keepAwake") }
         if d.object(forKey: "pocketMode") != nil { pocketMode = d.bool(forKey: "pocketMode") }
         if d.object(forKey: "volume") != nil { volume = d.double(forKey: "volume") }
+        // A tape left almost silent (a talk-over dip that stuck, a slip of the knob) plays
+        // as if broken: start each launch audible.
+        if volume < 0.3 { volume = 0.85 }
         if let m = d.stringArray(forKey: "mutedSounds") { mutedSounds = Set(m) }
+        if let v = d.string(forKey: "crateStyle").flatMap(CrateStyle.init(rawValue:)) {
+            crateStyle = v
+        } else if d.string(forKey: "browserMode") == "cases" {
+            // Before 1.22 the crate's look was a button beside the others; keep what was chosen.
+            crateStyle = .threeD
+        }
+        if let v = d.string(forKey: "playerStyle").flatMap(PlayerStyle.init(rawValue:)) { playerStyle = v }
         // 1.2: hiss and wow & flutter became opt-in. Reset the old non-zero defaults once.
         if !d.bool(forKey: "cleanByDefault") {
             hiss = 0
@@ -97,5 +123,7 @@ final class AppSettings {
         d.set(pocketMode, forKey: "pocketMode")
         d.set(volume, forKey: "volume")
         d.set(Array(mutedSounds).sorted(), forKey: "mutedSounds")
+        d.set(crateStyle.rawValue, forKey: "crateStyle")
+        d.set(playerStyle.rawValue, forKey: "playerStyle")
     }
 }

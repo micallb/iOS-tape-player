@@ -777,7 +777,7 @@ enum Objects3D {
     }
 
     /// Planed pine for the crate: long wavy grain over a warm brown.
-    private static let woodImage: UIImage = {
+    static let woodImage: UIImage = {
         let size = CGSize(width: 512, height: 512)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

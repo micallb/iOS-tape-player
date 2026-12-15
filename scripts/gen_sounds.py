@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Synthesize the mechanical sound effects used by Spindle.
 
-Every sound is generated from scratch (modal synthesis + filtered noise), so the
+Every sound is generated from scratch (physical models: resonator banks for each part,
+driven by contacts, friction and rattles), so the
 app ships with no third-party recordings. Run:  python3 scripts/gen_sounds.py
 Output: App/Resources/Sounds/*.wav (44.1 kHz, 16-bit mono)
 """
@@ -20,58 +21,11 @@ def t_axis(dur):
     return np.arange(int(dur * SR)) / SR
 
 
-def modes(dur, freqs, decays, amps, jitter=0.0):
-    """Sum of exponentially decaying sinusoids (a struck object)."""
-    t = t_axis(dur)
-    out = np.zeros_like(t)
-    for f, d, a in zip(freqs, decays, amps):
-        f = f * (1 + jitter * rng.uniform(-1, 1))
-        out += a * np.exp(-t / d) * np.sin(2 * np.pi * f * t + rng.uniform(0, 2 * np.pi))
-    return out
-
-
-def burst(dur, lo, hi, decay, amp=1.0):
-    """Band-limited noise transient."""
-    t = t_axis(dur)
-    n = rng.standard_normal(len(t))
-    b, a = signal.butter(2, [lo / (SR / 2), min(hi / (SR / 2), 0.99)], btype="band")
-    return amp * signal.lfilter(b, a, n) * np.exp(-t / decay)
-
-
-def thump(dur, f=110, decay=0.02, amp=1.0):
-    t = t_axis(dur)
-    sweep = f * (1 + 0.6 * np.exp(-t / 0.004))
-    return amp * np.sin(2 * np.pi * np.cumsum(sweep) / SR) * np.exp(-t / decay)
-
-
 def place(buf, snd, at):
     i = int(at * SR)
     end = min(len(buf), i + len(snd))
     buf[i:end] += snd[: end - i]
     return buf
-
-
-def room(x, size=0.05, mix=0.12):
-    """Tiny plastic-box/room reverb so clicks don't sound 'digital'."""
-    n = int(size * SR)
-    ir = rng.standard_normal(n) * np.exp(-np.arange(n) / (n / 5))
-    b, a = signal.butter(2, 3500 / (SR / 2))
-    ir = signal.lfilter(b, a, ir)
-    ir /= np.max(np.abs(ir)) + 1e-9
-    wet = signal.fftconvolve(x, ir)[: len(x)]
-    wet /= np.max(np.abs(wet)) + 1e-9
-    return x + mix * wet * np.max(np.abs(x))
-
-
-def plastic_click(dur=0.09, tone=1.0, amp=1.0):
-    s = modes(dur, [1150 * tone, 2380 * tone, 3720 * tone, 5600 * tone],
-              [0.010, 0.007, 0.005, 0.003], [0.6, 0.5, 0.35, 0.2], jitter=0.04)
-    s += burst(dur, 1500, 9000, 0.0025, 0.9)
-    return amp * s
-
-
-def metal_ring(dur=0.25, base=4200, amp=0.15):
-    return amp * modes(dur, [base, base * 1.47, base * 2.09], [0.06, 0.04, 0.025], [1, 0.6, 0.3], jitter=0.02)
 
 
 def finish(x, peak=0.85, fade_ms=4):
@@ -92,45 +46,6 @@ def write(name, x):
         w.setframerate(SR)
         w.writeframes(data.tobytes())
     print(f"{name}.wav  {len(x) / SR:.2f}s")
-
-
-def key_down():
-    # Heavy mechanical piano key: plastic cap tap, then the latch slamming home.
-    b = np.zeros(int(0.32 * SR))
-    place(b, plastic_click(0.06, 0.9, 0.5), 0.0)
-    place(b, burst(0.05, 300, 2500, 0.012, 0.35), 0.004)  # slide/friction
-    place(b, thump(0.12, 95, 0.028, 0.9), 0.030)
-    place(b, plastic_click(0.1, 0.75, 1.0), 0.031)
-    place(b, metal_ring(0.25, 3900, 0.18), 0.032)
-    return finish(room(b, 0.06, 0.18), 0.9)
-
-
-def key_up():
-    b = np.zeros(int(0.22 * SR))
-    place(b, metal_ring(0.2, 5100, 0.25), 0.0)  # spring
-    place(b, plastic_click(0.07, 1.25, 0.6), 0.018)
-    place(b, thump(0.06, 160, 0.012, 0.25), 0.018)
-    return finish(room(b, 0.04, 0.15), 0.6)
-
-
-def stop():
-    # Stop key: press + all latched keys popping up.
-    b = np.zeros(int(0.42 * SR))
-    place(b, plastic_click(0.06, 0.95, 0.6), 0.0)
-    place(b, thump(0.1, 90, 0.025, 0.8), 0.022)
-    place(b, plastic_click(0.1, 0.8, 0.9), 0.024)
-    place(b, metal_ring(0.25, 4600, 0.22), 0.07)
-    place(b, plastic_click(0.08, 1.2, 0.7), 0.085)
-    place(b, thump(0.06, 170, 0.01, 0.35), 0.086)
-    return finish(room(b, 0.06, 0.18), 0.9)
-
-
-def pause():
-    b = np.zeros(int(0.16 * SR))
-    place(b, plastic_click(0.06, 1.3, 0.7), 0.0)
-    place(b, thump(0.05, 180, 0.01, 0.35), 0.006)
-    place(b, plastic_click(0.05, 1.6, 0.4), 0.03)
-    return finish(room(b, 0.03, 0.12), 0.55)
 
 
 # --- Physical models for loading and unloading -------------------------------------
@@ -205,8 +120,15 @@ REELS = [(2950, 0.003, 0.6), (4380, 0.0025, 0.5), (6800, 0.002, 0.35), (9200, 0.
 CHASSIS = [(165, 0.035, 2.0), (290, 0.028, 1.6), (510, 0.02, 1.1), (780, 0.014, 0.8), (1190, 0.01, 0.5)]
 # The cassette door / carrier: a thin moulded part.
 DOOR = [(590, 0.012, 0.6), (1030, 0.01, 0.7), (1680, 0.008, 0.55), (2540, 0.006, 0.45), (3870, 0.004, 0.3)]
-# Small steel springs and latch: long, quiet, inharmonic.
-SPRING = [(2280, 0.16, 7.0), (3390, 0.11, 5.0), (5150, 0.07, 3.5), (7020, 0.05, 2.2)]
+# Small steel springs and latch, sitting in grease and pressed against plastic: they
+# barely ring at all, which is why a real deck goes "clack", not "ting".
+SPRING = [(2280, 0.014, 1.2), (3390, 0.010, 1.0), (5150, 0.007, 0.8), (7020, 0.005, 0.6)]
+# A transport key: a long moulded lever on a steel pivot.
+KEY = [(640, 0.009, 0.7), (1130, 0.007, 0.8), (1870, 0.005, 0.7), (2950, 0.0035, 0.5), (4400, 0.0025, 0.35)]
+# The latch and slider plates: small stamped steel, heavily damped where it's riveted.
+LATCH = [(1650, 0.004, 0.8), (2780, 0.003, 0.9), (4300, 0.0022, 0.7), (6400, 0.0016, 0.5), (8900, 0.0012, 0.3)]
+# The head plate and pinch roller arm: heavier, lower, short.
+HEADPLATE = [(240, 0.016, 1.2), (410, 0.012, 1.0), (730, 0.008, 0.8), (1240, 0.005, 0.5)]
 
 
 def close_room(x, mix=0.16):
@@ -291,43 +213,145 @@ def remove():
     return finish(close_room(x), 0.75)
 
 
-def flip():
-    # Cassette lifted, turned over in the fingers, set back down.
-    b = np.zeros(int(0.7 * SR))
-    for i, at in enumerate(np.linspace(0.0, 0.32, 7)):
-        place(b, plastic_click(0.04, 1.2 + 0.25 * rng.uniform(), 0.25 + 0.2 * rng.uniform()), at + rng.uniform(0, 0.02))
-    place(b, burst(0.3, 1500, 9000, 0.1, 0.12), 0.05)  # tape shell rattle
-    place(b, plastic_click(0.08, 0.85, 0.9), 0.48)
-    place(b, thump(0.08, 140, 0.015, 0.45), 0.48)
-    return finish(room(b, 0.05, 0.15), 0.7)
+# --- The transport keys and the rest of the mechanism -------------------------------
+# Every key is the same few parts: the plastic key travelling in its guide, a cam it rides
+# over, the latch plate catching it (or letting it go) and the head plate moving the heads
+# and pinch roller up to the tape. All heavily damped: clacks and thunks, nothing rings.
+
+def snap(n, at, amp=1.0, decay_ms=0.5, lo=900, hi=12000):
+    """A dry, broadband tick: hard parts meeting where nothing is free to ring."""
+    x = np.zeros(n)
+    m = int(0.006 * SR)
+    i = int(at * SR)
+    if i + m >= n:
+        return x
+    b, a = signal.butter(2, [lo / (SR / 2), min(hi / (SR / 2), 0.99)], btype="band")
+    burst_ = signal.lfilter(b, a, rng.standard_normal(m)) * np.exp(-np.arange(m) / (decay_ms / 1000 * SR))
+    x[i:i + m] += amp * burst_ / (np.max(np.abs(burst_)) + 1e-9)
+    return x
 
 
-def autostop():
-    # End-of-tape: tension thunk then the keys release.
-    b = np.zeros(int(0.5 * SR))
-    place(b, thump(0.15, 70, 0.04, 0.8), 0.0)
-    place(b, burst(0.08, 200, 1200, 0.02, 0.4), 0.0)
-    place(b, metal_ring(0.3, 4000, 0.25), 0.12)
-    place(b, plastic_click(0.08, 1.1, 0.9), 0.13)
-    place(b, thump(0.06, 170, 0.012, 0.4), 0.13)
-    return finish(room(b, 0.06, 0.2), 0.85)
+def travel(n, start, dur, amp=0.3):
+    """A key sliding down (or up) its guide: short, dry scrape."""
+    return friction(n, start, dur, lambda u: 0.4 + 0.6 * np.sin(np.pi * u), amp)
+
+
+def press(n, at, depth=1.0):
+    """Key pushed home: travel, over the cam, latch catches, key bottoms, heads come up."""
+    x = resonators(impulse(n, at, 0.15 * depth, 0.5), KEY) * 0.6           # fingertip on the key
+    t = travel(n, at + 0.002, 0.022, 0.35 * depth)
+    x += resonators(t, KEY) * 0.5 + resonators(t, LATCH) * 0.25
+    cam = impulse(n, at + 0.013, 0.35 * depth, 0.14)                       # over the cam
+    x += resonators(cam, LATCH) * 0.7 + snap(n, at + 0.013, 0.12 * depth, 0.35)
+    home = impulse(n, at + 0.026, 1.0 * depth, 0.18)                       # latch catches
+    x += resonators(home, LATCH) + resonators(home, KEY) * 0.8 + snap(n, at + 0.026, 0.45 * depth, 0.5)
+    x += resonators(impulse(n, at + 0.027, 0.9 * depth, 0.6), CHASSIS) * 0.7 + resonators(home, SPRING) * 0.25
+    plate = impulse(n, at + 0.034, 0.8 * depth, 0.45)                      # head plate up, roller on
+    x += resonators(plate, HEADPLATE) + resonators(plate, CHASSIS) * 0.5 + snap(n, at + 0.034, 0.18 * depth, 0.6, 500, 6000)
+    x += resonators(impulse(n, at + 0.039, 0.22 * depth, 0.3), LATCH) * 0.6  # bounce
+    return x
+
+
+def release(n, at, amp=1.0, plate=True):
+    """Latch lets go: the spring throws the key up against its stop, heads drop back."""
+    trip = impulse(n, at, 0.6 * amp, 0.15)
+    x = resonators(trip, LATCH) * 0.8 + snap(n, at, 0.25 * amp, 0.4) + resonators(trip, SPRING) * 0.3
+    if plate:
+        drop = impulse(n, at + 0.006, 0.7 * amp, 0.5)
+        x += resonators(drop, HEADPLATE) * 0.9 + resonators(drop, CHASSIS) * 0.5
+    up = travel(n, at + 0.004, 0.014, 0.25 * amp)
+    x += resonators(up, KEY) * 0.45
+    top = impulse(n, at + 0.019, 0.85 * amp, 0.22)                         # key hits its top stop
+    x += resonators(top, KEY) + resonators(top, LATCH) * 0.4 + snap(n, at + 0.019, 0.35 * amp, 0.45)
+    x += resonators(impulse(n, at + 0.024, 0.2 * amp, 0.25), KEY) * 0.6     # and settles
+    return x
+
+
+def key_down():
+    n = int(0.2 * SR)
+    return finish(close_room(press(n, 0.002), 0.12), 0.9)
+
+
+def key_up():
+    n = int(0.16 * SR)
+    return finish(close_room(release(n, 0.002), 0.12), 0.62)
+
+
+def stop():
+    # STOP: pushed down, it trips the latch plate, the latched key flies up, heads drop.
+    n = int(0.26 * SR)
+    x = resonators(impulse(n, 0.002, 0.15, 0.5), KEY) * 0.6
+    t = travel(n, 0.004, 0.02)
+    x += resonators(t, KEY) * 0.5 + resonators(t, LATCH) * 0.2
+    bottom = impulse(n, 0.024, 0.9, 0.2)
+    x += resonators(bottom, KEY) + resonators(bottom, LATCH) * 0.7 + snap(n, 0.024, 0.4, 0.5)
+    x += resonators(impulse(n, 0.025, 0.7, 0.6), CHASSIS) * 0.6
+    x += release(n, 0.036, 0.95)
+    # STOP's own spring brings it back up once the finger lifts.
+    x += release(n, 0.15, 0.4, plate=False)
+    return finish(close_room(x, 0.12), 0.9)
+
+
+def pause():
+    # The pause key: a small lever with its own toggle latch, no head plate.
+    n = int(0.13 * SR)
+    t = travel(n, 0.002, 0.012, 0.25)
+    x = resonators(t, KEY) * 0.4
+    hit = impulse(n, 0.014, 0.8, 0.16)
+    x += resonators(hit, LATCH) + resonators(hit, KEY) * 0.6 + snap(n, 0.014, 0.4, 0.4)
+    x += resonators(impulse(n, 0.015, 0.4, 0.5), CHASSIS) * 0.4
+    x += resonators(impulse(n, 0.026, 0.35, 0.2), KEY) * 0.7 + snap(n, 0.026, 0.12, 0.3)
+    return finish(close_room(x, 0.1), 0.55)
 
 
 def click():
-    b = np.zeros(int(0.08 * SR))
-    place(b, plastic_click(0.05, 1.8, 0.8), 0.0)
-    return finish(room(b, 0.02, 0.1), 0.45)
+    # A small detent: a selector or switch stepping one notch.
+    n = int(0.06 * SR)
+    hit = impulse(n, 0.002, 1.0, 0.12)
+    x = resonators(hit, LATCH) * 0.8 + resonators(hit, KEY) * 0.3 + snap(n, 0.002, 0.5, 0.3, 1500, 14000)
+    x += resonators(impulse(n, 0.008, 0.25, 0.15), LATCH) * 0.5
+    return finish(close_room(x, 0.08), 0.42)
+
+
+def flip():
+    # Cassette lifted off the spindles, turned over in the fingers, set back down.
+    n = int(0.62 * SR)
+    unseat = impulse(n, 0.004, 0.45, 0.15) + impulse(n, 0.014, 0.35, 0.15)
+    x = resonators(unseat, REELS) * 0.9 + resonators(unseat, SHELL) * 0.5
+    turn = friction(n, 0.05, 0.26, lambda u: np.sin(np.pi * u) ** 0.8, 0.35)
+    x += resonators(turn, SHELL) * 0.5
+    x += resonators(rattle(n, 0.08, 6, 0.06, 0.45), REELS) * 0.9
+    x += resonators(rattle(n, 0.2, 5, 0.05, 0.4), REELS) * 0.8
+    down = impulse(n, 0.42, 0.9, 0.35)
+    x += resonators(down, SHELL) + resonators(down, CHASSIS) * 0.6 + contact(down, 0.3)
+    x += resonators(impulse(n, 0.432, 0.3, 0.15), REELS)
+    x += resonators(rattle(n, 0.43, 3, 0.02, 0.3), REELS) * 0.7
+    return finish(close_room(x), 0.7)
+
+
+def autostop():
+    # End of the tape: the tape goes tight, the take-up stalls, the auto-stop trips with a
+    # thunk and throws the PLAY key back up.
+    n = int(0.3 * SR)
+    stall = friction(n, 0.0, 0.03, lambda u: 1 - u, 0.25)
+    x = resonators(stall, HEADPLATE) * 0.4
+    trip = impulse(n, 0.03, 1.0, 0.7)
+    x += resonators(trip, CHASSIS) * 1.1 + resonators(trip, HEADPLATE) * 0.6 + snap(n, 0.03, 0.2, 0.6, 400, 5000)
+    x += release(n, 0.045, 1.0)
+    return finish(close_room(x, 0.14), 0.85)
 
 
 def reverse():
-    # Auto-reverse solenoid flipping the head.
-    b = np.zeros(int(0.3 * SR))
-    place(b, thump(0.07, 140, 0.012, 0.6), 0.0)
-    place(b, plastic_click(0.06, 1.0, 0.8), 0.0)
-    place(b, metal_ring(0.2, 3600, 0.2), 0.005)
-    place(b, plastic_click(0.05, 1.4, 0.6), 0.07)
-    return finish(room(b, 0.05, 0.18), 0.7)
-
+    # Auto-reverse: a solenoid pulls in and the head block turns over to the other track.
+    n = int(0.24 * SR)
+    pull = impulse(n, 0.002, 1.0, 0.8)
+    x = resonators(pull, CHASSIS) + resonators(pull, HEADPLATE) * 0.8 + snap(n, 0.002, 0.25, 0.8, 300, 4000)
+    turn = travel(n, 0.01, 0.035, 0.3)
+    x += resonators(turn, LATCH) * 0.4
+    seat = impulse(n, 0.048, 0.8, 0.18)
+    x += resonators(seat, LATCH) + resonators(seat, HEADPLATE) * 0.5 + snap(n, 0.048, 0.35, 0.45)
+    x += resonators(impulse(n, 0.054, 0.25, 0.2), LATCH) * 0.6
+    return finish(close_room(x, 0.12), 0.7)
 
 def loop_crossfade(x, fade=0.25):
     n = int(fade * SR)
@@ -365,7 +389,7 @@ def motor_loop():
     hiss = signal.lfilter(b, a, n) * 0.12
     ticks = np.zeros(len(t))
     for at in np.arange(0, dur, 0.625):
-        place(ticks, plastic_click(0.02, 2.2, 0.05), at)
+        place(ticks, snap(int(0.02 * SR), 0.0, 0.03, 0.3, 2000, 9000), at)
     x = hum + hiss + ticks
     return finish(loop_crossfade(x, 0.3), 0.35, 0)
 

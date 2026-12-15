@@ -98,10 +98,10 @@ struct PhotoFace: View {
     let showTapes: (() -> Void)?
     let showSettings: () -> Void
     @Environment(AppSettings.self) var settings
-    /// The machine turned solid, to spin round and look at closely, in place.
-    @State private var spatial = false
 
     var body: some View {
+        // The machine as a solid, to spin round and look at closely: chosen in Settings.
+        let spatial = settings.playerStyle == .threeD
         let m = settings.player
         GeometryReader { geo in
             let inner = CGSize(width: geo.size.width - FaceMetrics.hPad(fullBleed) * 2,
@@ -114,7 +114,7 @@ struct PhotoFace: View {
                 Group {
                     if spatial {
                         VStack(spacing: FaceMetrics.gap) {
-                            PlayerSpace(model: m, onEmptyWindow: showTapes ?? {}, onDone: { setSpatial(false) })
+                            PlayerSpace(model: m, onEmptyWindow: showTapes ?? {})
                             SourceStrip(style: m.display).frame(height: FaceMetrics.strip)
                         }
                         .transition(.opacity)
@@ -149,32 +149,21 @@ struct PhotoFace: View {
             .padding(.top, fullBleed ? 8 : 4)
             .padding(.bottom, fullBleed ? 10 : 4)
         }
-        .onChange(of: settings.player.id) { _, _ in spatial = false }
-    }
-
-    private func setSpatial(_ on: Bool) {
-        withAnimation(.easeInOut(duration: 0.35)) { spatial = on }
+        .animation(.easeInOut(duration: 0.35), value: spatial)
     }
 
     private func header(_ m: PlayerModel) -> some View {
         HStack(spacing: 10) {
-            Button { setSpatial(!spatial) } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("SPINDLE \(m.code)")
-                        .font(.system(size: 12, weight: .black)).tracking(3)
-                        .foregroundStyle(.white.opacity(0.75))
-                    HStack(spacing: 4) {
-                        Text(m.name.uppercased() + " · \(String(m.year))")
-                        Image(systemName: "rotate.3d")
-                    }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("SPINDLE \(m.code)")
+                    .font(.system(size: 12, weight: .black)).tracking(3)
+                    .foregroundStyle(.white.opacity(0.75))
+                Text(m.name.uppercased() + " · \(String(m.year))")
                     .font(.system(size: 9, weight: .semibold)).tracking(1.5)
                     .foregroundStyle(.white.opacity(0.4))
-                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(m.name): look at it in 3D")
+            .accessibilityElement(children: .combine)
             Spacer()
-            RoundIcon(symbol: spatial ? "rectangle" : "rotate.3d", label: spatial ? "Flat face" : "Turn it round in 3D") { setSpatial(!spatial) }
             if let showTapes { RoundIcon(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
             RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
         }
@@ -189,13 +178,6 @@ struct PhotoFace: View {
             .rotationEffect(.degrees(plan.rotated ? -90 : 0))
             .frame(width: plan.plate.width, height: plan.plate.height)
             .shadow(color: .black.opacity(0.6), radius: 18, y: 12)
-            // Two fingers on the machine pick it up: pinch out or twist to turn it in 3D.
-            .simultaneousGesture(MagnifyGesture().onEnded { v in
-                if v.magnification > 1.12 { setSpatial(true) }
-            })
-            .simultaneousGesture(RotateGesture().onEnded { v in
-                if abs(v.rotation.degrees) > 12 { setSpatial(true) }
-            })
     }
 }
 

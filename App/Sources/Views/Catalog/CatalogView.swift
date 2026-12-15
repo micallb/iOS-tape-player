@@ -5,16 +5,19 @@ enum BrowserMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var symbol: String {
         switch self {
-        case .rack: "books.vertical"
+        case .rack: "shippingbox"
         case .cases: "square.stack.3d.down.right"
         case .list: "list.bullet"
         case .now: "music.note.list"
         case .booklet: "book.pages"
         }
     }
+    /// The views offered beside each other. The crate is one of them, however it's drawn:
+    /// top-down or in 3D is a choice in Settings, not a button here.
+    static let offered: [BrowserMode] = [.rack, .list, .now, .booklet]
     var name: String {
         switch self {
-        case .rack: "Rack"
+        case .rack: "Crate"
         case .cases: "Crate"
         case .list: "List"
         case .now: "Songs on the tape in the deck"
@@ -110,6 +113,7 @@ struct CatalogView: View {
     var studio = false
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
+    @Environment(AppSettings.self) var settings
     @AppStorage("browserMode") var mode: BrowserMode = .rack
     @AppStorage("tapeSort") var sort: TapeSort = .shelf
     @AppStorage("tapeSortReversed") var sortReversed = false
@@ -161,10 +165,10 @@ struct CatalogView: View {
                         emptyPodcasts
                     } else {
                         switch mode {
-                        case .rack:
-                            TapeRack(tapes: filtered, focused: $focused, actions: actions)
-                        case .cases:
-                            if filtered.isEmpty {
+                        case .rack, .cases:
+                            if settings.crateStyle == .topDown {
+                                TapeRack(tapes: filtered, focused: $focused, actions: actions)
+                            } else if filtered.isEmpty {
                                 NewTapeCard { showNew = true }
                                     .frame(width: 180, height: 280)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -235,7 +239,11 @@ struct CatalogView: View {
         } message: {
             Text("The audio files stay in your library.")
         }
-        .onAppear { if focused == nil { focused = deck.tape?.id ?? library.tapes.first?.id } }
+        .onAppear {
+            if focused == nil { focused = deck.tape?.id ?? library.tapes.first?.id }
+            // The 3D crate used to be its own button; it's the crate now, drawn as Settings say.
+            if mode == .cases { mode = .rack }
+        }
     }
 
     private var actions: TapeActions {
@@ -344,12 +352,12 @@ struct CatalogView: View {
             .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.1)))
             Picker("View", selection: $mode) {
-                ForEach(BrowserMode.allCases) { m in
+                ForEach(BrowserMode.offered) { m in
                     Image(systemName: m.symbol).tag(m).accessibilityLabel(m.name)
                 }
             }
             .pickerStyle(.segmented)
-            .frame(width: 210)
+            .frame(width: 172)
             Menu {
                 Picker("Sort by", selection: $sort) {
                     ForEach(TapeSort.allCases) { o in
@@ -723,27 +731,55 @@ enum SpineEdge {
 }
 
 /// Moulded black plastic of the rack, with a faint sheen.
+/// The same pine boards as the 3D crate, seen from straight above.
+private enum CrateWood {
+    static let across = Objects3D.woodImage
+    static let along = Objects3D.rotatedClockwise(Objects3D.woodImage) ?? Objects3D.woodImage
+}
+
+/// Looking down into the crate: its side boards, and the shadowy floor between them that
+/// the cases stand on, spines up.
 private struct RackBody: View {
     var body: some View {
         ZStack {
-            Color(white: 0.07)
-            LinearGradient(colors: [.white.opacity(0.06), .clear, .white.opacity(0.04)], startPoint: .leading, endPoint: .trailing)
-            HStack {
-                LinearGradient(colors: [Color(white: 0.2), Color(white: 0.05)], startPoint: .leading, endPoint: .trailing).frame(width: 8)
-                Spacer()
-                LinearGradient(colors: [Color(white: 0.05), Color(white: 0.18)], startPoint: .leading, endPoint: .trailing).frame(width: 8)
+            Color(red: 0.06, green: 0.05, blue: 0.045)
+            LinearGradient(colors: [.white.opacity(0.05), .clear, .white.opacity(0.03)], startPoint: .leading, endPoint: .trailing)
+            HStack(spacing: 0) {
+                board(light: .leading)
+                // The board's shadow falling into the crate.
+                LinearGradient(colors: [.black.opacity(0.6), .clear], startPoint: .leading, endPoint: .trailing).frame(width: 12)
+                Spacer(minLength: 0)
+                LinearGradient(colors: [.clear, .black.opacity(0.45)], startPoint: .leading, endPoint: .trailing).frame(width: 12)
+                board(light: .trailing)
             }
         }
-        .grain(0.12)
+        .grain(0.1)
+    }
+
+    private func board(light edge: HorizontalEdge) -> some View {
+        Image(uiImage: CrateWood.along)
+            .resizable(resizingMode: .tile)
+            .frame(width: 10)
+            .overlay(
+                // Top face of the board: a lit outer edge, the inner arris in shade.
+                LinearGradient(colors: edge == .leading ? [.white.opacity(0.22), .clear, .black.opacity(0.35)]
+                                                         : [.black.opacity(0.35), .clear, .white.opacity(0.16)],
+                               startPoint: .leading, endPoint: .trailing)
+            )
     }
 }
 
+/// An end board of the crate, from above: its top face, grain running across.
 private struct RackCap: View {
     var body: some View {
-        RoundedRectangle(cornerRadius: 4)
-            .fill(LinearGradient(colors: [Color(white: 0.24), Color(white: 0.06)], startPoint: .top, endPoint: .bottom))
-            .frame(height: 14)
-            .padding(.horizontal, -6)
+        Image(uiImage: CrateWood.across)
+            .resizable(resizingMode: .tile)
+            .frame(height: 16)
+            .overlay(
+                LinearGradient(colors: [.white.opacity(0.2), .clear, .black.opacity(0.3)], startPoint: .top, endPoint: .bottom)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 2.5))
+            .overlay(RoundedRectangle(cornerRadius: 2.5).strokeBorder(.black.opacity(0.35), lineWidth: 0.75))
             .shadow(color: .black.opacity(0.6), radius: 6, y: 4)
     }
 }

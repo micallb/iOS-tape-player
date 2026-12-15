@@ -12,6 +12,22 @@ final class AudioShared {
     private let lock = NSLock()
     private var levelL: Float = 0
     private var levelR: Float = 0
+    /// Loudest sample out of the recording itself (before volume), since it last started.
+    private var music: Float = 0
+    private var musicBuffers = 0
+
+    func heard(_ peak: Float) {
+        lock.lock(); music = max(music, peak); musicBuffers += 1; lock.unlock()
+    }
+
+    func resetMusic() {
+        lock.lock(); music = 0; musicBuffers = 0; lock.unlock()
+    }
+
+    func musicHeard() -> (peak: Float, buffers: Int) {
+        lock.lock(); defer { lock.unlock() }
+        return (music, musicBuffers)
+    }
 
     func setLevels(_ l: Float, _ r: Float) {
         lock.lock(); levelL = l; levelR = r; lock.unlock()
@@ -24,7 +40,11 @@ final class AudioShared {
 }
 
 /// Plays imported audio files through a tape-emulation chain:
-/// player → varispeed (wow & flutter, cue) → EQ (tape formulation) → mixer ← hiss
+/// player → adapter → varispeed (wow & flutter, cue) → EQ (tape formulation) → mixer ← hiss
+///
+/// Recordings come in every shape (podcasts are often mono, 22 or 48 kHz). The adapter is
+/// a mixer, so it converts whatever the player gives it; everything after it runs at one
+/// fixed stereo 44.1 kHz and is never rewired.
 final class FileTapeBackend: TapeBackend {
     var onMusicFinished: (() -> Void)?
     var onExternalPause: (() -> Void)?
@@ -33,6 +53,7 @@ final class FileTapeBackend: TapeBackend {
     private let library: TapeLibrary
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
+    private let adapter = AVAudioMixerNode()
     private let varispeed = AVAudioUnitVarispeed()
     private let eq = AVAudioUnitEQ(numberOfBands: 3)
     private let shared = AudioShared()
@@ -54,6 +75,7 @@ final class FileTapeBackend: TapeBackend {
     init(library: TapeLibrary) {
         self.library = library
         engine.attach(player)
+        engine.attach(adapter)
         engine.attach(varispeed)
         engine.attach(eq)
         let stereo = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
@@ -61,8 +83,12 @@ final class FileTapeBackend: TapeBackend {
         hissNode = hiss
         engine.attach(hiss)
         engine.connect(hiss, to: engine.mainMixerNode, format: stereo)
-        connectChain(stereo)
+        engine.connect(adapter, to: varispeed, fromBus: 0, toBus: 0, format: stereo)
+        engine.connect(varispeed, to: eq, fromBus: 0, toBus: 0, format: stereo)
+        engine.connect(eq, to: engine.mainMixerNode, fromBus: 0, toBus: 0, format: stereo)
+        connectPlayer(stereo)
         installMeter()
+        installMusicCheck()
         engine.prepare()
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
@@ -74,6 +100,7 @@ final class FileTapeBackend: TapeBackend {
     deinit {
         if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
         engine.mainMixerNode.removeTap(onBus: 0)
+        adapter.removeTap(onBus: 0)
         engine.stop()
     }
 
@@ -107,11 +134,29 @@ final class FileTapeBackend: TapeBackend {
         }
     }
 
-    private func connectChain(_ format: AVAudioFormat) {
-        engine.connect(player, to: varispeed, format: format)
-        engine.connect(varispeed, to: eq, format: format)
-        engine.connect(eq, to: engine.mainMixerNode, format: format)
+    /// The player feeds the adapter in the recording's own format.
+    private func connectPlayer(_ format: AVAudioFormat) {
+        engine.disconnectNodeOutput(player)
+        engine.connect(player, to: adapter, fromBus: 0, toBus: 0, format: format)
+        adapter.outputVolume = 1
+        player.volume = 1
         connectedFormat = format
+    }
+
+    /// Listens to what comes out of the recording, before any volume, to tell
+    /// "the file is silent" apart from "the volume is down".
+    private func installMusicCheck() {
+        let s = shared
+        adapter.installTap(onBus: 0, bufferSize: 2048, format: nil) { buffer, _ in
+            guard let data = buffer.floatChannelData else { return }
+            let n = Int(buffer.frameLength)
+            var peak: Float = 0
+            for c in 0..<Int(buffer.format.channelCount) {
+                let p = data[c]
+                for i in stride(from: 0, to: n, by: 4) { peak = max(peak, abs(p[i])) }
+            }
+            s.heard(peak)
+        }
     }
 
     private func installMeter() {
@@ -173,6 +218,7 @@ final class FileTapeBackend: TapeBackend {
         player.stop()
         isPlaying = false
         files = [:]
+        restarts = 0
         urls = tracks.map { library.fileURL(for: $0) }
         durations = tracks.indices.map { i in
             if let f = file(i) { return Double(f.length) / f.processingFormat.sampleRate }
@@ -250,10 +296,10 @@ final class FileTapeBackend: TapeBackend {
         if let connectedFormat, same(connectedFormat, format) {
             // keep the graph
         } else {
-            let wasRunning = engine.isRunning
-            if wasRunning { engine.stop() }
-            connectChain(format)
+            if engine.isRunning { engine.stop() }
+            connectPlayer(format)
         }
+        playFormat = format
         let sr = format.sampleRate
         guard sr > 0, offset.isFinite else { pausedAt = t; return }
         let startFrame = min(AVAudioFramePosition(offset * sr), max(0, first.length - 1))
@@ -270,6 +316,41 @@ final class FileTapeBackend: TapeBackend {
         lastScheduled = j - 1
         player.play()
         isPlaying = true
+        shared.resetMusic()
+        playingSince = Date()
+        checkedThisPlay = false
+    }
+
+    private var playFormat: AVAudioFormat?
+    private var playingSince: Date?
+    private var checkedThisPlay = false
+    private var volume: Float = 1
+    private var restarts = 0
+
+    /// A few seconds into playing, check sound is really coming out, and say why if not.
+    private func checkSound() {
+        guard isPlaying, !checkedThisPlay, let since = playingSince, Date().timeIntervalSince(since) > 4 else { return }
+        checkedThisPlay = true
+        let (peak, buffers) = shared.musicHeard()
+        let fmt = playFormat.map { "\(Int($0.sampleRate / 1000)) kHz, \($0.channelCount == 1 ? "mono" : "\($0.channelCount) ch")" } ?? "?"
+        if !engine.isRunning {
+            startEngine()
+            report("The tape player's audio had stopped; started it again")
+        } else if buffers == 0 && restarts < 1 {
+            // Nothing even reached the adapter: rebuild the player's link and go again.
+            restarts += 1
+            let pos = position
+            engine.stop()
+            connectedFormat = nil
+            play(at: pos)
+            report("The tape wasn't sounding (\(fmt)); restarted it")
+        } else if buffers == 0 {
+            report("No sound reaches the tape player (\(fmt))")
+        } else if peak < 0.0005 {
+            report("The recording is silent here (\(fmt))")
+        } else if volume < 0.05 {
+            report("The tape volume is turned all the way down")
+        }
     }
 
     private func frames(_ n: AVAudioFramePosition) -> AVAudioFrameCount {
@@ -319,6 +400,7 @@ final class FileTapeBackend: TapeBackend {
     }
 
     func setVolume(_ volume: Float) {
+        self.volume = volume
         engine.mainMixerNode.outputVolume = volume
     }
 
@@ -345,6 +427,7 @@ final class FileTapeBackend: TapeBackend {
     func levels() -> (Float, Float)? { shared.levels() }
 
     func tick() {
+        checkSound()
         // Let the engine sleep when nothing is audible, to save battery.
         if !isPlaying, shared.hissTarget == 0, shared.hissAmp < 0.0005, engine.isRunning {
             idleFrames += 1

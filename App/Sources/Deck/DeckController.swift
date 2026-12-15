@@ -186,6 +186,11 @@ final class DeckController {
         backend?.setVolume(Float(settings.volume))
     }
 
+    /// Dip the music for a moment (talk-over), without touching the saved volume.
+    func duck(_ on: Bool) {
+        backend?.setVolume(Float(settings.volume * (on ? 0.25 : 1)))
+    }
+
     // MARK: keys
 
     func pressPlay() {

@@ -965,7 +965,8 @@ final class FittingSCNView: SCNView {
 struct PlayerSpace: View {
     let model: PlayerModel
     var onEmptyWindow: () -> Void = {}
-    var onDone: () -> Void = {}
+    /// A way back to the flat face, where there is one to offer.
+    var onDone: (() -> Void)?
     @Environment(DeckController.self) private var deck
     @Environment(TapeLibrary.self) private var library
     @State private var rig: PlayerRig?
@@ -993,8 +994,10 @@ struct PlayerSpace: View {
                 Spacer(minLength: 4)
                 Button { resets += 1 } label: { Image(systemName: "scope") }
                     .accessibilityLabel("Face on")
-                Button { onDone() } label: { Label("Flat", systemImage: "rectangle") }
-                    .accessibilityLabel("Back to the flat face")
+                if let onDone {
+                    Button { onDone() } label: { Label("Flat", systemImage: "rectangle") }
+                        .accessibilityLabel("Back to the flat face")
+                }
             }
             .font(.footnote.weight(.semibold))
             .buttonStyle(.bordered)

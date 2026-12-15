@@ -335,7 +335,7 @@ private struct MeterBridge: View {
 private struct HotlineButton: View {
     @Environment(DeckController.self) var deck
     @Environment(AppSettings.self) var settings
-    @State var held: Double?
+    @State var held = false
 
     var body: some View {
         let accent = settings.player.accent
@@ -345,18 +345,20 @@ private struct HotlineButton: View {
             .overlay(Circle().strokeBorder(.black.opacity(0.4), lineWidth: 1))
             .overlay(Text("HOT\nLINE").font(.system(size: 6.5, weight: .black)).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.9)))
             .frame(width: 38, height: 38)
-            .scaleEffect(held == nil ? 1 : 0.92)
-            .shadow(color: .black.opacity(0.45), radius: held == nil ? 3 : 1, y: held == nil ? 3 : 1)
+            .scaleEffect(held ? 0.92 : 1)
+            .shadow(color: .black.opacity(0.45), radius: held ? 1 : 3, y: held ? 1 : 3)
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { _ in
-                    guard held == nil else { return }
-                    held = settings.volume
-                    deck.setVolume(settings.volume * 0.25)
+                    guard !held else { return }
+                    held = true
+                    deck.duck(true)
                 }
                 .onEnded { _ in
-                    if let v = held { deck.setVolume(v) }
-                    held = nil
+                    held = false
+                    deck.duck(false)
                 })
+            // The dip is never saved, and never outlives the button.
+            .onDisappear { if held { held = false; deck.duck(false) } }
             .accessibilityLabel("Hotline: hold to talk over the music")
     }
 }
