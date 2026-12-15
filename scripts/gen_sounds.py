@@ -343,51 +343,72 @@ def release(n, at, amp=1.0, plate=True):
     return x
 
 
+# --- The keys: early-Walkman style -------------------------------------------------
+# On those little players a key is a light aluminium cap on a short lever, and what you
+# hear is a snap-action switch: a steel leaf spring flips over centre and the latch drops
+# in, "tik-tak", two dry, bright ticks a few milliseconds apart. Letting a key go is the
+# same in reverse. There's hardly any thump: the whole machine is the size of a cassette
+# box and in your hand.
+
+# The leaf spring and latch: tiny steel, stopped dead against plastic.
+LEAF = [(4700, 0.0035, 1.0), (6900, 0.0025, 0.8), (9300, 0.0018, 0.55), (12100, 0.0012, 0.3)]
+# The small aluminium case the switch is screwed into.
+CASE = [(1850, 0.007, 0.45), (2750, 0.006, 0.55), (3900, 0.005, 0.5), (5600, 0.004, 0.35)]
+# The key's own cap and lever.
+CAP = [(1300, 0.004, 0.5), (2300, 0.003, 0.6), (3500, 0.0025, 0.45)]
+
+
+def tick(n, at, amp=1.0, bright=1.0):
+    """One snap of the switch: a hard contact ringing the leaf, the case and the cap."""
+    hit = impulse(n, at, amp, 0.09 / bright)
+    x = resonators(hit, LEAF) * 0.4 * bright + resonators(hit, CASE) * 1.5 + resonators(hit, CAP) * 1.2
+    x += snap(n, at, 0.3 * amp, 0.22, 2000, 12000) + contact(hit, 0.35)
+    # Heard through the cap and the case, not off bare steel: the very top is softened.
+    lb, la = signal.butter(1, 4200 / (SR / 2))
+    return 0.35 * x + 0.65 * signal.lfilter(lb, la, x) * 1.6
+
+
 def key_down():
-    n = int(0.3 * SR)
-    return finish(punch(close_room(press(n, 0.002), 0.14)), 0.95)
+    # Over centre ("tik"), then the latch drops in and the lever bottoms ("tak").
+    n = int(0.09 * SR)
+    x = resonators(friction(n, 0.0, 0.006, lambda u: 0.5, 0.12), CAP) * 0.3   # finger rolls onto it
+    x += tick(n, 0.007, 1.0, 1.0)
+    x += tick(n, 0.0135, 0.62, 0.8)
+    x += resonators(impulse(n, 0.0145, 0.25, 0.4), CASE) * 0.5               # lever on its stop
+    return finish(close_room(x, 0.05), 0.9)
 
 
 def key_up():
-    n = int(0.26 * SR)
-    return finish(punch(close_room(release(n, 0.002), 0.14), 2.0), 0.78)
+    # The latch lets go ("tk") and the key flies up against its stop ("tik").
+    n = int(0.07 * SR)
+    x = tick(n, 0.003, 0.55, 0.85)
+    x += tick(n, 0.0105, 0.85, 1.15)
+    return finish(close_room(x, 0.05), 0.72)
 
 
 def stop():
-    # STOP: pushed down, it trips the latch plate, the latched key fires up, heads crash back.
-    n = int(0.36 * SR)
-    x = resonators(impulse(n, 0.002, 0.15, 0.5), KEY) * 0.5
-    t = travel(n, 0.004, 0.024, 0.4)
-    x += resonators(t, KEY) * 0.5 + resonators(t, LATCH_STEEL) * 0.2 + twang(t * 0.25, SPRING_IR_SMALL)
-    bottom = impulse(n, 0.028, 0.9, 0.15)
-    x += resonators(bottom, KEY) + resonators(bottom, LATCH_STEEL) * 0.9 + snap(n, 0.028, 0.5, 0.5)
-    x += thud(n, 0.028, 0.5, 120)
-    x += release(n, 0.038, 1.0)
-    # STOP's own spring brings it back up once the finger lifts.
-    x += release(n, 0.2, 0.35, plate=False)
-    return finish(punch(close_room(x, 0.14)), 0.95)
+    # STOP: its own switch snaps, trips the latch, and the latched key pops up.
+    n = int(0.12 * SR)
+    x = resonators(friction(n, 0.0, 0.006, lambda u: 0.5, 0.12), CAP) * 0.3
+    x += tick(n, 0.007, 1.0, 1.0)            # STOP over centre
+    x += tick(n, 0.0125, 0.55, 0.75)         # latch tripped
+    x += tick(n, 0.0205, 0.8, 1.15)          # the latched key hits its top stop
+    x += tick(n, 0.072, 0.35, 1.0)           # STOP itself springs back up when you let go
+    return finish(close_room(x, 0.05), 0.9)
 
 
 def pause():
-    # The pause lever: its own over-centre spring throws it across with a snap.
-    n = int(0.2 * SR)
-    t = travel(n, 0.002, 0.014, 0.3)
-    x = resonators(t, KEY) * 0.4 + twang(t * 0.3, SPRING_IR_SMALL)
-    hit = impulse(n, 0.016, 0.9, 0.12)
-    x += resonators(hit, LATCH_STEEL) * 1.2 + resonators(hit, KEY) * 0.6 + snap(n, 0.016, 0.55, 0.4)
-    x += twang(hit, SPRING_IR_SMALL) * 0.6 + thud(n, 0.016, 0.35, 130, 0.02)
-    x += resonators(impulse(n, 0.027, 0.35, 0.2), KEY) * 0.7 + snap(n, 0.027, 0.15, 0.3)
-    return finish(punch(close_room(x, 0.12), 2.0), 0.7)
+    # A little slide-switch, flicked across: one snap and its echo off the far stop.
+    n = int(0.06 * SR)
+    x = tick(n, 0.003, 1.0, 1.1) + tick(n, 0.0085, 0.35, 0.8)
+    return finish(close_room(x, 0.04), 0.62)
 
 
 def click():
-    # A small steel detent: a selector or switch stepping one notch.
-    n = int(0.08 * SR)
-    hit = impulse(n, 0.002, 1.0, 0.1)
-    x = resonators(hit, LATCH_STEEL) * 0.9 + resonators(hit, KEY) * 0.3 + snap(n, 0.002, 0.6, 0.3, 1500, 14000)
-    x += twang(hit, SPRING_IR_SMALL) * 0.15
-    x += resonators(impulse(n, 0.008, 0.25, 0.15), LATCH_STEEL) * 0.5
-    return finish(punch(close_room(x, 0.08), 1.8), 0.5)
+    # A detent stepping one notch.
+    n = int(0.04 * SR)
+    x = tick(n, 0.002, 1.0, 1.0)
+    return finish(close_room(x, 0.04), 0.45)
 
 
 def flip():
@@ -407,30 +428,22 @@ def flip():
 
 
 def autostop():
-    # End of the tape: the tape goes tight, the take-up stalls, the auto-stop trips with a
-    # heavy thunk and fires the PLAY key back up.
-    n = int(0.38 * SR)
-    stall = friction(n, 0.0, 0.03, lambda u: 1 - u, 0.25)
-    x = resonators(stall, PLATE_STEEL) * 0.3
-    trip = impulse(n, 0.03, 1.0, 0.6)
-    x += resonators(trip, CHASSIS) * 1.1 + resonators(trip, PLATE_STEEL) * 0.8 + thud(n, 0.03, 1.0, 80, 0.045)
-    x += snap(n, 0.03, 0.25, 0.6, 400, 5000)
-    x += release(n, 0.045, 1.0)
-    return finish(punch(close_room(x, 0.14)), 0.9)
+    # End of the tape: the tape pulls tight, the auto-stop lever trips, PLAY pops up.
+    n = int(0.12 * SR)
+    stall = friction(n, 0.0, 0.025, lambda u: 1 - u, 0.15)
+    x = resonators(stall, CASE) * 0.4
+    x += tick(n, 0.028, 0.7, 0.8) + tick(n, 0.034, 0.5, 0.75)
+    x += tick(n, 0.043, 0.9, 1.15)
+    return finish(close_room(x, 0.05), 0.85)
 
 
 def reverse():
-    # Auto-reverse: a solenoid slams in and the head block swings over to the other track.
-    n = int(0.3 * SR)
-    pull = impulse(n, 0.002, 1.0, 0.7)
-    x = resonators(pull, CHASSIS) + resonators(pull, PLATE_STEEL) * 0.9 + thud(n, 0.002, 0.9, 100)
-    x += snap(n, 0.002, 0.3, 0.8, 300, 4000) + twang(pull, SPRING_IR) * 0.4
-    turn = travel(n, 0.01, 0.035, 0.3)
-    x += resonators(turn, LATCH_STEEL) * 0.35
-    seat = impulse(n, 0.048, 0.9, 0.15)
-    x += resonators(seat, LATCH_STEEL) * 1.1 + resonators(seat, PLATE_STEEL) * 0.5 + snap(n, 0.048, 0.45, 0.45)
-    x += resonators(impulse(n, 0.054, 0.25, 0.2), LATCH_STEEL) * 0.6
-    return finish(punch(close_room(x, 0.12)), 0.85)
+    # Auto-reverse: a little solenoid snaps in and the head turns over to the other track.
+    n = int(0.11 * SR)
+    x = tick(n, 0.003, 0.8, 0.8) + resonators(impulse(n, 0.003, 0.5, 0.5), CASE) * 0.6
+    x += resonators(friction(n, 0.008, 0.025, lambda u: 0.6, 0.15), CASE) * 0.3
+    x += tick(n, 0.036, 0.9, 1.0) + tick(n, 0.041, 0.3, 0.8)
+    return finish(close_room(x, 0.05), 0.75)
 
 
 def loop_crossfade(x, fade=0.25):
