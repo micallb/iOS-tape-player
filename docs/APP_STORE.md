@@ -10,6 +10,7 @@ and its work comes into this branch by merging. Nothing about the SideStore buil
 |---|---|---|
 | Project | `xcodegen generate` (`project.yml`) | `xcodegen generate --spec appstore.yml` (`project.yml` plus the App Store settings on top) |
 | Code | the same | the same, compiled with `APPSTORE` set (no code needs it today) |
+| Devices | iPhone and iPad | **iPhone only** (`TARGETED_DEVICE_FAMILY` 1, set in `appstore.yml`) |
 | Only in this build | – | `appstore.yml`, `AppStore/` (privacy manifest, export options), the `appstore.yml` workflow |
 | CI | `build.yml`: unsigned IPA, SideStore source | `appstore.yml`: compile check and unsigned IPA on every push; TestFlight upload from this branch once the keys are set |
 
@@ -75,7 +76,8 @@ What this branch adds:
 * Recording podcast episodes from their public RSS feeds, internet radio, MusicBrainz /
   Cover Art Archive (with an honest User-Agent), the ChatGPT hand-off by clipboard,
   alternate icons, background audio, file sharing.
-* No third-party SDKs, no accounts, no in-app purchases, no tracking.
+* No third-party SDKs, no accounts, no tracking. The only in-app purchases are the optional
+  consumable tips described below.
 
 ### Judgement calls to know about
 
@@ -90,14 +92,39 @@ What this branch adds:
   notes below explain it.
 * **The name "Spindle"** must be free on the App Store. App Store Connect tells you when
   you create the app record.
-* **App Store builds need a released Xcode/SDK**, not a beta. The workflow uses the
-  newest Xcode 27 on the runner.
+* **App Store builds need a released Xcode/SDK**, not a beta. The workflow takes the
+  newest Xcode 27 on the runner that isn't a beta or release candidate, insists on the
+  iOS 27.1 SDK or newer (the iPhone Duo's full inner screen needs it), and checks the
+  built app says so.
+* **The ChatGPT "Imagine" hand-off** asks for an *original* cassette design in the style
+  of the album's year, genre and scene: no real label, band or Dolby logos or marks, and
+  no copy of an existing cassette's artwork. The listener's own album art is the only
+  picture on it.
+
+## Devices: iPhone only, made for the iPhone Duo
+
+Apple has no way to offer an app on one iPhone model only: there's no device capability
+for a foldable or for the Duo, and a Duo app is "still an iPhone app". So the App Store
+build is **iPhone only** and runs on every iPhone with iOS 17 or later: the cover
+screen and ordinary iPhones get the pocket player, the Duo's inner screen gets the
+studio deck. iPads can still run it as an iPhone app, as with any iPhone-only app.
+Choose this before the first release: an update can't take away a device family the
+app already shipped for. The SideStore build stays universal.
+
+In the store listing, say Spindle is *designed for* iPhone Duo, not that it's only for
+it. Screenshots: the 6.9" iPhone size is required. No iPad screenshots are needed.
+
+On the closed Duo, the front camera covers part of the cover screen. The player is drawn
+edge to edge there, so its header reads the system's occlusion regions (iOS 27.1) and
+steps its buttons clear of the camera. Pocket mode dims the screen the player is on,
+never "the main screen", which is ambiguous on a phone with two displays.
 
 ## Testing: what you can do for free and what needs the $99
 
-**You don't have to pay to start.** Every push to this branch builds the App Store
-edition unsigned, and the run keeps it as an artifact (`Spindle-AppStore-unsigned`, on
-the run's page under Actions). Unzip it and install the `.ipa` with SideStore as you do
+**You don't have to pay to start.** Every push to this branch (and to a release-candidate
+branch listed in the workflow) builds the App Store edition unsigned, and the run keeps
+it for 14 days as an artifact (`Spindle-AppStore-unsigned`, on the run's page under
+Actions; you need to be signed in to GitHub to download it). Unzip it and install the `.ipa` with SideStore as you do
 now. Since the code is the same as the SideStore build, though, your normal SideStore
 copy already tests nearly everything.
 
@@ -137,8 +164,15 @@ signing; revoke old ones now and then.
 
 ## The tip jar (in-app purchases)
 
-Settings › *Keep the reels turning* shows four consumable tips once App Store Connect
-has them. Until then the section stays hidden, so nothing breaks before you set it up.
+Settings › *Keep the reels turning* shows four **consumable** tips once App Store Connect
+has them. A tip unlocks nothing: every feature is free whether you tip or not, and the
+section says so. Until the products exist (and in the SideStore build, which has no App
+Store) the section stays hidden, so nothing breaks before you set it up.
+
+How it works: StoreKit 2. Each purchase is verified and finished at once; a tip that
+completes later (Ask to Buy, an interrupted purchase) is picked up and finished at the
+next launch. Consumables need no "Restore Purchases" button. The only thing kept is a
+count of tips given on this iPhone, for the thank-you line.
 
 1. **App Store Connect › Business** (Agreements, Tax and Banking): accept the **Paid
    Apps Agreement** and fill in bank and tax details. In-app purchases don't work, not
@@ -172,7 +206,8 @@ all come across.
 
 App Store Connect needs, besides the build: screenshots (from the Duo or the
 simulator), a description, a support URL, a **privacy policy URL**, and the age rating
-questionnaire. Under App Privacy, answer **"No, we do not collect data"**.
+questionnaire. Under App Privacy, answer **"No, we do not collect data"**
+(tips are processed by Apple; Spindle never sees payment details).
 
 **Privacy policy** (host it anywhere public, e.g. GitHub Pages):
 
@@ -193,6 +228,14 @@ questionnaire. Under App Privacy, answer **"No, we do not collect data"**.
 > recorded from public RSS feeds, and internet radio stations the user adds by address.
 > NSAllowsArbitraryLoads is set because many internet radio streams and podcast feeds
 > are served over plain HTTP. Background audio keeps the tape or radio playing with the
-> screen off. The tips in Settings are optional consumable purchases that unlock nothing.
+> screen off. The tips in Settings (Keep the reels turning) are optional consumable purchases
+> that unlock nothing; every feature is available without them.
 > To try it without signing in to anything: open the tape shelf, insert the demo tape and
 > press PLAY.
+
+## Release 1.0: what's left for 1.1
+
+Deliberately not in 1.0, to keep the release small: resuming the tape by itself after an
+interruption ends (a call, Siri), rebuilding audio after a media-services reset, and
+refusing links inside a backup file when restoring it. None of these is a crash or a
+review problem.
