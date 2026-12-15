@@ -5,11 +5,37 @@ import SwiftUI
 /// own kind of display (a printed dial behind glass, a glowing VFD or a grey LCD).
 struct SourceStrip: View {
     var style: DisplayKind = .maskingTape
+    /// Standing on its own under a photographed machine: give it a plate of the machine's
+    /// own metal to sit in, so it reads as part of the player, not a label on the table.
+    var plate = false
     @Environment(DeckController.self) var deck
+    @Environment(AppSettings.self) var settings
 
     var body: some View {
-        HStack(spacing: 6) {
+        Group {
+            if plate {
+                GeometryReader { geo in
+                    row(counter: geo.size.width > 380)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .background(StripPlate())
+                }
+            } else {
+                row(counter: false)
+            }
+        }
+        .animation(.easeInOut(duration: 0.22), value: deck.radio.isOn)
+    }
+
+    private func row(counter: Bool) -> some View {
+        HStack(spacing: 8) {
             FunctionSwitch(style: style)
+            // The tape counter, where there's room for it beside the window.
+            if counter && !deck.radio.isOn {
+                TapeCounter().scaleEffect(0.78).frame(width: 62)
+                    .transition(.opacity)
+            }
             if deck.radio.isOn {
                 TunerDial(style: style)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)), removal: .opacity))
@@ -18,7 +44,23 @@ struct SourceStrip: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.22), value: deck.radio.isOn)
+    }
+}
+
+/// A small plate of the player's own metal, darkened like its anodised trim, with a
+/// bevelled edge.
+private struct StripPlate: View {
+    @Environment(AppSettings.self) var settings
+
+    var body: some View {
+        let m = settings.player
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        BodySurface(material: m.material, color: m.body, skin: m.bodySkinName)
+            .overlay(Color.black.opacity(m.isDark ? 0.25 : 0.55))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.4), .white.opacity(0.05), .black.opacity(0.5)],
+                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
+            .shadow(color: .black.opacity(0.55), radius: 6, y: 4)
     }
 }
 

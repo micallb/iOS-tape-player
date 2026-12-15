@@ -1,3 +1,4 @@
+import SwiftUI
 import Foundation
 import MediaPlayer
 import StoreKit
@@ -14,6 +15,7 @@ enum AppleMusicCatalog {
         let trackCount: Int
         let year: String?
         let artworkURL: URL?
+        var rating: Rating = .plain
     }
 
     struct Song: Identifiable, Hashable {
@@ -24,6 +26,7 @@ enum AppleMusicCatalog {
         let albumID: Int
         let artworkURL: URL?
         var duration: Double = 180
+        var rating: Rating = .plain
 
         /// The song as it goes on a tape: streamed by its catalogue ID.
         var track: TrackRef {
@@ -80,6 +83,8 @@ enum AppleMusicCatalog {
         let releaseDate: String?
         let artworkUrl100: String?
         let isStreamable: Bool?
+        let collectionExplicitness: String?
+        let trackExplicitness: String?
     }
 
     private static func get(_ path: String, _ query: [String: String]) async -> [Item] {
@@ -100,7 +105,7 @@ enum AppleMusicCatalog {
     }
 
     @MainActor
-    static func search(_ term: String) async -> (albums: [Album], songs: [Song]) {
+    static func search(_ term: String, prefer: VersionPreference = .explicit) async -> (albums: [Album], songs: [Song]) {
         let q = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return ([], []) }
         let country = await storefront()
@@ -110,30 +115,56 @@ enum AppleMusicCatalog {
         let albums = albumItems.compactMap { i -> Album? in
             guard let id = i.collectionId, let title = i.collectionName else { return nil }
             return Album(id: id, title: title, artist: i.artistName ?? "", trackCount: i.trackCount ?? 0,
-                         year: i.releaseDate.map { String($0.prefix(4)) }, artworkURL: art(i.artworkUrl100, size: 120))
+                         year: i.releaseDate.map { String($0.prefix(4)) }, artworkURL: art(i.artworkUrl100, size: 120),
+                         rating: Rating(i.collectionExplicitness))
         }
-        let songs = songItems.compactMap { i -> Song? in
-            guard let id = i.trackId, let title = i.trackName, let album = i.collectionId else { return nil }
-            return Song(id: id, title: title, artist: i.artistName ?? "", album: i.collectionName ?? "",
-                        albumID: album, artworkURL: art(i.artworkUrl100, size: 120),
-                        duration: max(1, (i.trackTimeMillis ?? 180_000) / 1000))
+        let songs = songItems.compactMap(song)
+        return (choose(albums, prefer, key: { "\(plainTitle($0.title))|\($0.artist.lowercased())" }),
+                choose(songs, prefer, key: { "\(plainTitle($0.title))|\($0.artist.lowercased())|\(plainTitle($0.album))" }))
+    }
+
+    private static func song(_ i: Item) -> Song? {
+        guard let id = i.trackId, let title = i.trackName, let album = i.collectionId else { return nil }
+        return Song(id: id, title: title, artist: i.artistName ?? "", album: i.collectionName ?? "",
+                    albumID: album, artworkURL: art(i.artworkUrl100, size: 120),
+                    duration: max(1, (i.trackTimeMillis ?? 180_000) / 1000),
+                    rating: Rating(i.trackExplicitness))
+    }
+
+    /// Explicit and clean editions of the same record come back side by side: keep the one
+    /// you prefer where there's a choice (or both, each marked, to pick yourself).
+    private static func choose<T>(_ items: [T], _ prefer: VersionPreference, key: (T) -> String) -> [T]
+        where T: Identifiable, T: RatedItem {
+        guard prefer != .both else { return items }
+        var ratings: [String: Set<Rating>] = [:]
+        for i in items { ratings[key(i), default: []].insert(i.rating) }
+        return items.filter { i in
+            let here = ratings[key(i)] ?? []
+            switch prefer {
+            case .explicit: return !(i.rating == .clean && here.contains(.explicit))
+            case .clean: return !(i.rating == .explicit && here.contains(.clean))
+            case .both: return true
+            }
         }
-        return (albums, songs)
+    }
+
+    /// A title without the "(Clean)" or "[Explicit]" some editions carry.
+    private static func plainTitle(_ s: String) -> String {
+        s.lowercased()
+            .replacingOccurrences(of: #"\s*[\(\[](clean|explicit|clean version|explicit version)[\)\]]"#, with: "",
+                                  options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
     }
 
     /// Just songs, more of them: for picking a mixtape.
     @MainActor
-    static func searchSongs(_ term: String) async -> [Song] {
+    static func searchSongs(_ term: String, prefer: VersionPreference = .explicit) async -> [Song] {
         let q = term.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
         let country = await storefront()
-        return await get("search", ["term": q, "media": "music", "entity": "song", "limit": "50", "country": country])
-            .compactMap { i -> Song? in
-                guard let id = i.trackId, let title = i.trackName, let album = i.collectionId else { return nil }
-                return Song(id: id, title: title, artist: i.artistName ?? "", album: i.collectionName ?? "",
-                            albumID: album, artworkURL: art(i.artworkUrl100, size: 120),
-                            duration: max(1, (i.trackTimeMillis ?? 180_000) / 1000))
-            }
+        let songs = await get("search", ["term": q, "media": "music", "entity": "song", "limit": "50", "country": country])
+            .compactMap(song)
+        return choose(songs, prefer, key: { "\(plainTitle($0.title))|\($0.artist.lowercased())|\(plainTitle($0.album))" })
     }
 
     /// Everything needed to record an album onto a tape: its songs in order and its cover.
@@ -159,6 +190,45 @@ enum AppleMusicCatalog {
         return TapeDraftSource(title: info.collectionName ?? "Untitled",
                                artist: info.collectionArtistName ?? info.artistName ?? "",
                                tracks: tracks, source: .musicLibrary, artwork: artwork)
+    }
+}
+
+/// Whether a record is the explicit edition, the cleaned-up one, or has nothing to clean.
+enum Rating: Hashable {
+    case explicit, clean, plain
+    init(_ s: String?) {
+        switch s {
+        case "explicit": self = .explicit
+        case "cleaned": self = .clean
+        default: self = .plain
+        }
+    }
+}
+
+protocol RatedItem { var rating: Rating { get } }
+extension AppleMusicCatalog.Album: RatedItem {}
+extension AppleMusicCatalog.Song: RatedItem {}
+
+/// The little mark Apple Music puts beside an edition: E for explicit, CLEAN for clean.
+struct RatingBadge: View {
+    let rating: Rating
+    var body: some View {
+        switch rating {
+        case .explicit:
+            Image(systemName: "e.square.fill")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Explicit")
+        case .clean:
+            Text("CLEAN")
+                .font(.system(size: 8, weight: .heavy))
+                .padding(.horizontal, 3).padding(.vertical, 1.5)
+                .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(.secondary, lineWidth: 0.8))
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Clean version")
+        case .plain:
+            EmptyView()
+        }
     }
 }
 

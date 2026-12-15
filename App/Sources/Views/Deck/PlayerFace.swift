@@ -515,11 +515,15 @@ struct EngravedButton: View {
     }
 }
 
-/// Where the current song is shown: a typed or labelled index strip, a fluorescent display or an LCD.
+/// Where the current song is shown: a paper index card under clear plastic in a window
+/// recessed into the metal, a fluorescent display or an LCD, with the AMS rocker beside it
+/// for the next or last song. Tap the window for the tape itself: its songs, or the
+/// cassette, J-card and booklet in your hands.
 struct TrackStrip: View {
     var style: DisplayKind = .maskingTape
     var onTap: (() -> Void)? = nil
     @Environment(DeckController.self) var deck
+    @State private var showTape = false
 
     var body: some View {
         let ink = deck.tape?.ink ?? .typewriter
@@ -532,65 +536,182 @@ struct TrackStrip: View {
         }()
         let number = deck.currentTrack.map { "\($0 + 1)." } ?? ""
         HStack(spacing: 8) {
-            switch style {
-            case .maskingTape:
-                Lettering(text: number.isEmpty ? text : "\(number) \(text)", style: ink, size: 15)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-            case .vfd:
-                let glow = Color(red: 0.4, green: 1, blue: 0.88)
-                Text((number + " " + text).uppercased())
-                    .font(.system(size: 13, weight: .medium, design: .monospaced))
-                    .foregroundStyle(glow)
-                    .shadow(color: glow.opacity(0.8), radius: 4)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-            case .lcd:
-                Text((number + " " + text).uppercased())
-                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Color.black.opacity(0.78))
-                    .shadow(color: .black.opacity(0.15), radius: 0, x: 1, y: 1)
-                    .lineLimit(1).minimumScaleFactor(0.6)
+            ZStack(alignment: .leading) {
+                face
+                Group {
+                    switch style {
+                    case .maskingTape:
+                        Lettering(text: number.isEmpty ? text : "\(number) \(text)", style: ink, size: 14)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                    case .vfd:
+                        let glow = Color(red: 0.4, green: 1, blue: 0.88)
+                        Text((number + " " + text).uppercased())
+                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                            .foregroundStyle(glow)
+                            .shadow(color: glow.opacity(0.8), radius: 4)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                    case .lcd:
+                        Text((number + " " + text).uppercased())
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Color.black.opacity(0.78))
+                            .shadow(color: .black.opacity(0.15), radius: 0, x: 1, y: 1)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                }
+                .padding(.horizontal, 12)
+                // The clear cover over the window catches the light.
+                LinearGradient(stops: [.init(color: .white.opacity(0.22), location: 0), .init(color: .white.opacity(0.04), location: 0.42),
+                                       .init(color: .clear, location: 0.5), .init(color: .white.opacity(0.05), location: 1)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .allowsHitTesting(false)
+                    .padding(3)
             }
-            Spacer(minLength: 0)
-            Button { deck.skip(-1) } label: {
-                Image(systemName: "backward.end.fill").font(.system(size: 12, weight: .bold))
+            .frame(height: 30)
+            // Set into the metal: shadow along the top inside edge, light along the bottom.
+            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.4), .white.opacity(0.35)],
+                                             startPoint: .top, endPoint: .bottom), lineWidth: 1.5))
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if let onTap { onTap() } else if deck.tape != nil { deck.fx.play(.click, gain: 0.6); showTape = true }
             }
-            .accessibilityLabel("Previous song")
-            Button { deck.skip(1) } label: {
-                Image(systemName: "forward.end.fill").font(.system(size: 12, weight: .bold))
-            }
-            .accessibilityLabel("Next song")
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(deck.tape == nil ? "" : "Shows the tape's songs, case and booklet")
+            .accessibilityAddTraits(.isButton)
+            AMSRocker()
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(style == .vfd ? Color.white.opacity(0.6) : Color.black.opacity(0.55))
-        .padding(.horizontal, 12)
-        .frame(height: 34)
-        .background(background)
-                .contentShape(Rectangle())
-        .onTapGesture { onTap?() }
+        .sheet(isPresented: $showTape) { TapeInHandSheet() }
     }
 
-    @ViewBuilder private var background: some View {
+    /// What's behind the window glass.
+    @ViewBuilder private var face: some View {
         switch style {
         case .maskingTape:
-            // A white index strip slid into a clear plastic sleeve on the faceplate.
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(Color(red: 0.96, green: 0.955, blue: 0.94))
-                .grain(0.1, blend: .multiply)
-                .overlay(
-                    LinearGradient(stops: [.init(color: .white.opacity(0.55), location: 0), .init(color: .white.opacity(0.08), location: 0.45),
-                                           .init(color: .clear, location: 0.5), .init(color: .black.opacity(0.06), location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                )
-                .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(.black.opacity(0.25), lineWidth: 0.6))
-                .shadow(color: .black.opacity(0.3), radius: 1.2, y: 0.8)
+            // A white index card, typed on, a little dark at the edges where the window's lip shades it.
+            ZStack {
+                Color.black.opacity(0.85)
+                Color(red: 0.95, green: 0.94, blue: 0.91)
+                    .grain(0.12, blend: .multiply)
+                    .overlay(alignment: .top) {
+                        Rectangle().fill(Color(red: 0.62, green: 0.12, blue: 0.1).opacity(0.55)).frame(height: 1)
+                            .padding(.top, 5)
+                    }
+                    .padding(2.5)
+                    .shadow(color: .black.opacity(0.5), radius: 1.5, y: 1)
+            }
         case .vfd:
-            RoundedRectangle(cornerRadius: 4)
-                .fill(Color(red: 0.02, green: 0.05, blue: 0.05))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.black, .white.opacity(0.3)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            Color(red: 0.02, green: 0.05, blue: 0.05)
         case .lcd:
-            RoundedRectangle(cornerRadius: 4)
-                .fill(LinearGradient(colors: [Color(red: 0.66, green: 0.71, blue: 0.6), Color(red: 0.56, green: 0.62, blue: 0.5)], startPoint: .top, endPoint: .bottom))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.black.opacity(0.6), .white.opacity(0.4)], startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
+            LinearGradient(colors: [Color(red: 0.66, green: 0.71, blue: 0.6), Color(red: 0.56, green: 0.62, blue: 0.5)], startPoint: .top, endPoint: .bottom)
         }
+    }
+}
+
+/// The AMS rocker (automatic music sensor) Walkmans had for skipping songs: a little metal
+/// bar that tips toward ◂◂ or ▸▸ under your thumb and snaps back.
+struct AMSRocker: View {
+    @Environment(DeckController.self) var deck
+    @Environment(AppSettings.self) var settings
+    @State private var tilt = 0
+
+    var body: some View {
+        let m = settings.player
+        VStack(spacing: 1) {
+            Text("AMS")
+                .font(.system(size: 5.5, weight: .heavy)).tracking(1)
+                .foregroundStyle(.white.opacity(0.55))
+            HStack(spacing: 0) {
+                half(-1, "backward.end.fill", "Previous song")
+                Rectangle().fill(.black.opacity(0.35)).frame(width: 0.8)
+                half(1, "forward.end.fill", "Next song")
+            }
+            .frame(width: 58, height: 22)
+            .background(
+                ZStack {
+                    LinearGradient(stops: [.init(color: Color(white: 0.95), location: 0), .init(color: Color(white: 0.6), location: 0.5),
+                                           .init(color: Color(white: 0.82), location: 0.62), .init(color: Color(white: 0.5), location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                    m.keyColor.opacity(0.3).blendMode(.multiply)
+                    // The end pressed down sits in shade.
+                    LinearGradient(colors: [.black.opacity(tilt < 0 ? 0.22 : 0), .clear, .black.opacity(tilt > 0 ? 0.22 : 0)],
+                                   startPoint: .leading, endPoint: .trailing)
+                }
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .black.opacity(0.5)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+            .rotation3DEffect(.degrees(Double(tilt) * -10), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+            .shadow(color: .black.opacity(0.55), radius: 1.5, y: 1.5)
+            // The slot it rocks in.
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: 6.5, style: .continuous).fill(Color.black.opacity(0.7)))
+        }
+        .animation(.spring(response: 0.12, dampingFraction: 0.6), value: tilt)
+    }
+
+    private func half(_ d: Int, _ symbol: String, _ label: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 8, weight: .black))
+            .foregroundStyle(.black.opacity(0.62))
+            .shadow(color: .white.opacity(0.6), radius: 0, y: 0.7)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard tilt != d else { return }
+                    tilt = d
+                    deck.fx.play(.click)
+                    deck.skip(d)
+                }
+                .onEnded { _ in tilt = 0 })
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { deck.skip(d) }
+    }
+}
+
+/// The tape in the deck, taken in hand: its songs on the J-card, or the cassette, case
+/// and booklet to turn over and read.
+struct TapeInHandSheet: View {
+    enum Look: String, CaseIterable, Identifiable {
+        case songs, objects
+        var id: String { rawValue }
+    }
+    @Environment(\.dismiss) private var dismiss
+    @Environment(DeckController.self) private var deck
+    @Environment(TapeLibrary.self) private var library
+    @AppStorage("tapeInHandLook") private var look: Look = .songs
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let t = deck.tape {
+                    switch look {
+                    case .songs: JCardTracklist().padding(.horizontal, 4)
+                    case .objects: TapeObjectViewer(tape: library.tape(t.id) ?? t)
+                    }
+                } else {
+                    Text("No tape in the deck").foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(CatalogBackground())
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Picker("Show", selection: $look) {
+                        Text(deck.tape?.podcast != nil ? "Episode" : "Songs").tag(Look.songs)
+                        Text("Case & booklet").tag(Look.objects)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 240)
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.large])
+        .presentationBackground(.black)
     }
 }

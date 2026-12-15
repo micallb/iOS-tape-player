@@ -168,6 +168,7 @@ struct CatalogView: View {
                         case .rack, .cases:
                             if settings.crateStyle == .topDown {
                                 TapeRack(tapes: filtered, focused: $focused, actions: actions)
+                                    .simultaneousGesture(crateSwipe)
                             } else if filtered.isEmpty {
                                 NewTapeCard { showNew = true }
                                     .frame(width: 180, height: 280)
@@ -178,6 +179,7 @@ struct CatalogView: View {
                             }
                         default:
                             TapeList(tapes: filtered, actions: actions)
+                                .simultaneousGesture(crateSwipe)
                         }
                     }
                 }
@@ -267,6 +269,17 @@ struct CatalogView: View {
             isLoaded: { deck.tape?.id == $0.id },
             moreEpisodes: { t in podcastShow = t.podcast.flatMap { Podcasts.Show($0) } }
         )
+    }
+
+    /// A sideways swipe across the crate moves to the crate beside it (scrolling up and
+    /// down is left alone: only a clearly sideways flick counts).
+    private var crateSwipe: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { g in
+                let dx = g.translation.width, dy = g.translation.height
+                guard abs(dx) > 70, abs(dx) > abs(dy) * 1.8 else { return }
+                switchShelf(by: dx < 0 ? 1 : -1)
+            }
     }
 
     /// Move to the crate beside this one (swiping the crate sideways, or tapping its tab).
@@ -843,10 +856,8 @@ private struct TapeList: View {
                         .environment(library).environment(deck).environment(light)
                 }
                 .contextMenu { TapeMenu(tape: tape, actions: actions) }
-                .swipeActions {
-                    Button(role: .destructive) { actions.delete(tape) } label: { Label("Delete", systemImage: "trash") }
-                    Button { actions.edit(tape) } label: { Label("Edit", systemImage: "pencil") }
-                }
+                // No swipe actions: a sideways swipe goes to the crate beside this one. Edit and
+                // Delete are in the menu you get by holding a tape.
                 .listRowBackground(Color.black.opacity(0.25))
             }
         }

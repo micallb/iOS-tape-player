@@ -359,6 +359,7 @@ struct MusicLibraryPicker: View {
 /// goes straight onto a tape.
 struct AppleMusicSearch: View {
     let onPick: (TapeDraftSource) -> Void
+    @Environment(AppSettings.self) private var settings
     @State private var query = ""
     @State private var albums: [AppleMusicCatalog.Album] = []
     @State private var songs: [AppleMusicCatalog.Song] = []
@@ -386,7 +387,7 @@ struct AppleMusicSearch: View {
                         Button { open(a.id) } label: {
                             row(a.artworkURL, a.title,
                                 [a.artist, a.year, a.trackCount > 0 ? "\(a.trackCount) songs" : nil].compactMap { $0 }.joined(separator: " · "),
-                                busy: opening == a.id)
+                                rating: a.rating, busy: opening == a.id)
                         }
                         .disabled(opening != nil)
                     }
@@ -396,7 +397,7 @@ struct AppleMusicSearch: View {
                 Section("Songs") {
                     ForEach(songs) { s in
                         Button { open(s.albumID) } label: {
-                            row(s.artworkURL, s.title, "\(s.artist) · \(s.album)", busy: opening == s.albumID)
+                            row(s.artworkURL, s.title, "\(s.artist) · \(s.album)", rating: s.rating, busy: opening == s.albumID)
                         }
                         .disabled(opening != nil)
                     }
@@ -418,7 +419,7 @@ struct AppleMusicSearch: View {
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Albums, artists, songs")
         .autocorrectionDisabled()
         .navigationTitle("Apple Music")
-        .task(id: query) {
+        .task(id: "\(query)|\(settings.versions.rawValue)") {
             let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !q.isEmpty else {
                 albums = []; songs = []; searched = ""; searching = false
@@ -428,7 +429,7 @@ struct AppleMusicSearch: View {
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled else { return }
             searching = true
-            let found = await AppleMusicCatalog.search(q)
+            let found = await AppleMusicCatalog.search(q, prefer: settings.versions)
             guard !Task.isCancelled else { return }
             albums = found.albums
             songs = found.songs
@@ -460,7 +461,7 @@ struct AppleMusicSearch: View {
         }
     }
 
-    private func row(_ art: URL?, _ title: String, _ subtitle: String, busy: Bool) -> some View {
+    private func row(_ art: URL?, _ title: String, _ subtitle: String, rating: Rating = .plain, busy: Bool) -> some View {
         HStack(spacing: 12) {
             AsyncImage(url: art) { img in
                 img.resizable().scaledToFill()
@@ -471,7 +472,10 @@ struct AppleMusicSearch: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(.primary).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(title).foregroundStyle(.primary).lineLimit(1)
+                    RatingBadge(rating: rating)
+                }
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)

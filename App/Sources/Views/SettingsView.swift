@@ -53,6 +53,16 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Versions", selection: $s.versions) {
+                        ForEach(VersionPreference.allCases) { Text($0.name).tag($0) }
+                    }
+                } header: {
+                    Text("Recording from Apple Music")
+                } footer: {
+                    Text("When an album or song comes in both an explicit and a clean edition, search shows the one you prefer. \"Show both\" lists each, marked E or CLEAN, so you can choose every time.")
+                }
+
+                Section {
                     AppIconPicker()
                 } header: {
                     Text("App icon")

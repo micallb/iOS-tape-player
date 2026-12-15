@@ -40,6 +40,19 @@ enum PlayerStyle: String, CaseIterable, Identifiable {
     var name: String { self == .flat ? "2D" : "3D" }
 }
 
+/// Which edition to record when an album or song comes both explicit and clean.
+enum VersionPreference: String, CaseIterable, Identifiable {
+    case explicit, clean, both
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .explicit: "Explicit"
+        case .clean: "Clean"
+        case .both: "Show both, I'll pick"
+        }
+    }
+}
+
 /// User preferences, persisted to UserDefaults when `save()` is called.
 @Observable
 final class AppSettings {
@@ -66,6 +79,7 @@ final class AppSettings {
     var volume: Double = 0.85
     var crateStyle: CrateStyle = .topDown
     var playerStyle: PlayerStyle = .flat
+    var versions: VersionPreference = .explicit
 
     private let d = UserDefaults.standard
 
@@ -95,6 +109,7 @@ final class AppSettings {
             crateStyle = .threeD
         }
         if let v = d.string(forKey: "playerStyle").flatMap(PlayerStyle.init(rawValue:)) { playerStyle = v }
+        if let v = d.string(forKey: "versions").flatMap(VersionPreference.init(rawValue:)) { versions = v }
         // 1.2: hiss and wow & flutter became opt-in. Reset the old non-zero defaults once.
         if !d.bool(forKey: "cleanByDefault") {
             hiss = 0
@@ -125,5 +140,6 @@ final class AppSettings {
         d.set(Array(mutedSounds).sorted(), forKey: "mutedSounds")
         d.set(crateStyle.rawValue, forKey: "crateStyle")
         d.set(playerStyle.rawValue, forKey: "playerStyle")
+        d.set(versions.rawValue, forKey: "versions")
     }
 }

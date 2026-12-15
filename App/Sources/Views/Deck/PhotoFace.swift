@@ -115,14 +115,14 @@ struct PhotoFace: View {
                     if spatial {
                         VStack(spacing: FaceMetrics.gap) {
                             PlayerSpace(model: m, onEmptyWindow: showTapes ?? {})
-                            SourceStrip(style: m.display).frame(height: FaceMetrics.strip)
+                            SourceStrip(style: m.display, plate: true).frame(height: FaceMetrics.strip)
                         }
                         .transition(.opacity)
                     } else if plan.keysBeside, let img = assets.keys, let layout = assets.keyLayout {
                         HStack(alignment: .center, spacing: FaceMetrics.gap + 4) {
                             VStack(spacing: FaceMetrics.gap) {
                                 plate(plan)
-                                SourceStrip(style: m.display).frame(width: plan.plate.width, height: FaceMetrics.strip)
+                                SourceStrip(style: m.display, plate: true).frame(width: plan.plate.width, height: FaceMetrics.strip)
                             }
                             PhotoKeyColumn(image: img, layout: layout)
                                 .frame(width: FaceMetrics.column, height: min(inner.height, FaceMetrics.columnHeight(layout)))
@@ -130,7 +130,7 @@ struct PhotoFace: View {
                     } else {
                         VStack(spacing: FaceMetrics.gap) {
                             plate(plan)
-                            SourceStrip(style: m.display).frame(height: FaceMetrics.strip)
+                            SourceStrip(style: m.display, plate: true).frame(height: FaceMetrics.strip)
                             if plan.keysBelow {
                                 if let img = assets.keys, let layout = assets.keyLayout {
                                     PhotoKeys(image: img, layout: layout)
@@ -188,7 +188,7 @@ struct PhotoFace: View {
 enum FaceMetrics {
     static let header: CGFloat = 50
     static let gap: CGFloat = 10
-    static let strip: CGFloat = 40
+    static let strip: CGFloat = 48
     static let keyRow: CGFloat = 88
     static let column: CGFloat = 70
     static func hPad(_ fullBleed: Bool) -> CGFloat { fullBleed ? 14 : 8 }

@@ -132,6 +132,7 @@ struct MixtapeBuilder: View {
 /// Search Apple Music and the library at once; tap a song to put it on (or take it off).
 private struct MixtapeSongSearch: View {
     let mix: MixtapeDraft
+    @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) var dismiss
     @State private var query = ""
     @State private var catalogue: [AppleMusicCatalog.Song] = []
@@ -164,7 +165,7 @@ private struct MixtapeSongSearch: View {
                 Section("Apple Music") {
                     ForEach(catalogue) { s in
                         songRow(art: s.artworkURL, image: nil, title: s.title, subtitle: "\(s.artist) · \(s.album)",
-                                length: s.duration, on: mix.contains(store: String(s.id), library: nil)) {
+                                length: s.duration, rating: s.rating, on: mix.contains(store: String(s.id), library: nil)) {
                             mix.toggle(s.track)
                         }
                     }
@@ -206,7 +207,7 @@ private struct MixtapeSongSearch: View {
             guard !Task.isCancelled else { return }
             searching = true
             library = MusicLibrary.songs(matching: q)
-            let found = await AppleMusicCatalog.searchSongs(q)
+            let found = await AppleMusicCatalog.searchSongs(q, prefer: settings.versions)
             guard !Task.isCancelled else { return }
             catalogue = found
             searched = q
@@ -318,12 +319,15 @@ private func artwork(_ image: UIImage?, url: URL? = nil) -> some View {
 /// A song you can tap to put on the tape (a tick when it's on).
 @MainActor
 private func songRow(art: URL?, image: UIImage?, title: String, subtitle: String, length: Double,
-                     on: Bool, action: @escaping () -> Void) -> some View {
+                     rating: Rating = .plain, on: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) {
         HStack(spacing: 12) {
             artwork(image, url: art)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(.primary).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(title).foregroundStyle(.primary).lineLimit(1)
+                    RatingBadge(rating: rating)
+                }
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
