@@ -1,0 +1,74 @@
+name: Visual refresh review screenshots (temporary)
+
+# TEMPORARY, for reviewing the free visual refresh only: removed before integration review.
+# Manual dispatch only, and only on the feature branch. Builds a Debug simulator copy
+# (no signing, no secrets beyond the run's own token), shoots both environments, and
+# commits the PNGs to marketing/visual-refresh-review/ on the marketing branch, never to
+# this branch or any release branch.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-screenshots
+  cancel-in-progress: true
+
+jobs:
+  shoot:
+    if: github.ref_name == 'claude/spindle-free-visual-refresh'
+    runs-on: xcode-27
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode 27
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build for the simulator (Debug)
+        run: |
+          set -o pipefail
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          if ! grep -q "BUILD SUCCEEDED" build.log; then
+            MSG=$(grep -E "error:" build.log | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Build failed::$MSG"
+            exit 1
+          fi
+
+      - name: Take screenshots
+        run: |
+          bash scripts/refresh_screenshots.sh build/Build/Products/Debug-iphonesimulator/Spindle.app shots 2>&1 | tee shots.log
+          COUNT=$(find shots -name '*.png' | wc -l | tr -d ' ')
+          echo "::notice title=Screenshots::$COUNT screenshots taken"
+          MSG=$(grep -E "failed|skipped|==" shots.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Devices::$MSG"
+
+      - name: Commit screenshots to the marketing branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          DEST="marketing/visual-refresh-review/${GITHUB_SHA::7}"
+          git clone --depth 1 --filter=blob:none --sparse --branch claude/stoic-wozniak-yjj4qc \
+            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" review
+          cd review
+          git sparse-checkout set marketing/visual-refresh-review
+          mkdir -p "$DEST"
+          cp -R ../shots/. "$DEST/"
+          cp ../shots.log "$DEST/shots.log"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A marketing/visual-refresh-review
+          git commit -m "Visual refresh review screenshots from ${GITHUB_SHA::7}" || exit 0
+          for i in 1 2 3; do git pull --rebase --depth 1 origin claude/stoic-wozniak-yjj4qc && git push origin HEAD:claude/stoic-wozniak-yjj4qc && break; sleep 5; done
