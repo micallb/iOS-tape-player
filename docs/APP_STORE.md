@@ -55,8 +55,7 @@ A licensing pass then cleared everything shown in the app (development-branch co
 * "Dolby NR" was retouched out of the four photographed decks that printed it.
 * The bundled sounds were checked at their sources: both recordings are CC0, and
   everything else (other sounds, the demo tape, the icon) is generated for Spindle.
-* Settings › About › Acknowledgements credits Apple, MusicBrainz, Cover Art Archive and
-  the sound recordists, and says the designs are Spindle's own. The link to the source
+* Settings › About › Acknowledgements credits Apple and the sound recordists, and says the designs are Spindle's own. The link to the source
   repository (which offered the sideloaded build) is gone.
 
 What this branch adds:
@@ -73,8 +72,8 @@ What this branch adds:
   public APIs. Playback always starts from a key you press.
 * Search through the iTunes Search API (`itunes.apple.com/search` and `/lookup`). It's
   public and needs no key.
-* Recording podcast episodes from their public RSS feeds, internet radio, MusicBrainz /
-  Cover Art Archive (with an honest User-Agent), the ChatGPT hand-off by clipboard,
+* Recording podcast episodes from their public RSS feeds, internet radio, the ChatGPT
+  hand-off by clipboard (ChatGPT itself researches the original cassette edition),
   alternate icons, background audio, file sharing.
 * No third-party SDKs, no accounts, no tracking. The only in-app purchases are the optional
   consumable tips described below.
@@ -209,16 +208,9 @@ simulator), a description, a support URL, a **privacy policy URL**, and the age 
 questionnaire. Under App Privacy, answer **"No, we do not collect data"**
 (tips are processed by Apple; Spindle never sees payment details).
 
-**Privacy policy** (host it anywhere public, e.g. GitHub Pages):
-
-> Spindle doesn't collect, store or share any personal data. It has no accounts, analytics,
-> advertising or tracking. Your tapes, recordings and settings stay on your device. When
-> you search, Spindle sends your search words to Apple (iTunes Search) or MusicBrainz to
-> find music, podcasts and cassette editions. Podcast episodes and radio stations are
-> fetched straight from their publishers. If you allow access to your music library or
-> Apple Music, that's used only on your device to play your music. Tips are processed by
-> Apple; Spindle never sees your payment details. Backups are files you save yourself,
-> wherever you choose.
+**Privacy policy**: the full policy is published at https://chariot.ventures/spindle/privacy.
+It lists every outside service the app contacts (Apple's search and Apple Music, podcast
+publishers, radio stations) and the ChatGPT hand-off; keep it in step with the code.
 
 **Notes for App Review** (App Store Connect › the version › App Review Information):
 
