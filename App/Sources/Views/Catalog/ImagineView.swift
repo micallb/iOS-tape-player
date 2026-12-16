@@ -239,7 +239,7 @@ struct PackageTapePicker: View {
                         }
                     }
                 } footer: {
-                    Text("This zip from ChatGPT doesn't say which tape it's for. Pick the tape to dress with it.")
+                    Text("This zip doesn't say which tape it's for. Pick the tape to dress with it.")
                 }
             }
             .searchable(text: $query, prompt: "Title or artist")

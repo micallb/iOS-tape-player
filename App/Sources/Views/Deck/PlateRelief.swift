@@ -24,8 +24,9 @@ enum PlateRelief {
             // across the whole machine, and soften the grain of the picture.
             let broad = blur(height, w, h, radius: max(4, w / 120))
             for i in height.indices { height[i] -= broad[i] }
-            height = blur(height, w, h, radius: 1)
         }
+        // Soften the steps (and, from a photo, its grain) so edges shade as bevels.
+        height = blur(height, w, h, radius: 1)
         let strength: Float = measured == nil ? 2.2 : 6
         var px = [UInt8](repeating: 255, count: w * h * 4)
         for y in 0..<h {
