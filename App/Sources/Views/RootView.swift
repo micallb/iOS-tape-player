@@ -67,6 +67,8 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             if settings.motionLighting { light.start() }
+            // Watch the connection, and what each tape needs to play.
+            Availability.shared.start(library)
             deck.restore()
             // Find the original cassette editions of albums recorded before 1.2.
             Task { await Podcasts.repairRecordings(library) }
@@ -87,6 +89,7 @@ struct RootView: View {
             switch p {
             case .active:
                 if settings.motionLighting { light.start() }
+                Availability.shared.refresh()
                 Task { await adopt() }
             case .background:
                 light.stop()
@@ -95,6 +98,8 @@ struct RootView: View {
             default: break
             }
         }
+        // Tapes recorded, edited or deleted: look at what they need again.
+        .onChange(of: Availability.signature(library.tapes)) { _, _ in Availability.shared.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .tapeDragBegan)) { _ in
             // Carrying a tape out of the shelf: it steps down so the player is in reach.
             if showShelf { withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { shelfDetent = .medium } }

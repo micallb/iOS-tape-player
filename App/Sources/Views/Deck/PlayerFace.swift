@@ -237,6 +237,7 @@ private struct FaceHeader: View {
                     LED(on: deck.isRunning, color: Color(red: 1, green: 0.28, blue: 0.18), size: 5)
                 }
             }
+            OfflineIndicator()
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 3) {
                 Engraved(text: "AUTO REVERSE", size: 6, weight: .heavy, tracking: 1)

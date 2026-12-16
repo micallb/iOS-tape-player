@@ -166,6 +166,7 @@ struct PhotoFace: View {
                     .foregroundStyle(.white.opacity(0.4))
             }
             .accessibilityElement(children: .combine)
+            OfflineIndicator()
             Spacer()
             if let showTapes { RoundIcon(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
             RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)

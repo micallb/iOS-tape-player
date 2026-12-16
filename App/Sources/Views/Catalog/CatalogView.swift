@@ -146,6 +146,8 @@ struct CatalogView: View {
     var body: some View {
         VStack(spacing: 12) {
             toolbar
+            // Beside the player the player's header shows it; over it, the sheet does.
+            if !studio { OfflineIndicator() }
             if [BrowserMode.rack, .cases, .list].contains(mode) { shelfTabs }
             if let rec = PodcastRecorder.shared.status {
                 HStack(spacing: 6) {
@@ -472,7 +474,7 @@ struct TapeDetails: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.55))
                 .lineLimit(1)
-            OfflineMusicBadge(tape: tape)
+            AvailabilityDetails(tape: tape)
                 .padding(.top, 2)
             HStack(spacing: 10) {
                 Button { actions.load(tape, true) } label: { Label(loaded ? "Play" : "Load & play", systemImage: "play.fill") }
@@ -563,7 +565,7 @@ private struct RackSlot: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TapeSpine(tape: tape, loaded: loaded)
+            TapeSpine(tape: tape, loaded: loaded, unavailable: Availability.shared.isUnavailable(tape))
                 .frame(height: spineH)
                 // Lifted up out of the crate toward you: a touch bigger, its shadow dropping
                 // onto the cases below. It stays between the crate's boards.
@@ -591,6 +593,8 @@ private struct RackSlot: View {
 struct TapeSpine: View {
     let tape: Tape
     let loaded: Bool
+    /// Needs a connection while the phone is offline.
+    var unavailable = false
     @Environment(TapeLibrary.self) var library
     @Environment(MotionLight.self) var light
 
@@ -631,11 +635,14 @@ struct TapeSpine: View {
             .background(Color(white: 0.08))
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.white.opacity(0.18), lineWidth: 0.8))
+            // Clear of the in-deck light at the end of the spine.
+            .unavailableTape(unavailable, cornerRadius: 3, mark: max(9, h * 0.26), alignment: .trailing,
+                             inset: EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: loaded ? 24 : 8))
         }
         // Exactly the case's own rectangle answers touches — nothing that spills past it.
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(tape.title) by \(tape.artist)\(loaded ? ", in the deck" : "")")
+        .accessibilityLabel("\(tape.title) by \(tape.artist)\(loaded ? ", in the deck" : "")\(unavailable ? ", needs a connection" : "")")
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -823,6 +830,7 @@ private struct TapeList: View {
         List {
             ForEach(tapes) { tape in
                 let loaded = deck.tape?.id == tape.id
+                let unavailable = Availability.shared.isUnavailable(tape)
                 HStack(spacing: 12) {
                     Group {
                         if let art = library.originalImage(for: tape, "Front") ?? library.artwork(for: tape) {
@@ -834,12 +842,16 @@ private struct TapeList: View {
                     .frame(width: 46, height: 46)
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                     .allowsHitTesting(false)
+                    .unavailableTape(unavailable, cornerRadius: 4, mark: 10,
+                                     inset: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tape.title).font(.body.weight(.semibold)).lineLimit(1)
                         Text([tape.artist, tape.contentsName, tape.lengthName].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
+                    .opacity(unavailable ? 0.5 : 1)
                     Spacer()
+                    AvailabilityGlyphs(tape: tape)
                     if loaded {
                         Image(systemName: deck.isRunning ? "speaker.wave.2.fill" : "recordingtape")
                             .foregroundStyle(Color(red: 0.91, green: 0.42, blue: 0.18))
@@ -868,6 +880,8 @@ private struct TapeList: View {
 struct TapeCaseView: View {
     let tape: Tape
     let loaded: Bool
+    /// Needs a connection while the phone is offline.
+    var unavailable = false
     @Environment(TapeLibrary.self) var library
     @Environment(MotionLight.self) var light
 
@@ -921,6 +935,8 @@ struct TapeCaseView: View {
                                                   startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
             }
             .clipShape(shape)
+            .unavailableTape(unavailable, cornerRadius: 6, mark: max(11, w * 0.065),
+                             inset: EdgeInsets(top: loaded ? 34 : 8, leading: 8, bottom: 8, trailing: 8))
             .overlay(alignment: .topTrailing) {
                 if loaded {
                     Text("IN DECK")
@@ -936,7 +952,7 @@ struct TapeCaseView: View {
         .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .shadow(color: .black.opacity(0.6), radius: 12, y: 8)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(tape.title) by \(tape.artist)\(loaded ? ", in the deck" : "")")
+        .accessibilityLabel("\(tape.title) by \(tape.artist)\(loaded ? ", in the deck" : "")\(unavailable ? ", needs a connection" : "")")
         .accessibilityAddTraits(.isButton)
     }
 }

@@ -38,10 +38,13 @@ struct TapeCrate: View {
             let detailsH: CGFloat = 108
             let areaH = max(200, geo.size.height - detailsH)
             let i = index
+            let store = Availability.shared
+            let unavailable = Set(tapes.filter { store.isUnavailable($0) }.map(\.id))
             VStack(spacing: 4) {
                 ZStack {
                     if let stage {
-                        CrateView(stage: stage, tapes: tapes, position: Double(i) + Double(drag), dragging: dragging)
+                        CrateView(stage: stage, tapes: tapes, position: Double(i) + Double(drag), dragging: dragging,
+                                  unavailable: unavailable)
                             .grain(0.05)
                             .offset(x: sideways)
                             .opacity(1 - min(0.5, abs(sideways) / 600))
@@ -54,7 +57,8 @@ struct TapeCrate: View {
                             if tapes.indices.contains(i) { TapeMenu(tape: tapes[i], actions: actions) }
                         } preview: {
                             if tapes.indices.contains(i) {
-                                TapeCaseView(tape: tapes[i], loaded: deck.tape?.id == tapes[i].id)
+                                TapeCaseView(tape: tapes[i], loaded: deck.tape?.id == tapes[i].id,
+                                             unavailable: unavailable.contains(tapes[i].id))
                                     .frame(width: 192, height: 300)
                                     .environment(library).environment(light)
                             }
@@ -68,7 +72,9 @@ struct TapeCrate: View {
                 }
                 .frame(width: geo.size.width, height: areaH)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(tapes.indices.contains(i) ? "\(tapes[i].title), \(tapes[i].artist)" : "Crate")
+                .accessibilityLabel(tapes.indices.contains(i)
+                    ? "\(tapes[i].title), \(tapes[i].artist)\(unavailable.contains(tapes[i].id) ? ", needs a connection" : "")"
+                    : "Crate")
                 .accessibilityHint("Swipe up or down to flick through the cases. Double-tap to put it in the deck.")
                 .accessibilityAction(named: "Next crate") { onSideways?(1) }
                 .accessibilityAction(named: "Previous crate") { onSideways?(-1) }
@@ -161,6 +167,7 @@ private struct CrateView: UIViewRepresentable {
     let tapes: [Tape]
     let position: Double
     let dragging: Bool
+    let unavailable: Set<UUID>
     @Environment(TapeLibrary.self) var library
 
     func makeCoordinator() -> CrateStage { stage }
@@ -174,12 +181,12 @@ private struct CrateView: UIViewRepresentable {
         v.preferredFramesPerSecond = 60
         v.rendersContinuously = false
         stage.attach(v)
-        stage.update(tapes: tapes, position: position, dragging: dragging, library: library)
+        stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, library: library)
         return v
     }
 
     func updateUIView(_ v: SCNView, context: Context) {
-        stage.update(tapes: tapes, position: position, dragging: dragging, library: library)
+        stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, library: library)
     }
 
     static func dismantleUIView(_ v: SCNView, coordinator: CrateStage) {
@@ -210,6 +217,9 @@ final class CrateStage {
     private var dragging = false
     private var dirty = true
     private var started = false
+    /// Cases dimmed for want of a connection, and how each drawn case is shown now.
+    private var unavailable: Set<UUID> = []
+    private var veiled: [UUID: Bool] = [:]
 
     private static let caseW: CGFloat = 69.6, caseH: CGFloat = 110.5, caseD: CGFloat = 17.2
     /// Distance between cases standing in the crate.
@@ -249,9 +259,13 @@ final class CrateStage {
         link = nil
     }
 
-    func update(tapes: [Tape], position: Double, dragging: Bool, library: TapeLibrary) {
+    func update(tapes: [Tape], position: Double, dragging: Bool, unavailable: Set<UUID>, library: TapeLibrary) {
         self.library = library
         if tapes.map(\.id) != self.tapes.map(\.id) { dirty = true }
+        if unavailable != self.unavailable {
+            self.unavailable = unavailable
+            dirty = true
+        }
         self.tapes = tapes
         let wanted = position.isFinite ? position : 0
         if !started {
@@ -335,6 +349,8 @@ final class CrateStage {
                     let p = Double(k) - x
                     places[t.id] = p
                     place(node, p)
+                    let off = unavailable.contains(t.id)
+                    if veiled[t.id] != off { veil(node, off) }
                 }
             }
         }
@@ -343,6 +359,7 @@ final class CrateStage {
             nodes[id] = nil
             places[id] = nil
             printed[id] = nil
+            veiled[id] = nil
         }
         let drawn = nodes
         pending.removeAll { drawn[$0] == nil }
@@ -372,6 +389,44 @@ final class CrateStage {
               let box = node.childNodes.first?.geometry as? SCNBox else { return }
         box.materials = Self.materials(for: tape, library: library)
         printed[id] = Objects3D.printKey(tape, "case")
+        // New materials: shade them again if the case is dimmed.
+        veil(node, unavailable.contains(id))
+    }
+
+    /// Dim a case that can't play offline the way the flat views do: half seen, a
+    /// charcoal cast over it (multiplied in as it's drawn, so the printing itself is
+    /// untouched), and the cloud-off mark on its front, which stays fully visible.
+    private func veil(_ node: SCNNode, _ on: Bool) {
+        guard let id = node.name.flatMap(UUID.init(uuidString:)), let body = node.childNodes.first else { return }
+        veiled[id] = on
+        body.opacity = on ? 0.5 : 1
+        for m in body.geometry?.materials ?? [] {
+            m.multiply.contents = on ? UIColor(white: 0.6, alpha: 1) : UIColor.white
+        }
+        let mark = node.childNode(withName: "offline", recursively: false)
+        if on, mark == nil {
+            node.addChildNode(Self.offlineMark())
+        } else if !on {
+            mark?.removeFromParentNode()
+        }
+    }
+
+    /// The cloud-off mark, standing just proud of the case's front in its top corner.
+    private static func offlineMark() -> SCNNode {
+        let size: CGFloat = 15
+        let plane = SCNPlane(width: size, height: size)
+        let m = SCNMaterial()
+        m.lightingModel = .constant
+        m.diffuse.contents = OfflineMark.image
+        m.isDoubleSided = false
+        m.writesToDepthBuffer = false
+        plane.materials = [m]
+        let n = SCNNode(geometry: plane)
+        n.name = "offline"
+        n.position = SCNVector3(Float(caseW / 2 - size / 2 - 5), Float(caseH - size / 2 - 5), 0.4)
+        // Drawn after the see-through case, so it's never hidden behind it.
+        n.renderingOrder = 10
+        return n
     }
 
     // MARK: building

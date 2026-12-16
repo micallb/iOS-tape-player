@@ -19,6 +19,8 @@ enum OfflineMusic {
 
         var isMusic: Bool { total > 0 }
         var isOffline: Bool { total > 0 && downloaded == total && !unknown }
+        /// In your library (whether or not downloaded yet).
+        var inLibrary: Int { unknown ? 0 : total - notInLibrary }
     }
 
     /// Only tapes with Apple Music or library songs on them.
@@ -26,7 +28,7 @@ enum OfflineMusic {
         tape.allTracks.contains { $0.isLibraryItem }
     }
 
-    private static var authorised: Bool {
+    static var authorised: Bool {
         MusicLibrary.isUsable && MPMediaLibrary.authorizationStatus() == .authorized
     }
 
@@ -49,22 +51,47 @@ enum OfflineMusic {
 
     /// How much of the tape is on the phone.
     static func status(_ tape: Tape) async -> Status {
-        let tracks = tape.allTracks.filter { $0.isLibraryItem }
-        var s = Status(total: tracks.count)
-        guard !tracks.isEmpty else { return s }
-        guard authorised else { s.unknown = true; return s }
+        await statuses([tape])[tape.id] ?? Status()
+    }
+
+    /// How much of each tape is on the phone, from one look through the library.
+    static func statuses(_ tapes: [Tape]) async -> [UUID: Status] {
+        let wanted = tapes.filter { applies(to: $0) }
+        guard authorised else {
+            return Dictionary(wanted.map { t in
+                (t.id, Status(total: t.allTracks.filter(\.isLibraryItem).count, unknown: true))
+            }, uniquingKeysWith: { a, _ in a })
+        }
         return await Task.detached(priority: .utility) {
             let idx = index()
-            var s = Status(total: tracks.count)
-            for t in tracks {
-                if let item = find(t, in: idx) {
-                    if !item.isCloudItem { s.downloaded += 1 }
-                } else {
-                    s.notInLibrary += 1
+            // Remember which catalogue songs have a copy on the phone, so the player can
+            // play that copy instead of streaming it.
+            var copies: [String: UInt64] = [:]
+            for (store, item) in idx.byStore where !item.isCloudItem { copies[store] = item.persistentID }
+            localCopies.withLock { $0 = copies }
+            var out: [UUID: Status] = [:]
+            for tape in wanted {
+                let tracks = tape.allTracks.filter { $0.isLibraryItem }
+                var s = Status(total: tracks.count)
+                for t in tracks {
+                    if let item = find(t, in: idx) {
+                        if !item.isCloudItem { s.downloaded += 1 }
+                    } else {
+                        s.notInLibrary += 1
+                    }
                 }
+                out[tape.id] = s
             }
-            return s
+            return out
         }.value
+    }
+
+    /// Catalogue songs (by store ID) downloaded to the phone, as library items.
+    private static let localCopies = LockedValue<[String: UInt64]>([:])
+
+    /// The library item holding a downloaded copy of a catalogue song, if there is one.
+    static func localCopy(of storeID: String) -> UInt64? {
+        localCopies.withLock { $0[storeID] }
     }
 
     /// Put the tape's catalogue songs in your library (where Automatic Downloads, if it's
@@ -123,72 +150,14 @@ enum OfflineMusic {
     }
 }
 
-/// On a tape's details: whether its Apple Music songs will play with no signal, and
-/// what to do about it when they won't.
-struct OfflineMusicBadge: View {
-    let tape: Tape
-    @Environment(\.scenePhase) private var phase
-    @State private var status: OfflineMusic.Status?
-    @State private var working = false
-
-    var body: some View {
-        Group {
-            if let s = status, s.isMusic {
-                HStack(spacing: 8) {
-                    Image(systemName: s.isOffline ? "arrow.down.circle.fill" : "icloud")
-                        .foregroundStyle(s.isOffline ? Color.green : Color.white.opacity(0.6))
-                    Text(text(s))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(2)
-                    if !s.isOffline {
-                        if s.notInLibrary > 0 && tape.allTracks.contains(where: { $0.storeID != nil }) {
-                            Button {
-                                act { _ = await OfflineMusic.keep(tape) }
-                            } label: { Text("Add to library") }
-                        } else {
-                            Button {
-                                act { await OfflineMusic.openInMusic(tape) }
-                            } label: { Text("Download in Music") }
-                        }
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
-                .tint(.white)
-                .disabled(working)
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .task(id: tape.id) { await refresh() }
-        .onChange(of: phase) { _, p in if p == .active { Task { await refresh() } } }
-        // While songs are coming down, keep the count moving.
-        .task(id: status?.isOffline == false ? tape.id : nil) {
-            while !Task.isCancelled, status?.isOffline == false {
-                try? await Task.sleep(nanoseconds: 8_000_000_000)
-                await refresh()
-            }
-        }
-    }
-
-    private func text(_ s: OfflineMusic.Status) -> String {
-        if s.unknown { return "Apple Music · allow Spindle your library to check it's on this iPhone" }
-        if s.isOffline { return "On this iPhone · plays with no signal" }
-        if s.notInLibrary > 0 { return "\(s.notInLibrary) of \(s.total) songs aren't in your library yet" }
-        return "\(s.total - s.downloaded) of \(s.total) songs need a connection"
-    }
-
-    private func act(_ work: @escaping () async -> Void) {
-        working = true
-        Task { @MainActor in
-            await work()
-            await refresh()
-            working = false
-        }
-    }
-
-    @MainActor private func refresh() async {
-        guard OfflineMusic.applies(to: tape) else { status = nil; return }
-        status = await OfflineMusic.status(tape)
+/// A value shared between threads behind a lock.
+final class LockedValue<Value>: @unchecked Sendable {
+    private var value: Value
+    private let lock = NSLock()
+    init(_ value: Value) { self.value = value }
+    func withLock<T>(_ body: (inout Value) -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body(&value)
     }
 }
