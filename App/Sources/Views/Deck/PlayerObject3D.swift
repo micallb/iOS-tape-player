@@ -59,7 +59,16 @@ final class PlayerRig {
         case .boombox: D = H * 0.42
         case .homeDeck: D = W * 0.62
         }
-        let fz = Float(D / 2)
+        // The face shaped by its height map, where the skin has one: knobs and bezels
+        // stand off it, windows and grilles sink into it. The body comes forward to
+        // meet it, so what sinks has room to.
+        let surface: PlateRelief.Surface? = assets.flatMap { a in
+            let slot = a.layout.keys.map { InstrumentSpec.rect($0) }
+            return PlateRelief.surface(for: m.id, plate: a.plate, size: CGSize(width: W, height: H),
+                                       flat: [InstrumentSpec.rect(a.door)] + (slot.map { [$0] } ?? []))
+        }
+        let inset: CGFloat = surface == nil ? 0 : max(W, H) * PlateRelief.sinkShare + 0.3
+        let fz = Float(D / 2 + inset)
         frontZ = fz
         let root = SCNNode()
         self.root = root
@@ -81,7 +90,7 @@ final class PlayerRig {
             let unit = W / CGFloat(outline.width)
             let shape = SCNShape(path: outline.path, extrusionDepth: D / unit)
             shape.chamferRadius = 1.4
-            shape.chamferMode = .both
+            shape.chamferMode = inset > 0 ? .back : .both
             let body = Self.bodyMaterial(m.material, colour: outline.edgeColour)
             let front = Objects3D.plastic(outline.edgeColour, roughness: 0.6)
             // SCNShape: front, back, sides, front chamfer, back chamfer.
@@ -90,6 +99,22 @@ final class PlayerRig {
             bodyNode.scale = SCNVector3(Float(unit), Float(unit), Float(unit))
             bodyNode.name = "body"
             root.addChildNode(bodyNode)
+            if inset > 0 {
+                // The sides carried forward to the shaped face, open in front so nothing
+                // covers what sinks into it.
+                let rim = SCNShape(path: outline.path, extrusionDepth: inset / unit)
+                rim.chamferRadius = 1.4
+                rim.chamferMode = .front
+                let open = SCNMaterial()
+                open.colorBufferWriteMask = []
+                open.writesToDepthBuffer = false
+                rim.materials = [open, open, body, body, body]
+                let rimNode = SCNNode(geometry: rim)
+                rimNode.scale = bodyNode.scale
+                rimNode.position.z = Float(D / 2 + inset / 2)
+                rimNode.name = "body"
+                root.addChildNode(rimNode)
+            }
 
             let win = place(assets.layout.window, grow: W * 0.004)
             window = win
@@ -186,10 +211,11 @@ final class PlayerRig {
             faceMat.blendMode = .alpha
             if let relief {
                 faceMat.normal.contents = relief
-                faceMat.normal.intensity = 0.85
+                // On a shaped face the normal map only adds the fine detail.
+                faceMat.normal.intensity = surface == nil ? 0.85 : 0.4
             }
             Objects3D.smooth(faceMat)
-            let face = SCNPlane(width: W, height: H)
+            let face: SCNGeometry = surface?.geometry ?? SCNPlane(width: W, height: H)
             face.materials = [faceMat]
             let faceNode = SCNNode(geometry: face)
             faceNode.position = SCNVector3(0, 0, fz + 0.2)
@@ -217,7 +243,9 @@ final class PlayerRig {
                     let plane = SCNPlane(width: rect.width, height: rect.height)
                     plane.materials = [mat]
                     let n = SCNNode(geometry: plane)
-                    n.position = SCNVector3(Float(rect.midX), Float(rect.midY), fz + 0.22)
+                    // On the face where it is: down in its window if the window is sunk.
+                    let lift = surface?.depth(at: CGPoint(x: f.midX, y: f.midY)) ?? 0
+                    n.position = SCNVector3(Float(rect.midX), Float(rect.midY), fz + 0.25 + Float(lift))
                     n.renderingOrder = 7
                     n.castsShadow = false
                     n.name = "face"
@@ -228,7 +256,7 @@ final class PlayerRig {
             // The back: battery door, screws and the rating label.
             let back = Self.plane(Self.backImage(m, colour: outline.edgeColour, size: CGSize(width: W * 0.7, height: H * 0.5)),
                                   rect: CGRect(x: -W * 0.35, y: -H * 0.33, width: W * 0.7, height: H * 0.5),
-                                  z: -fz - 0.1, order: 1, name: "back")
+                                  z: -Float(D / 2) - 0.1, order: 1, name: "back")
             back.eulerAngles.y = .pi
             root.addChildNode(back)
         } else {

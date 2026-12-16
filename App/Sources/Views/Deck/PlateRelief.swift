@@ -1,3 +1,4 @@
+import SceneKit
 import UIKit
 
 // The relief of a photographed plate for the 3D machine, so its grilles, knobs, screws
@@ -52,6 +53,114 @@ enum PlateRelief {
         }
         if let img { cache.setObject(img, forKey: key) }
         return img
+    }
+
+    /// How far the deepest part sinks, as a share of the face's longest side.
+    static let sinkShare: CGFloat = 0.022
+
+    struct Surface {
+        let geometry: SCNGeometry
+        private let z: [Float]
+        private let cols: Int
+        private let rows: Int
+
+        fileprivate init(geometry: SCNGeometry, z: [Float], cols: Int, rows: Int) {
+            self.geometry = geometry
+            self.z = z
+            self.cols = cols
+            self.rows = rows
+        }
+
+        /// How far the surface stands off (or sinks into) the face at a point given as
+        /// fractions of the plate.
+        func depth(at p: CGPoint) -> CGFloat {
+            let i = min(cols, max(0, Int((p.x * CGFloat(cols)).rounded())))
+            let j = min(rows, max(0, Int((p.y * CGFloat(rows)).rounded())))
+            return CGFloat(z[j * (cols + 1) + i])
+        }
+    }
+
+    /// The face as a real surface: a mesh pushed out and in by the plate's height map, so
+    /// knobs, bezels, buttons and handles stand off it and windows, wells and grilles sink
+    /// into it, seen against the light and from the side. `size` is the face in model
+    /// units; `flat` lists parts (fractions of the plate) kept level with the face, such as
+    /// the cassette door, which is a part of its own. Nil without a height map.
+    static func surface(for id: String, plate: UIImage, size: CGSize, flat: [CGRect]) -> Surface? {
+        guard let map = Skin.image("height_\(id)")?.cgImage, let plateCG = plate.cgImage else { return nil }
+        // About 90,000 points over the face: a few pixels of the photo apart.
+        let px = CGFloat(plateCG.width) * CGFloat(plateCG.height)
+        let step = max(3, (px / 90_000).squareRoot())
+        let cols = max(16, Int(CGFloat(plateCG.width) / step)), rows = max(16, Int(CGFloat(plateCG.height) / step))
+        let gw = cols + 1, gh = rows + 1
+        guard var h = luminance(map, width: gw, height: gh), let alpha = alphaGrid(plateCG, width: gw, height: gh) else { return nil }
+        // Soft edges: a wall a cell or two wide reads as a bevel, not a cliff.
+        h = blur(h, gw, gh, radius: 1)
+        let longest = Float(max(size.width, size.height))
+        let rise = longest * 0.032, sink = longest * Float(sinkShare)
+        var z = [Float](repeating: 0, count: gw * gh)
+        for j in 0..<gh {
+            for i in 0..<gw {
+                let k = j * gw + i
+                // Clear parts of the photo (outside the machine, its cut-outs) stay level, so
+                // nothing see-through is bent.
+                guard alpha[k] > 0.5 else { continue }
+                let p = CGPoint(x: CGFloat(i) / CGFloat(cols), y: CGFloat(j) / CGFloat(rows))
+                if flat.contains(where: { $0.contains(p) }) { continue }
+                let d = h[k] - 0.502
+                z[k] = d >= 0 ? d / 0.498 * rise : d / 0.502 * sink
+            }
+        }
+        // Vertices, texture coordinates and normals.
+        let W = Float(size.width), H = Float(size.height)
+        let dx = W / Float(cols), dy = H / Float(rows)
+        var verts = [SCNVector3](), norms = [SCNVector3](), uvs = [CGPoint](), tans = [Float]()
+        verts.reserveCapacity(gw * gh); norms.reserveCapacity(gw * gh); uvs.reserveCapacity(gw * gh)
+        for j in 0..<gh {
+            for i in 0..<gw {
+                let k = j * gw + i
+                verts.append(SCNVector3(-W / 2 + Float(i) * dx, H / 2 - Float(j) * dy, z[k]))
+                uvs.append(CGPoint(x: CGFloat(i) / CGFloat(cols), y: CGFloat(j) / CGFloat(rows)))
+                let zl = z[j * gw + max(0, i - 1)], zr = z[j * gw + min(cols, i + 1)]
+                let zu = z[max(0, j - 1) * gw + i], zd = z[min(rows, j + 1) * gw + i]
+                // Rows run down the face, so "up" is the row before.
+                var n = SIMD3<Float>(-(zr - zl) / (2 * dx), -(zu - zd) / (2 * dy), 1)
+                n /= (n * n).sum().squareRoot()
+                norms.append(SCNVector3(n.x, n.y, n.z))
+                tans.append(contentsOf: [1, 0, 0])
+            }
+        }
+        var idx = [UInt32]()
+        idx.reserveCapacity(cols * rows * 6)
+        for j in 0..<rows {
+            for i in 0..<cols {
+                let a = UInt32(j * gw + i), b = a + 1, c = a + UInt32(gw), d = c + 1
+                idx.append(contentsOf: [a, c, b, b, c, d])
+            }
+        }
+        // Tangents along the face, for the fine detail of the normal map.
+        let tangents = SCNGeometrySource(data: tans.withUnsafeBufferPointer { Data(buffer: $0) }, semantic: .tangent,
+                                         vectorCount: gw * gh, usesFloatComponents: true, componentsPerVector: 3,
+                                         bytesPerComponent: MemoryLayout<Float>.size, dataOffset: 0,
+                                         dataStride: MemoryLayout<Float>.size * 3)
+        let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: verts), SCNGeometrySource(normals: norms),
+                                             SCNGeometrySource(textureCoordinates: uvs), tangents],
+                                   elements: [SCNGeometryElement(indices: idx, primitiveType: .triangles)])
+        return Surface(geometry: geometry, z: z, cols: cols, rows: rows)
+    }
+
+    /// How opaque the photo is at each grid point, 0...1.
+    private static func alphaGrid(_ cg: CGImage, width w: Int, height h: Int) -> [Float]? {
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let ok = px.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.interpolationQuality = .medium
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard ok else { return nil }
+        return (0..<(w * h)).map { Float(px[$0 * 4 + 3]) / 255 }
     }
 
     /// Brightness 0...1 of each pixel, drawn at the given size. Clear parts count as sunk.

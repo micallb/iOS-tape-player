@@ -35,7 +35,7 @@ struct SourceStrip: View {
             FunctionSwitch(style: style)
             // The tape counter, where there's room for it beside the window.
             if counter && !deck.radio.isOn {
-                TapeCounter().scaleEffect(0.78).frame(width: 62)
+                TapeCounter(compact: true).fixedSize()
                     .transition(.opacity)
             }
             if deck.radio.isOn {
