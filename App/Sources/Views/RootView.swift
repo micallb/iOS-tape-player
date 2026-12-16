@@ -80,11 +80,7 @@ struct RootView: View {
             // Watch the connection, and what each tape needs to play.
             Availability.shared.start(library)
             deck.restore()
-            // Find the original cassette editions of albums recorded before 1.2.
             Task { await Podcasts.repairRecordings(library) }
-            Originals.backfill(library: library, deck: deck) { t in
-                Task { await showToast("Found the original cassette of \(t.title)") }
-            }
             if UserDefaults.standard.bool(forKey: "screenshotPlay") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     if deck.tape == nil, let t = library.tapes.first { deck.insert(t, silent: true) }

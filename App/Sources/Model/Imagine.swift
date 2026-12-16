@@ -1,10 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// "Imagine the original": when no real cassette edition can be found (or you'd rather
-/// see one), the user's own ChatGPT writes up the most plausible original cassette release
-/// of the album (label, catalogue number, year, side split, shell, period art direction,
-/// and what the record became) and paints its J-card, inside spread and printed label.
+/// "Imagine the original": the user's own ChatGPT looks up the album's original cassette
+/// release (or, where none is documented, the most plausible one) and writes it up (label,
+/// catalogue number, year, side split, shell, period art direction, and what the record
+/// became), then paints its J-card, inside spread and printed label.
 /// Spindle writes the prompt and reads the results back in.
 @MainActor
 enum Imagine {
@@ -53,25 +53,13 @@ enum Imagine {
 
     // MARK: prompts
 
-    /// What's known about the original release, for the prompt: the tape's own original
-    /// if it has one, else the earliest cassette edition MusicBrainz lists (a few seconds
-    /// at most; the prompt goes without if MusicBrainz is slow).
-    static func knownFacts(for tape: Tape) async -> String? {
-        func line(_ parts: [String?]) -> String? {
-            let f = parts.compactMap { $0 }.filter { !$0.isEmpty }
-            return f.isEmpty ? nil : f.joined(separator: ", ")
-        }
-        if let o = tape.original, o.imagined != true { return line([o.year, o.label, o.catalog, o.country]) }
-        let title = tape.original?.title ?? tape.title, artist = tape.original?.artist ?? tape.artist
-        let found: OriginalCandidate? = await withTaskGroup(of: OriginalCandidate?.self) { group in
-            group.addTask { try? await Originals.search(title: title, artist: artist).first }
-            group.addTask { try? await Task.sleep(nanoseconds: 6_000_000_000); return nil }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
-        guard let c = found else { return nil }
-        return line([c.year.map { "first cassette edition \($0)" }, c.label, c.catalog, c.country])
+    /// What's already known about the original release, for the prompt: a real edition
+    /// the tape was dressed with by an earlier version, if it has one. Nothing is looked
+    /// up; ChatGPT does the research itself.
+    static func knownFacts(for tape: Tape) -> String? {
+        guard let o = tape.original, o.imagined != true else { return nil }
+        let f = [o.year, o.label, o.catalog, o.country].compactMap { $0 }.filter { !$0.isEmpty }
+        return f.isEmpty ? nil : f.joined(separator: ", ")
     }
 
     private static func dossierPrompt(_ tape: Tape, title: String, artist: String, facts: String?) -> String {
@@ -89,7 +77,15 @@ enum Imagine {
         Artist: \(artist)
         Songs in order (title, length):
         \(songs)
-        \(facts.map { "Known facts (MusicBrainz): \($0)" } ?? "")
+        \(facts.map { "Known facts about the original cassette: \($0)" } ?? "")
+
+        First, research the album's real original cassette edition. If you can search the web, look it \
+        up in public discography databases and collectors' listings: the earliest cassette release in \
+        the album's home country, its label, catalogue number, year, country, shell colour and how the \
+        songs were split across side A and side B. Use what you find wherever it's documented, and set \
+        "realEdition" to true only if you found that edition listed. If you can't search or nothing is \
+        listed, use what you reliably know, and where you don't know, what was most typical of that \
+        label, country and year.
 
         Reply with JSON only, with exactly these keys:
         {

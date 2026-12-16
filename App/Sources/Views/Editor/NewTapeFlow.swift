@@ -87,13 +87,11 @@ struct NewTapeFlow: View {
         }
     }
 
-    /// Several albums or playlists at once: each becomes its own tape on the shelf, and
-    /// the album ones look up their original cassette in the background, one by one.
+    /// Several albums or playlists at once: each becomes its own tape on the shelf.
     private func recordAll(_ sources: [TapeDraftSource]) {
         for src in sources where !src.tracks.isEmpty {
             library.add(NewTapeFlow.makeTape(src, library: library))
         }
-        Originals.backfill(library: library, deck: deck) { _ in }
         dismiss()
     }
 
