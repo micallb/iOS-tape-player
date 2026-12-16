@@ -11,6 +11,10 @@ struct TapeObjectViewer: View {
     @State private var stage: ObjectStage.Model?
     @State private var mode: ExploreMode = .packed
     @State private var reading: Reading?
+    @Environment(\.tableSurface) private var surface
+
+    /// Words and buttons on the table round the case.
+    private var ink: Color { surface.isLight ? surface.ink : .white }
 
     enum Reading: Hashable {
         case jcard, booklet
@@ -23,7 +27,7 @@ struct TapeObjectViewer: View {
                     ObjectStage(model: stage, deck: deck, mode: mode) { thing in touched(thing) }
                         .grain(0.05)
                 } else {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(ink)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -31,7 +35,7 @@ struct TapeObjectViewer: View {
                 Spacer()
                 Text(hint)
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.tableInk(0.55))
                     .multilineTextAlignment(.center)
                     .allowsHitTesting(false)
                 controls
@@ -90,7 +94,7 @@ struct TapeObjectViewer: View {
         }
         .font(.footnote.weight(.semibold))
         .buttonStyle(.bordered)
-        .tint(.white)
+        .tint(ink)
         .disabled(stage == nil)
     }
 

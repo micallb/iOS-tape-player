@@ -79,6 +79,8 @@ final class AppSettings {
     var volume: Double = 0.85
     var crateStyle: CrateStyle = .topDown
     var playerStyle: PlayerStyle = .flat
+    /// The room everything is set in (Settings › Look). Stored by its stable name.
+    var environment: SpindleEnvironment = .standard
     var versions: VersionPreference = .explicit
 
     private let d = UserDefaults.standard
@@ -112,6 +114,9 @@ final class AppSettings {
             crateStyle = .threeD
         }
         if let v = d.string(forKey: "playerStyle").flatMap(PlayerStyle.init(rawValue:)) { playerStyle = v }
+        // Missing (a first launch, settings or a backup from before rooms) or a name this
+        // version doesn't know: the standard room.
+        environment = d.string(forKey: "environment").flatMap(SpindleEnvironment.init(rawValue:)) ?? .standard
         if let v = d.string(forKey: "versions").flatMap(VersionPreference.init(rawValue:)) { versions = v }
         // 1.2: hiss and wow & flutter became opt-in. Reset the old non-zero defaults once.
         if !d.bool(forKey: "cleanByDefault") {
@@ -143,6 +148,7 @@ final class AppSettings {
         d.set(Array(mutedSounds).sorted(), forKey: "mutedSounds")
         d.set(crateStyle.rawValue, forKey: "crateStyle")
         d.set(playerStyle.rawValue, forKey: "playerStyle")
+        d.set(environment.rawValue, forKey: "environment")
         d.set(versions.rawValue, forKey: "versions")
     }
 }

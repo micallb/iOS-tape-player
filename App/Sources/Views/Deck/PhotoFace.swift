@@ -100,6 +100,7 @@ struct PhotoFace: View {
     let showTapes: (() -> Void)?
     let showSettings: () -> Void
     @Environment(AppSettings.self) var settings
+    @Environment(\.tableSurface) private var surface
 
     var body: some View {
         // The machine as a solid, to spin round and look at closely: chosen in Settings.
@@ -162,10 +163,10 @@ struct PhotoFace: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("SPINDLE \(m.code)")
                     .font(.system(size: 12, weight: .black)).tracking(3)
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(.tableInk(0.75))
                 Text(m.name.uppercased() + " · \(String(m.year))")
                     .font(.system(size: 9, weight: .semibold)).tracking(1.5)
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(.tableInk(0.4))
             }
             .accessibilityElement(children: .combine)
             OfflineIndicator()
@@ -184,7 +185,8 @@ struct PhotoFace: View {
             .frame(width: upright.width, height: upright.height)
             .rotationEffect(.degrees(plan.rotated ? -90 : 0))
             .frame(width: plan.plate.width, height: plan.plate.height)
-            .shadow(color: .black.opacity(0.6), radius: 18, y: 12)
+            // Standing on the table: a softer shadow on a light one.
+            .shadow(color: .black.opacity(surface.shadow), radius: 18, y: 12)
     }
 }
 
@@ -268,14 +270,15 @@ private struct RoundIcon: View {
     let symbol: String
     let label: String
     let action: () -> Void
+    @Environment(\.tableSurface) private var surface
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(.tableInk(0.8))
                 .frame(width: 38, height: 38)
-                .background(Circle().fill(.black.opacity(0.35)))
-                .overlay(Circle().strokeBorder(.white.opacity(0.12)))
+                .background(Circle().fill(surface.chip))
+                .overlay(Circle().strokeBorder(surface.chipEdge))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

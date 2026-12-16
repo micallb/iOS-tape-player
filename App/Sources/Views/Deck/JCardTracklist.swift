@@ -23,7 +23,7 @@ struct JCardTracklist: View {
                 Text("No tape in the deck").font(.headline)
                 Text("Pick one from the rack, or drag it onto the player.").font(.subheadline)
             }
-            .foregroundStyle(.white.opacity(0.55))
+            .foregroundStyle(.tableInk(0.55))
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

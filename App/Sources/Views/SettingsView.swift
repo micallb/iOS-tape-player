@@ -40,6 +40,9 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Environment", selection: $s.environment) {
+                        ForEach(SpindleEnvironment.allCases) { Text($0.name).tag($0) }
+                    }
                     Picker("Tape crate", selection: $s.crateStyle) {
                         ForEach(CrateStyle.allCases) { Text($0.name).tag($0) }
                     }
@@ -49,7 +52,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Look")
                 } footer: {
-                    Text("Top-down looks into the crate from above, spines up, mostly flat. 3D gives solid cases to flick through and a solid machine to turn round, zoom into and press. Players without a photographed face are always 2D.")
+                    Text("The environment is the table, light and crate wood around the player, and how a new mixtape is dressed; tapes you've made keep their look. Top-down looks into the crate from above, spines up, mostly flat. 3D gives solid cases to flick through and a solid machine to turn round, zoom into and press. Players without a photographed face are always 2D.")
                 }
 
                 Section {

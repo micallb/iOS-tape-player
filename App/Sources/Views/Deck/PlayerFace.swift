@@ -14,11 +14,15 @@ struct PlayerFace: View {
             if let plate = PlateAssets.find(settings.player) {
                 PhotoFace(assets: plate, fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
             } else {
-                switch settings.player.family {
-                case .portable: PortableFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
-                case .boombox: BoomboxFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
-                case .homeDeck: HomeDeckFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                Group {
+                    switch settings.player.family {
+                    case .portable: PortableFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                    case .boombox: BoomboxFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                    case .homeDeck: HomeDeckFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                    }
                 }
+                // A drawn machine carries its own dark housing under its words.
+                .onFelt()
             }
         }
         .id(settings.player.id)
@@ -696,6 +700,8 @@ struct TapeInHandSheet: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(CatalogBackground())
+            // A sheet over the player: the dark felt in every room.
+            .onFelt()
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Picker("Show", selection: $look) {

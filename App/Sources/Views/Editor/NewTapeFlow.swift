@@ -7,6 +7,7 @@ struct NewTapeFlow: View {
     @Environment(\.dismiss) var dismiss
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
+    @Environment(AppSettings.self) var settings
     @State var importing = false
     @State var busy = false
     @State var draft: Tape?
@@ -52,12 +53,12 @@ struct NewTapeFlow: View {
             }
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .imported: LooseTrackPicker { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                case .imported: LooseTrackPicker { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.environment) }
                 case .library:
-                    MusicLibraryPicker(onPick: { src in draft = NewTapeFlow.makeTape(src, library: library) },
+                    MusicLibraryPicker(onPick: { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.environment) },
                                        onPickMany: recordAll)
-                case .appleMusic: AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library) }
-                case .mixtape: MixtapeBuilder { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                case .appleMusic: AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.environment) }
+                case .mixtape: MixtapeBuilder { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.environment) }
                 case .podcast: PodcastBrowser()
                 }
             }
@@ -74,7 +75,7 @@ struct NewTapeFlow: View {
                 Task {
                     let src = await AudioImporter.importFiles(urls, into: library)
                     busy = false
-                    if !src.tracks.isEmpty { draft = NewTapeFlow.makeTape(src, library: library) }
+                    if !src.tracks.isEmpty { draft = NewTapeFlow.makeTape(src, library: library, look: settings.environment) }
                 }
             }
             .overlay {
@@ -90,7 +91,7 @@ struct NewTapeFlow: View {
     /// Several albums or playlists at once: each becomes its own tape on the shelf.
     private func recordAll(_ sources: [TapeDraftSource]) {
         for src in sources where !src.tracks.isEmpty {
-            library.add(NewTapeFlow.makeTape(src, library: library))
+            library.add(NewTapeFlow.makeTape(src, library: library, look: settings.environment))
         }
         dismiss()
     }
@@ -106,7 +107,7 @@ struct NewTapeFlow: View {
         .padding(.vertical, 4)
     }
 
-    static func makeTape(_ src: TapeDraftSource, library: TapeLibrary) -> Tape {
+    static func makeTape(_ src: TapeDraftSource, library: TapeLibrary, look: SpindleEnvironment) -> Tape {
         let split = Tape.balancedSplit(src.tracks)
         let a = Array(src.tracks.prefix(split)), b = Array(src.tracks.dropFirst(split))
         let longest = max(a.reduce(0) { $0 + $1.duration }, b.reduce(0) { $0 + $1.duration })
@@ -119,9 +120,11 @@ struct NewTapeFlow: View {
             t.label = .original
             t.ink = .typewriter
         } else {
-            t.shell = [.smoke, .clear, .black, .white, .red, .cobalt].randomElement() ?? .smoke
-            t.label = [.classic, .stripes, .kraft].randomElement() ?? .classic
-            t.ink = InkStyle.allCases.randomElement() ?? .typewriter
+            // A mixtape: dressed to suit the room it was made in (every shell, label and
+            // lettering is still there to choose in the editor).
+            t.shell = look.newMixtapeShell
+            t.label = look.newMixtapeLabel
+            t.ink = look.newMixtapeInk
         }
         t.tapeType = .metal
         if let art = src.artwork { t.artworkFile = library.saveArtwork(art) }

@@ -63,11 +63,15 @@ struct RootView: View {
         // from "closing" (and tearing down whatever sheet is open) while you type.
         .ignoresSafeArea(.keyboard)
         .environment(hand)
+        // The room (Settings › Look): the table everything stands on, its light and the
+        // crate's wood. Sheets that need the dark felt set it back themselves.
+        .onTable(settings.environment)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .sheet(isPresented: $showShelf) {
             CatalogView { showShelf = false }
                 .environment(hand)
+                .onTable(settings.environment)
                 .presentationDetents([.medium, .large], selection: $shelfDetent)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationDragIndicator(.visible)
@@ -75,6 +79,8 @@ struct RootView: View {
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .preferredColorScheme(.dark)
+        // Every sheet's 3D stage is lit for the room too.
+        .environment(\.spindleEnvironment, settings.environment)
         .onAppear {
             if settings.motionLighting { light.start() }
             // Watch the connection, and what each tape needs to play.

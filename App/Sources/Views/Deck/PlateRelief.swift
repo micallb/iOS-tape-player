@@ -86,7 +86,9 @@ enum PlateRelief {
     /// units; `flat` lists parts (fractions of the plate) kept level with the face, such as
     /// the cassette door, which is a part of its own. Nil without a height map.
     static func surface(for id: String, plate: UIImage, size: CGSize, flat: [CGRect]) -> Surface? {
-        guard let map = Skin.image("height_\(id)")?.cgImage, let plateCG = plate.cgImage else { return nil }
+        guard let measured = Skin.image("height_\(id)")?.cgImage, let plateCG = plate.cgImage else { return nil }
+        // Speaker grilles averaged out first: their holes are finer than the mesh.
+        let map = grilleSmoothed(id, measured) ?? measured
         // About 90,000 points over the face: a few pixels of the photo apart.
         let px = CGFloat(plateCG.width) * CGFloat(plateCG.height)
         let step = max(3, (px / 90_000).squareRoot())
@@ -146,6 +148,75 @@ enum PlateRelief {
                                              SCNGeometrySource(textureCoordinates: uvs), tangents],
                                    elements: [SCNGeometryElement(indices: idx, primitiveType: .triangles)])
         return Surface(geometry: geometry, z: z, cols: cols, rows: rows)
+    }
+
+    private static let smoothed = NSCache<NSString, CGImage>()
+    private static let noGrille = NSCache<NSString, NSNumber>()
+
+    /// The height map with its perforated grilles (fields of small holes or studs, a few
+    /// pixels apart) evened out to their average level, and everything else untouched.
+    /// The mesh samples the map every few pixels, finer than those holes, so a grille
+    /// would otherwise come out as random lumps. Knobs, buttons, bezels, screws and
+    /// machining are lone shapes, not dense fields of dots, so they stay as they were.
+    /// Nil when the map has no grille. The bundled height map itself is never changed.
+    private static func grilleSmoothed(_ id: String, _ cg: CGImage) -> CGImage? {
+        let key = id as NSString
+        if noGrille.object(forKey: key) != nil { return nil }
+        if let done = smoothed.object(forKey: key) { return done }
+        let w = cg.width, h = cg.height
+        guard w > 8, h > 8, let v = luminance(cg, width: w, height: h) else { return nil }
+        // Holes and studs: lower (or higher) than every point two pixels round them.
+        let ring = 2, margin: Float = 0.03
+        var offsets: [Int] = []
+        for dy in -ring...ring {
+            for dx in -ring...ring where max(abs(dx), abs(dy)) == ring { offsets.append(dy * w + dx) }
+        }
+        var dots = [Float](repeating: 0, count: w * h)
+        for y in ring..<(h - ring) {
+            for x in ring..<(w - ring) {
+                let i = y * w + x, c = v[i]
+                var lo = Float.greatestFiniteMagnitude, hi = -Float.greatestFiniteMagnitude
+                for o in offsets {
+                    let n = v[i + o]
+                    if n < lo { lo = n }
+                    if n > hi { hi = n }
+                }
+                if c < lo - margin || c > hi + margin { dots[i] = 1 }
+            }
+        }
+        // A grille is where they crowd together: several in a patch 21 pixels across.
+        let r = 10, area = Float((2 * r + 1) * (2 * r + 1))
+        var mask = blur(dots, w, h, radius: r)
+        var any = false
+        for i in mask.indices {
+            let m = max(0, min(1, (mask[i] * area - 2) / 3))
+            mask[i] = m
+            if m > 0 { any = true }
+        }
+        guard any else {
+            noGrille.setObject(1, forKey: key)
+            return nil
+        }
+        // Close the gaps between holes, without swallowing a plain dome or cap inside the
+        // grille, then soften the border.
+        mask = blur(mask, w, h, radius: 7)
+        for i in mask.indices { mask[i] = max(0, min(1, (mask[i] - 0.25) / 0.35)) }
+        mask = blur(mask, w, h, radius: 4)
+        let even = blur(blur(v, w, h, radius: 6), w, h, radius: 6)
+        var px = [UInt8](repeating: 0, count: w * h)
+        for i in px.indices {
+            let m = mask[i]
+            let out = v[i] * (1 - m) + even[i] * m
+            px[i] = UInt8(max(0, min(255, (out * 255).rounded())))
+        }
+        let img: CGImage? = px.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+            return ctx.makeImage()
+        }
+        if let img { smoothed.setObject(img, forKey: key) }
+        return img
     }
 
     /// How opaque the photo is at each grid point, 0...1.

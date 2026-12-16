@@ -173,6 +173,19 @@ If you'd rather a different mood, use the same prompt with one of these surfaces
 **black smoked acrylic with a soft reflection band**, **dark grey anodised aluminium plate**,
 or **worn black leather desk blotter**.
 
+### Environments (Settings › Look › Environment)
+
+Two rooms ship with 1.0, each a table, a light and a crate wood (see `App/Sources/Model/SpindleEnvironment.swift`):
+
+| File | Used for | Notes |
+|---|---|---|
+| `env_analog_studio.jpg` | Analog Studio table (default) | From the supplied `environment_analog_studio.png`, shifted about 30% toward #E8E0D1 so it reads warm ivory rather than yellow. The original stays outside the app. |
+| `env_midnight_hifi.jpg` | Midnight Hi-Fi table | Supplied `environment_midnight_hifi.png`, unchanged apart from JPEG. |
+| `crate_walnut.jpg` | Crate wood in Analog Studio (3D crate and the top-down rack) | Supplied `crate_warm_walnut.png`. |
+| `crate_smoked_ash.jpg` | Crate wood in Midnight Hi-Fi | Supplied `crate_smoked_ash.png`. |
+
+All are 1254 × 1254, JPEG quality 88. Tables are aspect-filled (cropped, never stretched). `backdrop` and `browser_surface`, if present, still override the table, and `crate_front` is only used when the room woods are missing.
+
 ### `jcard_blank.png`: blank J-card board (home-made tapes' cases and tracklist)
 Square 1024×1024
 

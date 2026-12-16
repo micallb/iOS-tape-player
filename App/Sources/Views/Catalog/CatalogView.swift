@@ -114,6 +114,7 @@ struct CatalogView: View {
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
     @Environment(AppSettings.self) var settings
+    @Environment(\.tableSurface) var surface
     @AppStorage("browserMode") var mode: BrowserMode = .rack
     @AppStorage("tapeSort") var sort: TapeSort = .shelf
     @AppStorage("tapeSortReversed") var sortReversed = false
@@ -154,9 +155,9 @@ struct CatalogView: View {
                     Image(systemName: "record.circle.fill").foregroundStyle(.red).symbolEffect(.pulse)
                     Text(rec).font(.caption.monospacedDigit().weight(.semibold)).lineLimit(1)
                 }
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(.tableInk(0.85))
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Capsule().fill(.white.opacity(0.08)))
+                .background(Capsule().fill(surface.chip))
             }
             switch mode {
             case .rack, .cases, .list:
@@ -196,7 +197,7 @@ struct CatalogView: View {
                         Text("No tape in the deck").font(.headline)
                         Text("Put a tape in to look through its case while it plays.").font(.subheadline)
                     }
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.tableInk(0.55))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -319,7 +320,7 @@ struct CatalogView: View {
                         Text("\(s.name.uppercased())  \(count)")
                             .font(.system(size: 11, weight: .heavy, design: .monospaced))
                             .tracking(2)
-                            .foregroundStyle(.white.opacity(s == shelf ? 0.9 : 0.4))
+                            .foregroundStyle(.tableInk(s == shelf ? 0.9 : 0.4))
                         Capsule().fill(s == shelf ? Color.orange : .clear).frame(width: 26, height: 2.5)
                     }
                 }
@@ -343,7 +344,7 @@ struct CatalogView: View {
                 .tint(.orange)
             PodcastLinkPaste()
         }
-        .foregroundStyle(.white.opacity(0.7))
+        .foregroundStyle(.tableInk(0.7))
         .padding(30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
@@ -357,20 +358,20 @@ struct CatalogView: View {
     private var toolbar: some View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.5))
+                Image(systemName: "magnifyingglass").foregroundStyle(.tableInk(0.5))
                 TextField("Search tapes and songs", text: $query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.tableInk())
                 if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.5)) }
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tableInk(0.5)) }
                 }
             }
             .padding(.horizontal, 12)
             .frame(minWidth: 96)
             .frame(height: 38)
-            .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.1)))
+            .background(RoundedRectangle(cornerRadius: 12).fill(surface.chip))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(surface.chipEdge))
             Picker("View", selection: $mode) {
                 ForEach(BrowserMode.offered) { m in
                     Image(systemName: m.symbol).tag(m).accessibilityLabel(m.name)
@@ -393,8 +394,9 @@ struct CatalogView: View {
                 Image(systemName: "arrow.up.arrow.down")
                     .font(.system(size: 15, weight: .bold))
                     .frame(width: 38, height: 38)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(sort == .shelf && !sortReversed ? 0.4 : 0.7)))
-                    .foregroundStyle(sort == .shelf && !sortReversed ? .white.opacity(0.9) : Color.orange)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(sort == .shelf && !sortReversed ? surface.chip : Color.black.opacity(0.7)))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(surface.chipEdge))
+                    .foregroundStyle(sort == .shelf && !sortReversed ? AnyShapeStyle(.tableInk(0.9)) : AnyShapeStyle(Color.orange))
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
@@ -403,13 +405,17 @@ struct CatalogView: View {
                 Image(systemName: shelf == .podcasts ? "dot.radiowaves.up.forward" : "plus")
                     .font(.system(size: 17, weight: .bold))
                     .frame(width: 38, height: 38)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(surface.chip))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(surface.chipEdge))
+                    .foregroundStyle(.tableInk(0.9))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(shelf == .podcasts ? "Record a podcast" : "Record a new tape")
         }
         .padding(.horizontal, 16)
+        // The search field's hint and the view switcher are system controls: on a light
+        // table they're drawn light, so they read; everything they open is unchanged.
+        .environment(\.colorScheme, surface.isLight ? .light : .dark)
     }
 }
 
@@ -466,20 +472,23 @@ struct TapeDetails: View {
     let tape: Tape
     let actions: TapeActions
     @Environment(DeckController.self) var deck
+    @Environment(\.tableSurface) var surface
 
     var body: some View {
         let loaded = deck.tape?.id == tape.id
+        // Printed on the table below the crate (or on the dark felt of the rack).
+        let ink = surface.isLight ? surface.ink : Color.white
         VStack(spacing: 4) {
             Text(tape.title)
                 .font(.system(size: 22, weight: .heavy))
-                .foregroundStyle(Color(red: 0.98, green: 0.95, blue: 0.88))
+                .foregroundStyle(surface.isLight ? surface.ink : Color(red: 0.98, green: 0.95, blue: 0.88))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             HStack(spacing: 4) {
                 Text([tape.artist, tape.contentsName, tape.lengthName, tape.original?.summary ?? ""]
                     .filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.tableInk(0.55))
                     .lineLimit(1)
                 AvailabilityIcons(tape: tape)
                     .padding(.vertical, -6)
@@ -493,9 +502,9 @@ struct TapeDetails: View {
                         .tint(Color(red: 0.91, green: 0.42, blue: 0.18))
                 }
                 Button { actions.load(tape, false) } label: { Label(loaded ? "In the deck" : "Load", systemImage: "arrow.down.to.line") }
-                    .buttonStyle(.bordered).tint(.white).disabled(loaded)
+                    .buttonStyle(.bordered).tint(ink).disabled(loaded)
                 Button { actions.liner(tape) } label: { Image(systemName: "doc.richtext") }
-                    .buttonStyle(.bordered).tint(.white)
+                    .buttonStyle(.bordered).tint(ink)
                     .accessibilityLabel("Liner notes")
             }
             .padding(.top, 6)
@@ -545,6 +554,8 @@ private struct TapeRack: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(RackBody())
+                        // Inside the crate it's dark whatever the room.
+                        .onFelt()
                         RackCap()
                     }
                     .frame(width: rackW)
@@ -777,14 +788,37 @@ enum SpineEdge {
 
 /// Moulded black plastic of the rack, with a faint sheen.
 /// The same pine boards as the 3D crate, seen from straight above.
-private enum CrateWood {
-    static let across = Objects3D.woodImage
-    static let along = Objects3D.rotatedClockwise(Objects3D.woodImage) ?? Objects3D.woodImage
+/// The room's crate wood (Settings › Look), at the drawn pine's scale.
+@MainActor private enum CrateWood {
+    private static var made: [SpindleEnvironment: (across: UIImage, along: UIImage)] = [:]
+
+    static func across(_ env: SpindleEnvironment) -> UIImage { boards(env).across }
+    static func along(_ env: SpindleEnvironment) -> UIImage { boards(env).along }
+
+    private static func boards(_ env: SpindleEnvironment) -> (across: UIImage, along: UIImage) {
+        if let b = made[env] { return b }
+        let src = Objects3D.crateWood(for: env)
+        // A photograph is drawn down to the pine's 512 px, so a board shows the same
+        // amount of grain whichever wood it is.
+        let side: CGFloat = 512
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let across = src.size.width > side
+            ? UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+                src.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+            }
+            : src
+        let b = (across: across, along: Objects3D.rotatedClockwise(across) ?? across)
+        made[env] = b
+        return b
+    }
 }
 
 /// Looking down into the crate: its side boards, and the shadowy floor between them that
 /// the cases stand on, spines up.
 private struct RackBody: View {
+    @Environment(\.spindleEnvironment) private var env
+
     var body: some View {
         ZStack {
             Color(red: 0.06, green: 0.05, blue: 0.045)
@@ -802,7 +836,7 @@ private struct RackBody: View {
     }
 
     private func board(light edge: HorizontalEdge) -> some View {
-        Image(uiImage: CrateWood.along)
+        Image(uiImage: CrateWood.along(env))
             .resizable(resizingMode: .tile)
             .frame(width: 10)
             .overlay(
@@ -816,8 +850,10 @@ private struct RackBody: View {
 
 /// An end board of the crate, from above: its top face, grain running across.
 private struct RackCap: View {
+    @Environment(\.spindleEnvironment) private var env
+
     var body: some View {
-        Image(uiImage: CrateWood.across)
+        Image(uiImage: CrateWood.across(env))
             .resizable(resizingMode: .tile)
             .frame(height: 16)
             .overlay(
@@ -837,6 +873,7 @@ private struct TapeList: View {
     let actions: TapeActions
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
+    @Environment(\.tableSurface) var surface
 
     var body: some View {
         List {
@@ -872,6 +909,8 @@ private struct TapeList: View {
                             .foregroundStyle(Color(red: 0.91, green: 0.42, blue: 0.18))
                     }
                 }
+                // Each row is a dark strip whatever the table, so its words stay light.
+                .onFelt()
                 .contentShape(Rectangle())
                 .onTapGesture { actions.load(tape, true) }
                 .tapeDrag(tape.id) {
@@ -881,7 +920,7 @@ private struct TapeList: View {
                 .contextMenu { TapeMenu(tape: tape, actions: actions) }
                 // No swipe actions: a sideways swipe goes to the crate beside this one. Edit and
                 // Delete are in the menu you get by holding a tape.
-                .listRowBackground(Color.black.opacity(0.25))
+                .listRowBackground(surface.row)
             }
         }
         .listStyle(.plain)
@@ -1096,22 +1135,34 @@ private struct NewTapeCard: View {
                 Image(systemName: "plus").font(.system(size: 34, weight: .light))
                 Text("Record a tape").font(.system(size: 16, weight: .semibold))
             }
-            .foregroundStyle(.white.opacity(0.75))
+            .foregroundStyle(.tableInk(0.75))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.35), style: StrokeStyle(lineWidth: 2, dash: [7, 6])))
+            .background(RoundedRectangle(cornerRadius: 6).strokeBorder(.tableInk(0.35), style: StrokeStyle(lineWidth: 2, dash: [7, 6])))
         }
         .buttonStyle(.plain)
     }
 }
 
 /// The surface the tapes sit on: a photo if supplied (Skin/browser_surface), otherwise
-/// dark felt under a soft overhead light.
+/// the room's table (Settings › Look), or the dark felt under a soft overhead light.
 struct CatalogBackground: View {
+    @Environment(\.tableSurface) private var surface
+
     var body: some View {
         Color.black
             .overlay {
                 if let skin = Skin.image("browser_surface") {
                     Image(uiImage: skin).resizable().scaledToFill().allowsHitTesting(false)
+                } else if let name = surface.texture {
+                    // The room's surface, filling the screen at its own proportions (cropped,
+                    // never stretched); on the opened Duo one sheet across both halves.
+                    ZStack {
+                        surface.base
+                        if let photo = Skin.image(name) {
+                            Image(uiImage: photo).resizable().scaledToFill()
+                        }
+                    }
+                    .allowsHitTesting(false)
                 } else {
                     // Scaled to whatever it covers, so on the opened Duo one pool of light
                     // falls across both halves and the fold.
@@ -1156,7 +1207,7 @@ struct PodcastLinkPaste: View {
             .tint(.orange)
             Text(note ?? "Copy an episode's link in Apple Podcasts, then paste it here to record it")
                 .font(.caption2)
-                .foregroundStyle(.white.opacity(0.5))
+                .foregroundStyle(.tableInk(0.5))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)

@@ -69,6 +69,7 @@ struct ObjectStage: UIViewRepresentable {
     let deck: DeckController
     var mode: ExploreMode = .packed
     var onTap: (String) -> Void = { _ in }
+    @Environment(\.spindleEnvironment) private var env
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -88,11 +89,13 @@ struct ObjectStage: UIViewRepresentable {
         c.minimumVerticalAngle = -8
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
         v.addGestureRecognizer(tap)
+        Objects3D.apply(env, to: model.scene)
         context.coordinator.attach(v, model: model, deck: deck, mode: mode, onTap: onTap)
         return v
     }
 
     func updateUIView(_ v: SCNView, context: Context) {
+        Objects3D.apply(env, to: model.scene)
         context.coordinator.attach(v, model: model, deck: deck, mode: mode, onTap: onTap)
     }
 
@@ -632,6 +635,7 @@ enum Objects3D {
 
     /// A desk by a window: a soft, low-contrast room for reflections, a warm key light
     /// with a soft shadow, a cool fill, and an invisible table that only takes shadows.
+    /// Its lights are named so a room (SpindleEnvironment) can set them: Objects3D.apply.
     static func baseScene(floorY: Float) -> SCNScene {
         let scene = SCNScene()
         scene.background.contents = UIColor.clear
@@ -655,6 +659,7 @@ enum Objects3D {
         key.zNear = 1
         key.zFar = 1600
         let keyNode = SCNNode()
+        keyNode.name = "spindle.key"
         keyNode.light = key
         keyNode.position = SCNVector3(-180, 420, 260)
         keyNode.look(at: SCNVector3Zero)
@@ -665,6 +670,7 @@ enum Objects3D {
         rim.intensity = 260
         rim.color = UIColor(red: 0.85, green: 0.9, blue: 1, alpha: 1)
         let rimNode = SCNNode()
+        rimNode.name = "spindle.rim"
         rimNode.light = rim
         rimNode.position = SCNVector3(220, 160, -260)
         rimNode.look(at: SCNVector3Zero)
@@ -675,6 +681,7 @@ enum Objects3D {
         fill.intensity = 110
         fill.color = UIColor(red: 0.92, green: 0.94, blue: 1, alpha: 1)
         let fillNode = SCNNode()
+        fillNode.name = "spindle.fill"
         fillNode.light = fill
         scene.rootNode.addChildNode(fillNode)
 
@@ -815,6 +822,8 @@ enum Objects3D {
     static func wood() -> SCNMaterial {
         let m = moulded(woodImage, roughness: 0.74)
         m.normal.intensity = 0.25
+        // The room's wood replaces the drawn pine (Objects3D.apply).
+        m.name = woodMaterialName
         return m
     }
 

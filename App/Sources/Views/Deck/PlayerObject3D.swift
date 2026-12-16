@@ -211,8 +211,9 @@ final class PlayerRig {
             faceMat.blendMode = .alpha
             if let relief {
                 faceMat.normal.contents = relief
-                // On a shaped face the normal map only adds the fine detail.
-                faceMat.normal.intensity = surface == nil ? 0.85 : 0.4
+                // With a shaped face the mesh already carries the relief: the normal map only
+                // adds the fine detail, lightly, so it isn't counted twice.
+                faceMat.normal.intensity = surface == nil ? 0.85 : 0.2
             }
             Objects3D.smooth(faceMat)
             let face: SCNGeometry = surface?.geometry ?? SCNPlane(width: W, height: H)
@@ -1212,6 +1213,7 @@ struct PlayerStage: UIViewRepresentable {
     /// The deck, whose reels turn the loaded tape's and whose counter and levels the
     /// face's instruments show.
     var deck: DeckController? = nil
+    @Environment(\.spindleEnvironment) private var env
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -1227,6 +1229,7 @@ struct PlayerStage: UIViewRepresentable {
         v.isJitteringEnabled = true
         v.preferredFramesPerSecond = 60
         v.allowsCameraControl = true
+        Objects3D.apply(env, to: rig.scene)
         v.scene = rig.scene
         v.pointOfView = rig.camera
         let c = v.defaultCameraController
@@ -1274,6 +1277,7 @@ struct PlayerStage: UIViewRepresentable {
     }
 
     func updateUIView(_ v: SCNView, context: Context) {
+        Objects3D.apply(env, to: rig.scene)
         let c = context.coordinator
         c.onWindow = onWindow
         c.onSlideOut = onSlideOut
@@ -1495,6 +1499,7 @@ struct PlayerSpace: View {
     var onDone: (() -> Void)?
     @Environment(DeckController.self) private var deck
     @Environment(TapeLibrary.self) private var library
+    @Environment(\.tableSurface) private var surface
     @State private var rig: PlayerRig?
     @State private var resets = 0
     @State private var hint = false
@@ -1523,12 +1528,12 @@ struct PlayerSpace: View {
                             latched: deck.latchedKeys,
                             deck: deck)
             } else {
-                ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView().tint(surface.isLight ? surface.ink : .white).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack(spacing: 8) {
                 Text(hint ? "Hold the tape, then slide it out" : "Drag to turn · pinch to zoom · press its keys")
                     .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.tableInk(0.55))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 4)
@@ -1541,7 +1546,7 @@ struct PlayerSpace: View {
             }
             .font(.footnote.weight(.semibold))
             .buttonStyle(.bordered)
-            .tint(.white)
+            .tint(surface.isLight ? surface.ink : .white)
             .padding(.horizontal, 6)
         }
         .task(id: model.id) {

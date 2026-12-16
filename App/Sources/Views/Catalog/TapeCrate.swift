@@ -169,6 +169,7 @@ private struct CrateView: UIViewRepresentable {
     let dragging: Bool
     let unavailable: Set<UUID>
     @Environment(TapeLibrary.self) var library
+    @Environment(\.spindleEnvironment) var env
 
     func makeCoordinator() -> CrateStage { stage }
 
@@ -180,12 +181,14 @@ private struct CrateView: UIViewRepresentable {
         v.isJitteringEnabled = true
         v.preferredFramesPerSecond = 60
         v.rendersContinuously = false
+        stage.setRoom(env)
         stage.attach(v)
         stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, library: library)
         return v
     }
 
     func updateUIView(_ v: SCNView, context: Context) {
+        stage.setRoom(env)
         stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, library: library)
     }
 
@@ -235,6 +238,11 @@ final class CrateStage {
         scene.rootNode.addChildNode(camera)
         scene.rootNode.addChildNode(shelf)
         buildCrate()
+    }
+
+    /// The room's light and crate wood (only does anything when the room changed).
+    func setRoom(_ env: SpindleEnvironment) {
+        Objects3D.apply(env, to: scene)
     }
 
     func attach(_ v: SCNView) {
@@ -502,8 +510,14 @@ final class CrateStage {
         let shape = SCNShape(path: outline, extrusionDepth: b)
         shape.chamferRadius = 1.2
         let face: SCNMaterial
-        if let photo = Skin.image("crate_front") {
+        if Skin.has(SpindleEnvironment.standard.crateWood) {
+            // The room's wood (given by Objects3D.apply), at the board's proportions rather
+            // than squeezed: the board is about twice as wide as it is tall.
             face = Objects3D.wood()
+            face.diffuse.contentsTransform = SCNMatrix4MakeScale(1, Float(fh / fw), 1)
+        } else if let photo = Skin.image("crate_front") {
+            face = Objects3D.wood()
+            face.name = nil
             face.diffuse.contents = photo
         } else {
             face = wood
