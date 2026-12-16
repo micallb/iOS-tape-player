@@ -137,7 +137,7 @@ private struct ClearOfOcclusions: ViewModifier {
             }
             .onPreferenceChange(ClearanceKey.self) { new in
                 MainActor.assumeIsolated {
-                    if new != clearance { withAnimation(.easeOut(duration: 0.2)) { clearance = new } }
+                    if new != clearance { clearance = new }
                 }
             }
     }

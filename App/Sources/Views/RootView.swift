@@ -23,14 +23,12 @@ struct RootView: View {
                 if expanded {
                     StudioLayout(size: geo.size, showSettings: { showSettings = true })
                         .frame(width: geo.size.width, height: geo.size.height)
-                        .transition(.opacity)
                 } else {
                     PlayerFace(fullBleed: true, showTapes: { shelfDetent = .large; showShelf = true }, showSettings: { showSettings = true })
                         // The cover screen is the player: its whole width, edge to edge (the
                         // face keeps its own margin, so nothing sits on the very edge).
                         .ignoresSafeArea(.container, edges: .horizontal)
                         .dropDestination(for: String.self) { items, _ in drop(items) } isTargeted: { deck.hoverTape($0) }
-                        .transition(.opacity)
                 }
                 TapeInHand()
                 PocketDimmer()
@@ -46,7 +44,16 @@ struct RootView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
-            .animation(.easeInOut(duration: 0.25), value: expanded)
+            // Folding or unfolding moves the app to the other screen while that screen is
+            // still waking up. Animating the change across it could leave the layout stuck
+            // part way, at the wrong size, until the app was quit. So the change is never
+            // animated, and the views are built afresh for the new screen, the same as a
+            // fresh launch on it.
+            .id(expanded)
+            .transaction(value: geo.size) { t in
+                t.animation = nil
+                t.disablesAnimations = true
+            }
             .onChange(of: expanded) { _, now in deck.foldChanged(expanded: now) }
         }
         // The keyboard is not a fold: measuring the screen without it keeps the opened Duo
