@@ -22,7 +22,9 @@ struct SourceStrip: View {
                         .background(StripPlate())
                 }
             } else {
-                row(counter: false)
+                // As tall as the dial either way, so switching to the radio doesn't
+                // shift the whole face.
+                row(counter: false).frame(height: 46)
             }
         }
         .animation(.easeInOut(duration: 0.22), value: deck.radio.isOn)
@@ -140,7 +142,8 @@ struct TunerDial: View {
                     withAnimation(.easeOut(duration: 0.25)) { radio.settle() }
                 })
         }
-        .frame(height: 34)
+        // Tall enough for three rows: the scale, your stations, and what's on air.
+        .frame(height: 46)
         .sensoryFeedback(.selection, trigger: Int((radio.frequency * 5).rounded()))
         .sensoryFeedback(.impact(weight: .medium, intensity: 0.8), trigger: radio.tuned?.id)
         .sheet(isPresented: $showStations) { RadioStationsView() }
@@ -179,27 +182,27 @@ struct TunerDial: View {
             while f <= 108.0 + 0.01 {
                 let x = Self.x(f, w)
                 let major = Int(f.rounded()) % 2 == 0 && abs(f - f.rounded()) < 0.01
-                ctx.fill(Path(CGRect(x: x - 0.4, y: h * 0.36, width: 0.8, height: major ? h * 0.16 : h * 0.09)),
+                ctx.fill(Path(CGRect(x: x - 0.4, y: h * 0.27, width: 0.8, height: major ? h * 0.13 : h * 0.07)),
                          with: .color(Color(red: 0.98, green: 0.92, blue: 0.8).opacity(0.75)))
                 f += 0.5
             }
             for n in stride(from: 88, through: 108, by: 4) {
                 ctx.draw(Text("\(n)").font(.system(size: 8, weight: .semibold)).foregroundColor(Color(red: 0.98, green: 0.92, blue: 0.8)),
-                         at: CGPoint(x: Self.x(Double(n), w), y: h * 0.2))
+                         at: CGPoint(x: Self.x(Double(n), w), y: h * 0.15))
             }
             ctx.draw(Text("FM").font(.system(size: 7, weight: .black)).foregroundColor(.white.opacity(0.6)),
-                     at: CGPoint(x: w * 0.022, y: h * 0.2))
+                     at: CGPoint(x: w * 0.022, y: h * 0.15))
             ctx.draw(Text("MHz").font(.system(size: 6, weight: .bold)).foregroundColor(.white.opacity(0.5)),
-                     at: CGPoint(x: w * 0.975, y: h * 0.2))
+                     at: CGPoint(x: w * 0.975, y: h * 0.15))
             // Your stations, printed under the scale like the cities on an old dial.
             for s in radio.stations {
                 let on = radio.tuned?.id == s.id
                 ctx.draw(Text(s.callSign).font(.system(size: 7, weight: .heavy)).foregroundColor(on ? lit : Color(white: 0.85).opacity(0.7)),
-                         at: CGPoint(x: Self.x(s.frequency, w), y: h * 0.74))
+                         at: CGPoint(x: Self.x(s.frequency, w), y: h * 0.54))
             }
             if radio.stations.isEmpty {
                 ctx.draw(Text("TAP TO ADD STATIONS").font(.system(size: 7, weight: .heavy)).foregroundColor(.white.opacity(0.5)),
-                         at: CGPoint(x: w / 2, y: h * 0.74))
+                         at: CGPoint(x: w / 2, y: h * 0.54))
             }
             // The pointer.
             let px = Self.x(radio.frequency, w)
@@ -210,15 +213,16 @@ struct TunerDial: View {
             ctx.fill(Path(ellipseIn: lamp), with: .color(Color(white: 0.15)))
             ctx.fill(Path(ellipseIn: lamp), with: .color(Color(red: 0.3, green: 1, blue: 0.35).opacity(radio.signal)))
             // The glass.
-            ctx.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h * 0.45), cornerRadius: 4),
-                     with: .linearGradient(Gradient(colors: [.white.opacity(0.12), .white.opacity(0)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: h * 0.45)))
+            ctx.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h * 0.4), cornerRadius: 4),
+                     with: .linearGradient(Gradient(colors: [.white.opacity(0.12), .white.opacity(0)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: h * 0.4)))
         }
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.black.opacity(0.7), .white.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
         .overlay(alignment: .bottomLeading) {
+            // What's on air, on its own line under the station names.
             if let line = caption(radio) {
-                RunningText(text: line, font: .system(size: 7, weight: .semibold), color: lit.opacity(0.9))
-                    .padding(.leading, 6).padding(.bottom, 1)
-                    .frame(maxWidth: size.width * 0.62, alignment: .leading)
+                RunningText(text: line, font: .system(size: 7.5, weight: .semibold), color: lit.opacity(0.9))
+                    .padding(.leading, 6).padding(.bottom, 2)
+                    .frame(maxWidth: size.width - 20, alignment: .leading)
                     .allowsHitTesting(false)
             }
         }

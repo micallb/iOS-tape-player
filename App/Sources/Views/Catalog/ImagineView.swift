@@ -196,3 +196,70 @@ private struct ChatGPTImagine: View {
         use(files)
     }
 }
+
+// MARK: - A package that doesn't say whose it is
+
+/// ChatGPT's files waiting for a tape.
+struct UnclaimedPackage: Identifiable {
+    let id = UUID()
+    let files: [String: Data]
+}
+
+/// Asks which tape an imagined original shared in from ChatGPT is for, when nothing in
+/// the zip (or its name) says so.
+struct PackageTapePicker: View {
+    let files: [String: Data]
+    /// The tape chosen, or nil when cancelled.
+    let onPick: (Tape?) -> Void
+    @Environment(TapeLibrary.self) var library
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(tapes) { tape in
+                        Button { onPick(tape) } label: {
+                            HStack(spacing: 12) {
+                                Group {
+                                    if let art = library.artwork(for: tape) {
+                                        Image(uiImage: art).resizable().scaledToFill()
+                                    } else {
+                                        tape.shell.color
+                                    }
+                                }
+                                .frame(width: 44, height: 44)
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(tape.title).foregroundStyle(.primary)
+                                    Text(tape.artist).font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                .lineLimit(1)
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("This zip from ChatGPT doesn't say which tape it's for. Pick the tape to dress with it.")
+                }
+            }
+            .searchable(text: $query, prompt: "Title or artist")
+            .navigationTitle("Which tape?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { onPick(nil) } }
+            }
+        }
+    }
+
+    /// Matching the search, the one waiting for ChatGPT first.
+    private var tapes: [Tape] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        var list = library.tapes.filter { t in
+            q.isEmpty || t.title.lowercased().contains(q) || t.artist.lowercased().contains(q)
+        }
+        if let id = Imagine.pendingTape, let i = list.firstIndex(where: { $0.id == id }) {
+            list.insert(list.remove(at: i), at: 0)
+        }
+        return list
+    }
+}

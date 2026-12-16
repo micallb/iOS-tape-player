@@ -14,6 +14,8 @@ struct RootView: View {
     @State var hand = TapeHand()
     /// The shelf on the cover screen: half height while a tape is carried to the player.
     @State var shelfDetent: PresentationDetent = .large
+    /// ChatGPT's zip for an imagined original that doesn't say which tape it's for.
+    @State var unclaimedPackage: UnclaimedPackage?
 
     var body: some View {
         GeometryReader { geo in
@@ -122,18 +124,32 @@ struct RootView: View {
         .onOpenURL { url in
             if url.pathExtension.lowercased() == Backup.fileExtension {
                 openedBackup = url
-            } else if ["zip", "json"].contains(url.pathExtension.lowercased()) {
+            } else if url.pathExtension.lowercased() == "json" || Imagine.isZip(url) {
                 // ChatGPT's package for an imagined original, opened with Spindle.
-                if let t = Imagine.openPackage(url, library: library, deck: deck) {
-                    Task { await showToast("The imagined original of \(t.title) is on the tape") }
-                } else {
-                    Task { await showToast("That zip has no Spindle original in it") }
+                switch Imagine.openPackage(url, library: library, deck: deck) {
+                case .dressed(let t): dressed(t)
+                case .needsTape(let files): unclaimedPackage = UnclaimedPackage(files: files)
+                case .nothing: Task { await showToast("That zip has no Spindle original in it") }
                 }
             } else {
                 Task { await adopt() }
             }
         }
         .modifier(OpenedBackupPrompt(file: $openedBackup) { text in Task { await showToast(text) } })
+        .sheet(item: $unclaimedPackage) { package in
+            PackageTapePicker(files: package.files) { tape in
+                unclaimedPackage = nil
+                if let tape, let t = Imagine.dress(tape, with: package.files, library: library, deck: deck) { dressed(t) }
+            }
+        }
+    }
+
+    /// An imagined original arrived from ChatGPT: say so, and show its liner notes.
+    private func dressed(_ t: Tape) {
+        Task { await showToast("The imagined original of \(t.title) is on the tape") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            NotificationCenter.default.post(name: .showLinerNotes, object: t.id)
+        }
     }
 
     private func isExpanded(_ size: CGSize) -> Bool {
