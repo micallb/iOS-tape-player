@@ -393,15 +393,15 @@ final class CrateStage {
         veil(node, unavailable.contains(id))
     }
 
-    /// Dim a case that can't play offline the way the flat views do: half seen, a
-    /// charcoal cast over it (multiplied in as it's drawn, so the printing itself is
-    /// untouched), and the cloud-off mark on its front, which stays fully visible.
+    /// Dim a case that can't play offline: it stays solid (nothing behind shows through
+    /// it), darkened and drained of some colour as it's drawn, so the printing itself is
+    /// untouched, with the cloud-off mark on its front.
     private func veil(_ node: SCNNode, _ on: Bool) {
         guard let id = node.name.flatMap(UUID.init(uuidString:)), let body = node.childNodes.first else { return }
         veiled[id] = on
-        body.opacity = on ? 0.5 : 1
+        body.opacity = 1
         for m in body.geometry?.materials ?? [] {
-            m.multiply.contents = on ? UIColor(white: 0.6, alpha: 1) : UIColor.white
+            m.shaderModifiers = on ? [.fragment: Self.dimmed] : nil
         }
         let mark = node.childNode(withName: "offline", recursively: false)
         if on, mark == nil {
@@ -410,6 +410,12 @@ final class CrateStage {
             mark?.removeFromParentNode()
         }
     }
+
+    /// Two-thirds of the colour, at about 60% of the light.
+    private static let dimmed = """
+    float grey = dot(_output.color.rgb, float3(0.299, 0.587, 0.114));
+    _output.color.rgb = mix(float3(grey), _output.color.rgb, 0.65) * 0.6;
+    """
 
     /// The cloud-off mark, standing just proud of the case's front in its top corner.
     private static func offlineMark() -> SCNNode {
@@ -424,7 +430,7 @@ final class CrateStage {
         let n = SCNNode(geometry: plane)
         n.name = "offline"
         n.position = SCNVector3(Float(caseW / 2 - size / 2 - 5), Float(caseH - size / 2 - 5), 0.4)
-        // Drawn after the see-through case, so it's never hidden behind it.
+        // Drawn after the case it sits on, so its front never hides it.
         n.renderingOrder = 10
         return n
     }
