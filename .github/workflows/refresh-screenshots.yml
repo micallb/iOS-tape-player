@@ -1,12 +1,18 @@
 name: Visual refresh review screenshots (temporary)
 
 # TEMPORARY, for reviewing the free visual refresh only: removed before integration review.
-# Manual dispatch only, and only on the feature branch. Builds a Debug simulator copy
+# Started by hand: a dispatch, or a push to the feature branch that changes this
+# workflow or its script (app changes don't start it). Only ever on the feature branch. Builds a Debug simulator copy
 # (no signing, no secrets beyond the run's own token), shoots both environments, and
 # commits the PNGs to marketing/visual-refresh-review/ on the marketing branch, never to
 # this branch or any release branch.
 on:
   workflow_dispatch:
+  push:
+    branches: ["claude/spindle-free-visual-refresh"]
+    paths:
+      - ".github/workflows/refresh-screenshots.yml"
+      - "scripts/refresh_screenshots.sh"
 
 permissions:
   contents: write
