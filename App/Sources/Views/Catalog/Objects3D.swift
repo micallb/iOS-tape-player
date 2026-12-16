@@ -852,6 +852,9 @@ enum Objects3D {
         m.normal.wrapS = .repeat
         m.normal.wrapT = .repeat
         m.normal.contentsTransform = SCNMatrix4MakeScale(3, 3, 1)
+        // The room keeps clear plastic from glaring on a light table (Objects3D.apply).
+        m.name = clearMaterialName
+        m.multiply.contents = UIColor(white: clearPlasticLevel, alpha: 1)
         smooth(m)
         return m
     }

@@ -71,7 +71,7 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
                           shadow: 0.36,
                           rim: 220, rimColor: UIColor(red: 0.94, green: 0.95, blue: 1, alpha: 1),
                           fill: 140, fillColor: UIColor(red: 1, green: 0.98, blue: 0.95, alpha: 1),
-                          room: 0.92)
+                          room: 0.92, clearPlastic: 0.88)
         case .midnightHiFi:
             // A darker room: the same soft key, a stronger cool rim so black machines keep
             // their outline against the slate, and a little less fill.
@@ -139,6 +139,9 @@ struct StageLighting {
     var fillColor: UIColor
     /// Strength of the room reflected in glossy parts.
     var room: CGFloat
+    /// How bright clear plastic (cases, clear shells) is drawn: a little under full on a
+    /// light table, where its lit edges would otherwise burn out to white.
+    var clearPlastic: CGFloat = 1
 }
 
 // MARK: - Handing it down the view tree
@@ -209,10 +212,14 @@ extension Objects3D {
     }
 
     static let woodMaterialName = "spindle.wood"
+    static let clearMaterialName = "spindle.clear"
+    /// The room's level for clear plastic made from now on (set by apply).
+    static var clearPlasticLevel: CGFloat = SpindleEnvironment.standard.lighting.clearPlastic
 
     /// Light a stage built by baseScene for a room, and give its crate the room's wood.
     /// Only does anything when the room changed, so it's free to call on every update.
     @MainActor static func apply(_ env: SpindleEnvironment, to scene: SCNScene?) {
+        clearPlasticLevel = env.lighting.clearPlastic
         guard let scene else { return }
         let tag = "spindle.env." + env.rawValue
         let root = scene.rootNode
@@ -234,9 +241,11 @@ extension Objects3D {
             fill.color = l.fillColor
         }
         let wood = crateWood(for: env)
+        let clear = UIColor(white: l.clearPlastic, alpha: 1)
         root.enumerateHierarchy { node, _ in
-            for m in node.geometry?.materials ?? [] where m.name == woodMaterialName {
-                m.diffuse.contents = wood
+            for m in node.geometry?.materials ?? [] {
+                if m.name == woodMaterialName { m.diffuse.contents = wood }
+                if m.name == clearMaterialName { m.multiply.contents = clear }
             }
         }
     }
