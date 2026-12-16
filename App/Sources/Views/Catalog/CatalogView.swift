@@ -213,6 +213,12 @@ struct CatalogView: View {
         }
         .sheet(item: $editing) { tape in NavigationStack { TapeEditor(draft: tape, isNew: false) } }
         .sheet(item: $liner) { tape in LinerNotesView(tape: tape) }
+        .onReceive(NotificationCenter.default.publisher(for: .showLinerNotes)) { n in
+            // An imagined original shared in from ChatGPT: show what it made. (With the
+            // Imagine screen open, that screen opens them itself when it closes.)
+            guard imagining == nil, liner == nil, editing == nil, let id = n.object as? UUID else { return }
+            liner = library.tape(id)
+        }
         .sheet(item: $imagining) { tape in
             ImagineView(tape: tape) { dressed in
                 let current = library.tape(dressed.id) ?? tape

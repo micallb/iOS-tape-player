@@ -249,14 +249,49 @@ enum Imagine {
         return out
     }
 
-    /// The tape a package belongs to: the one it names, else the one waiting, else `fallback`.
-    static func owner(of files: [String: Data], library: TapeLibrary, fallback: Tape?) -> Tape? {
-        if let d = details(in: files), let s = d["spindle_tape"] as? String, let id = UUID(uuidString: s),
+    /// The tape a package belongs to: the one it names, else `fallback` (the tape whose
+    /// screen it was imported on), else the one its zip is named after, else the one
+    /// waiting for ChatGPT, else the one whose songs it lists.
+    static func owner(of files: [String: Data], fileName: String? = nil, library: TapeLibrary, fallback: Tape?) -> Tape? {
+        let d = details(in: files)
+        if let s = d?["spindle_tape"] as? String, let id = UUID(uuidString: s.trimmingCharacters(in: .whitespaces)),
            let t = library.tape(id) ?? (fallback?.id == id ? fallback : nil) {
             return t
         }
         if let fallback { return fallback }
-        return pendingTape.flatMap { library.tape($0) }
+        if let t = tape(namedBy: fileName, library: library) { return t }
+        if let t = pendingTape.flatMap({ library.tape($0) }) { return t }
+        return d.flatMap { tape(listing: $0, library: library) }
+    }
+
+    /// "spindle-1a2b3c4d.zip", "spindle-1a2b3c4d (1).zip", "Spindle-1A2B3C4D-2.zip": the
+    /// tape whose id starts with those eight characters.
+    static func tape(namedBy fileName: String?, library: TapeLibrary) -> Tape? {
+        guard let name = fileName?.lowercased(), let r = name.range(of: "spindle-") else { return nil }
+        let hex = name[r.upperBound...].prefix(8)
+        guard hex.count == 8, hex.allSatisfy(\.isHexDigit) else { return nil }
+        let matches = library.tapes.filter { $0.id.uuidString.lowercased().hasPrefix(hex) }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    /// The one tape whose songs the details' sides list (most of them, and clearly more
+    /// than any other tape).
+    static func tape(listing d: [String: Any], library: TapeLibrary) -> Tape? {
+        guard let sides = d["sides"] as? [String: Any] else { return nil }
+        let listed = Set(((sides["A"] as? [String] ?? []) + (sides["B"] as? [String] ?? [])).map(Self.songKey))
+        guard listed.count >= 2 else { return nil }
+        let scored = library.tapes.map { t -> (Tape, Double) in
+            let mine = Set((t.sideA + t.sideB).map { Self.songKey($0.title) })
+            guard !mine.isEmpty else { return (t, 0) }
+            return (t, Double(mine.intersection(listed).count) / Double(max(mine.count, listed.count)))
+        }.sorted { $0.1 > $1.1 }
+        guard let best = scored.first, best.1 >= 0.6 else { return nil }
+        if scored.count > 1, scored[1].1 > best.1 - 0.15 { return nil }
+        return best.0
+    }
+
+    private static func songKey(_ title: String) -> String {
+        title.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
     /// Put an imagined original on a tape in the library (keeping the sides as they are
@@ -274,14 +309,52 @@ enum Imagine {
         NotificationCenter.default.post(name: .imaginedOriginalArrived, object: library.tape(t.id) ?? t)
     }
 
+    enum Opened {
+        /// Put on its tape.
+        case dressed(Tape)
+        /// Usable, but nothing says which tape it's for: ask.
+        case needsTape([String: Data])
+        /// Nothing Spindle can use in it.
+        case nothing
+    }
+
     /// A zip opened with Spindle (from ChatGPT's download, Files or the share sheet).
-    static func openPackage(_ url: URL, library: TapeLibrary, deck: DeckController) -> Tape? {
+    static func openPackage(_ url: URL, library: TapeLibrary, deck: DeckController) -> Opened {
         let found = files(from: [url])
         if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
-        guard let tape = owner(of: found, library: library, fallback: nil),
-              let t = apply(found, to: tape, library: library) else { return nil }
+        guard usable(found) else { return .nothing }
+        guard let tape = owner(of: found, fileName: url.lastPathComponent, library: library, fallback: nil) else {
+            return .needsTape(found)
+        }
+        guard let t = dress(tape, with: found, library: library, deck: deck) else { return .nothing }
+        return .dressed(t)
+    }
+
+    /// Put a package on the tape chosen for it.
+    static func dress(_ tape: Tape, with files: [String: Data], library: TapeLibrary, deck: DeckController) -> Tape? {
+        guard let t = apply(files, to: library.tape(tape.id) ?? tape, library: library) else { return nil }
         commit(t, library: library, deck: deck)
-        return t
+        return library.tape(t.id) ?? t
+    }
+
+    /// Whether there's anything `apply` could use: the details or a picture.
+    static func usable(_ files: [String: Data]) -> Bool {
+        if details(in: files) != nil { return true }
+        return files.contains { name, data in
+            let n = name.lowercased()
+            return !n.contains("__macosx") && !(n as NSString).lastPathComponent.hasPrefix(".")
+                && ["jpg", "jpeg", "png", "heic", "webp"].contains((n as NSString).pathExtension) && UIImage(data: data) != nil
+        }
+    }
+
+    /// Whether a file opened with Spindle is a zip, whatever it's called.
+    static func isZip(_ url: URL) -> Bool {
+        if url.pathExtension.lowercased() == "zip" { return true }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let h = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? h.close() }
+        return (try? h.read(upToCount: 4)).map { Array($0) == [0x50, 0x4B, 0x03, 0x04] } ?? false
     }
 
     static func details(in files: [String: Data]) -> [String: Any]? {
@@ -443,4 +516,6 @@ enum Imagine {
 extension Notification.Name {
     /// An imagined original arrived from outside (a zip opened with Spindle); object is the dressed Tape.
     static let imaginedOriginalArrived = Notification.Name("imaginedOriginalArrived")
+    /// Open a tape's liner notes on the shelf, if it's showing (object: the tape's UUID).
+    static let showLinerNotes = Notification.Name("showLinerNotes")
 }

@@ -111,16 +111,12 @@ struct MechKey: View {
             }
         }
         .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    if !pressed { pressed = true; down() }
-                }
-                .onEnded { _ in
-                    pressed = false
-                    up()
-                }
-        )
+        .onPress(down: {
+            if !pressed { pressed = true; down() }
+        }, up: {
+            pressed = false
+            up()
+        })
         .animation(.spring(response: 0.11, dampingFraction: 0.55), value: isDown)
         .accessibilityElement()
         .accessibilityLabel(label)

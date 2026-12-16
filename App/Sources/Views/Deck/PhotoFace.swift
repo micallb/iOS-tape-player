@@ -28,6 +28,8 @@ struct PlateAssets {
     /// The cassette door (fractions of the plate, like the layout): the window and a
     /// margin of the plate round it, which swings open on its hinge.
     let door: [Double]
+    /// Its tape counter and level meters, where the photograph has them.
+    var instruments: InstrumentSpec? = nil
 
     static func find(_ m: PlayerModel) -> PlateAssets? {
         guard let img = Skin.image("face_\(m.id)"),
@@ -41,7 +43,7 @@ struct PlateAssets {
             keyLayout = nil
         }
         return PlateAssets(plate: img, layout: layout, keys: keys, keyLayout: keyLayout,
-                           door: doorRect(layout, plate: img))
+                           door: doorRect(layout, plate: img), instruments: InstrumentSpec.find(m.id))
     }
 
     /// As much of the plate round the window as makes a believable door: clear of the
@@ -190,7 +192,7 @@ struct PhotoFace: View {
 enum FaceMetrics {
     static let header: CGFloat = 50
     static let gap: CGFloat = 10
-    static let strip: CGFloat = 48
+    static let strip: CGFloat = 58
     static let keyRow: CGFloat = 88
     static let column: CGFloat = 70
     static func hPad(_ fullBleed: Bool) -> CGFloat { fullBleed ? 14 : 8 }
@@ -326,6 +328,11 @@ struct PhotoPlate: View {
                         .fill(style: FillStyle(eoFill: true))
                     }
                     .allowsHitTesting(false)
+                // Its counter and meters, working.
+                if let spec = assets.instruments {
+                    PlateInstrumentsView(spec: spec)
+                        .frame(width: s.width, height: s.height)
+                }
                 // The door: its piece of the plate, holding the tape behind its window,
                 // tipping out on its hinge when the deck ejects.
                 ZStack(alignment: .topLeading) {
@@ -482,11 +489,8 @@ private struct PhotoKey: View {
             .offset(y: isDown ? h * 0.06 : 0)
             .shadow(color: .black.opacity(isDown ? 0.25 : 0.55), radius: isDown ? 1 : 3, y: isDown ? 1 : 3)
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in if !pressed { pressed = true; down() } }
-                    .onEnded { _ in pressed = false; up() }
-            )
+            .onPress(down: { if !pressed { pressed = true; down() } },
+                     up: { pressed = false; up() })
             .animation(.spring(response: 0.11, dampingFraction: 0.55), value: isDown)
             .accessibilityElement()
             .accessibilityLabel(label)
