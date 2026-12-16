@@ -3,9 +3,7 @@ import UIKit
 
 /// The few symbols that say what a tape needs to play, the same everywhere.
 enum AvailabilitySymbol {
-    /// Audio files Spindle keeps on the phone.
-    static let local = "internaldrive"
-    /// Apple Music songs downloaded to the phone: they play offline.
+    /// On the phone: plays offline.
     static let downloaded = "arrow.down.circle"
     /// In your Apple Music library.
     static let library = "music.note.house"
@@ -132,150 +130,148 @@ private struct UnavailableTape: ViewModifier {
 // MARK: - What a tape needs
 
 extension TapeAvailability {
-    /// The small marks for a tape, in order: what's on the phone, then what streams.
+    /// Every song on it is on the phone and plays with no connection: files Spindle
+    /// keeps, or Apple Music songs downloaded.
+    var availableOffline: Bool { playsOffline && filesMissing == 0 && (files > 0 || hasMusic) }
+
+    /// The small marks for a tape, only for what could be checked: in the library,
+    /// on the phone, streams, or can't play while offline.
     func symbols(offline: Bool) -> [String] {
         var out: [String] = []
-        if offline && !playsOffline { out.append(AvailabilitySymbol.unavailable) }
-        if hasLocalAudio { out.append(AvailabilitySymbol.local) }
         if inLibrary { out.append(AvailabilitySymbol.library) }
-        if hasMusic && !unknown {
-            if playsOffline {
-                out.append(AvailabilitySymbol.downloaded)
-            } else if !(offline && out.first == AvailabilitySymbol.unavailable) {
+        if availableOffline { out.append(AvailabilitySymbol.downloaded) }
+        if hasMusic && !playsOffline {
+            if offline {
+                out.append(AvailabilitySymbol.unavailable)
+            } else if !unknown {
                 out.append(AvailabilitySymbol.streams)
             }
         }
         return out
     }
 
-    /// One short line for a tape's details: where its audio is, and whether it plays offline.
-    func summary(podcast: Bool, offline: Bool) -> String {
-        var parts: [String] = []
-        if files > 0 {
-            if filesMissing == files {
-                parts.append(files == 1 ? "Its audio file is missing" : "Its audio files are missing")
-            } else if filesMissing > 0 {
-                parts.append("\(filesMissing) of \(files) files are missing")
-            } else if !hasMusic {
-                parts.append(podcast ? "Episode saved on this iPhone" : "Audio files on this iPhone")
-            } else {
-                parts.append("\(files) file\(files == 1 ? "" : "s") on this iPhone")
+    /// What a mark means for this tape, in a few words.
+    func meaning(of symbol: String, podcast: Bool) -> String {
+        switch symbol {
+        case AvailabilitySymbol.library:
+            return "In your Apple Music library"
+        case AvailabilitySymbol.downloaded:
+            if hasMusic && files == 0 { return "Downloaded to this iPhone · plays offline" }
+            return podcast ? "Episode saved on this iPhone · plays offline" : "Saved on this iPhone · plays offline"
+        case AvailabilitySymbol.streams:
+            if music.downloaded > 0 {
+                return "\(needsConnection) of \(music.total) songs aren't downloaded · they stream, so they need a connection"
             }
+            return "Streams from Apple Music · needs a connection"
+        case AvailabilitySymbol.unavailable:
+            return "Offline · won't play until you're connected"
+        default:
+            return ""
         }
-        if hasMusic {
-            if unknown {
-                parts.append("Apple Music · allow library access to check it plays offline")
-            } else {
-                if inLibrary {
-                    parts.append("In your library")
-                } else if music.inLibrary > 0 {
-                    parts.append("\(music.inLibrary) of \(music.total) songs in your library")
-                } else {
-                    parts.append("Not in your library")
-                }
-                if playsOffline {
-                    parts.append("downloaded")
-                } else if music.downloaded > 0 {
-                    parts.append("\(needsConnection) of \(music.total) songs need a connection")
-                } else {
-                    parts.append(offline ? "streams only" : "streams · needs a connection")
-                }
-            }
+    }
+
+    /// Why it can't play now, for the Offline button.
+    var offlineReason: String {
+        if unknown {
+            return "Spindle can't check whether this tape's songs are downloaded, so it needs a connection to play. Allowing Spindle into Media & Apple Music in Settings lets it check."
         }
-        if playsOffline && filesMissing == 0 && (files > 0 || hasMusic) { parts.append("plays offline") }
-        var line = parts.joined(separator: " · ")
-        if offline && !playsOffline {
-            line = "Offline · " + (line.isEmpty ? "needs a connection" : line)
+        if music.downloaded > 0 {
+            return "\(needsConnection) of \(music.total) songs on this tape aren't downloaded to this iPhone, so it needs a connection to play. Download them in Apple Music to play it offline."
         }
-        return line
+        return "This tape streams from Apple Music, so it needs a connection to play. Add its songs to your library and download them in Apple Music to play it offline."
     }
 }
 
-/// Small monochrome marks beside a tape in the list.
-struct AvailabilityGlyphs: View {
+/// The tape's marks, small and monochrome, in line with its details. Tapping them
+/// says what they mean, with what can be done about it.
+struct AvailabilityIcons: View {
     let tape: Tape
+    var size: CGFloat = 11
+    @State private var showing = false
 
     var body: some View {
         let store = Availability.shared
         let offline = !store.online
-        if let a = store.status(of: tape) {
-            let symbols = a.symbols(offline: offline)
-            if !symbols.isEmpty {
-                HStack(spacing: 5) {
+        let status = store.status(of: tape)
+        let symbols = status?.symbols(offline: offline)
+            ?? (store.isUnavailable(tape) ? [AvailabilitySymbol.unavailable] : [])
+        if !symbols.isEmpty {
+            Button { showing = true } label: {
+                HStack(spacing: size * 0.4) {
                     ForEach(symbols, id: \.self) { s in
-                        Image(systemName: s)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white.opacity(s == AvailabilitySymbol.unavailable ? 0.9 : 0.45))
+                        Image(systemName: s).font(.system(size: size, weight: .semibold))
                     }
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(a.summary(podcast: tape.podcast != nil, offline: offline))
+                // A comfortable target, though the marks are small.
+                .padding(.vertical, 6)
+                .padding(.horizontal, 4)
+                .contentShape(Rectangle())
             }
-        } else if offline && OfflineMusic.applies(to: tape) {
-            Image(systemName: AvailabilitySymbol.unavailable)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .accessibilityLabel("Offline · needs a connection")
+            .buttonStyle(.borderless)
+            .foregroundStyle(.white.opacity(0.6))
+            .fixedSize()
+            .accessibilityLabel(symbols.compactMap { s in status?.meaning(of: s, podcast: tape.podcast != nil) }
+                .joined(separator: ". ").ifEmpty("Offline · won't play until you're connected"))
+            .accessibilityHint("Shows what these mean")
+            .popover(isPresented: $showing) {
+                AvailabilityExplainer(tape: tape)
+                    .presentationCompactAdaptation(.popover)
+            }
         }
     }
 }
 
-/// On the selected tape's details: what it needs to play, in a line, with what to do
-/// about it when its Apple Music songs aren't on the phone yet. (This grew out of the
-/// Apple Music offline badge, and keeps its two buttons.)
-struct AvailabilityDetails: View {
+private extension String {
+    func ifEmpty(_ other: String) -> String { isEmpty ? other : self }
+}
+
+/// What each of a tape's marks means, and what can be done: add its songs to your
+/// library, or download them in the Music app.
+private struct AvailabilityExplainer: View {
     let tape: Tape
-    @Environment(\.scenePhase) private var phase
     @State private var working = false
 
     var body: some View {
         let store = Availability.shared
         let offline = !store.online
-        Group {
-            if let a = store.status(of: tape), a.files > 0 || a.hasMusic {
-                HStack(spacing: 7) {
-                    HStack(spacing: 4) {
-                        ForEach(a.symbols(offline: offline), id: \.self) { s in
-                            Image(systemName: s)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white.opacity(s == AvailabilitySymbol.unavailable ? 0.9 : 0.6))
-                        }
-                    }
-                    .accessibilityHidden(true)
-                    Text(a.summary(podcast: tape.podcast != nil, offline: offline))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
-                        .multilineTextAlignment(.leading)
-                    // Both need the internet: offered only while online.
-                    if a.hasMusic && !a.playsOffline && !offline {
-                        if a.music.notInLibrary > 0 && tape.allTracks.contains(where: { $0.storeID != nil }) {
-                            Button {
-                                act { _ = await OfflineMusic.keep(tape) }
-                            } label: { Text("Add to library") }
-                        } else {
-                            Button {
-                                act { await OfflineMusic.openInMusic(tape) }
-                            } label: { Text("Download in Music") }
-                        }
+        VStack(alignment: .leading, spacing: 10) {
+            if let a = store.status(of: tape) {
+                ForEach(a.symbols(offline: offline), id: \.self) { s in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: s)
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 20)
+                            .accessibilityHidden(true)
+                        Text(a.meaning(of: s, podcast: tape.podcast != nil))
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
-                .tint(.white)
-                .disabled(working)
-                .accessibilityElement(children: .combine)
+                // Both need the internet: offered only while online.
+                if a.hasMusic && !a.playsOffline && !a.unknown && !offline {
+                    if a.music.notInLibrary > 0 && tape.allTracks.contains(where: { $0.storeID != nil }) {
+                        Button {
+                            act { _ = await OfflineMusic.keep(tape) }
+                        } label: { Label("Add to library", systemImage: "plus.circle") }
+                    } else {
+                        Button {
+                            act { await OfflineMusic.openInMusic(tape) }
+                        } label: { Label("Download in Music", systemImage: AvailabilitySymbol.downloaded) }
+                    }
+                }
+            } else {
+                Text("Offline · won't play until you're connected").font(.subheadline)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: store.status(of: tape))
-        .animation(.easeInOut(duration: 0.25), value: offline)
-        .onAppear { if store.status(of: tape) == nil { store.refresh() } }
-        .onChange(of: phase) { _, p in if p == .active { store.refresh() } }
-        // While songs are coming down, keep the count moving.
-        .task(id: store.status(of: tape).map { $0.hasMusic && !$0.playsOffline && !offline } == true ? tape.id : nil) {
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .disabled(working)
+        .padding(16)
+        .frame(maxWidth: 300, alignment: .leading)
+        // While songs are coming down, keep the marks up to date.
+        .task {
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
                 if Task.isCancelled { break }
                 store.refresh()
             }
@@ -288,6 +284,35 @@ struct AvailabilityDetails: View {
             await work()
             Availability.shared.refresh()
             working = false
+        }
+    }
+}
+
+/// In place of the orange Play button while the tape can't play offline: muted, and
+/// tapping it says why.
+struct OfflinePlayButton: View {
+    let tape: Tape
+    @State private var showing = false
+
+    var body: some View {
+        Button { showing = true } label: {
+            Label("Offline", systemImage: AvailabilitySymbol.unavailable)
+        }
+        .buttonStyle(.bordered)
+        .tint(.gray)
+        .accessibilityHint("Explains why this tape can't play right now")
+        .popover(isPresented: $showing) {
+            let a = Availability.shared.status(of: tape)
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Can't play offline", systemImage: AvailabilitySymbol.unavailable)
+                    .font(.headline)
+                Text(a?.offlineReason ?? "This tape needs a connection to play.")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: 300, alignment: .leading)
+            .presentationCompactAdaptation(.popover)
         }
     }
 }

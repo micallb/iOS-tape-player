@@ -469,17 +469,23 @@ struct TapeDetails: View {
                 .foregroundStyle(Color(red: 0.98, green: 0.95, blue: 0.88))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Text([tape.artist, tape.contentsName, tape.lengthName, tape.original?.summary ?? ""]
-                .filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.55))
-                .lineLimit(1)
-            AvailabilityDetails(tape: tape)
-                .padding(.top, 2)
+            HStack(spacing: 4) {
+                Text([tape.artist, tape.contentsName, tape.lengthName, tape.original?.summary ?? ""]
+                    .filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
+                AvailabilityIcons(tape: tape)
+                    .padding(.vertical, -6)
+            }
             HStack(spacing: 10) {
-                Button { actions.load(tape, true) } label: { Label(loaded ? "Play" : "Load & play", systemImage: "play.fill") }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color(red: 0.91, green: 0.42, blue: 0.18))
+                if Availability.shared.isUnavailable(tape) {
+                    OfflinePlayButton(tape: tape)
+                } else {
+                    Button { actions.load(tape, true) } label: { Label(loaded ? "Play" : "Load & play", systemImage: "play.fill") }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color(red: 0.91, green: 0.42, blue: 0.18))
+                }
                 Button { actions.load(tape, false) } label: { Label(loaded ? "In the deck" : "Load", systemImage: "arrow.down.to.line") }
                     .buttonStyle(.bordered).tint(.white).disabled(loaded)
                 Button { actions.liner(tape) } label: { Image(systemName: "doc.richtext") }
@@ -846,12 +852,15 @@ private struct TapeList: View {
                                      inset: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tape.title).font(.body.weight(.semibold)).lineLimit(1)
-                        Text([tape.artist, tape.contentsName, tape.lengthName].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        HStack(spacing: 3) {
+                            Text([tape.artist, tape.contentsName, tape.lengthName].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            AvailabilityIcons(tape: tape, size: 10)
+                                .padding(.vertical, -6)
+                        }
                     }
                     .opacity(unavailable ? 0.5 : 1)
                     Spacer()
-                    AvailabilityGlyphs(tape: tape)
                     if loaded {
                         Image(systemName: deck.isRunning ? "speaker.wave.2.fill" : "recordingtape")
                             .foregroundStyle(Color(red: 0.91, green: 0.42, blue: 0.18))
