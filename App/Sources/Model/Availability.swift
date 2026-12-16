@@ -132,7 +132,7 @@ final class Availability {
         let dir = library.musicDir
         Task { @MainActor [weak self] in
             async let music = OfflineMusic.statuses(all)
-            async let files = Task.detached(priority: .utility) { Self.files(all, in: dir) }.value
+            async let files = Task.detached(priority: .utility) { Availability.files(all, in: dir) }.value
             let (m, f) = await (music, files)
             guard let self else { return }
             var out: [UUID: TapeAvailability] = [:]
