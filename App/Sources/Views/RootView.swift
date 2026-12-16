@@ -55,6 +55,7 @@ struct RootView: View {
                 t.disablesAnimations = true
             }
             .onChange(of: expanded) { _, now in deck.foldChanged(expanded: now) }
+            .onChange(of: geo.size) { _, _ in FoldSettle.afterScreenChange() }
         }
         // The keyboard is not a fold: measuring the screen without it keeps the opened Duo
         // from "closing" (and tearing down whatever sheet is open) while you type.
@@ -97,6 +98,7 @@ struct RootView: View {
             case .active:
                 if settings.motionLighting { light.start() }
                 Availability.shared.refresh()
+                FoldSettle.afterScreenChange()
                 Task { await adopt() }
             case .background:
                 light.stop()
