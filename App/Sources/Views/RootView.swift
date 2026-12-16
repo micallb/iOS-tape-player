@@ -18,9 +18,6 @@ struct RootView: View {
     var body: some View {
         GeometryReader { geo in
             let expanded = isExpanded(geo.size)
-            #if RC_DIAGNOSTICS
-            let _ = { OcclusionReport.root = geo.size; OcclusionReport.layouts += 1 }()
-            #endif
             ZStack {
                 Backdrop()
                 if expanded {
@@ -37,9 +34,6 @@ struct RootView: View {
                 }
                 TapeInHand()
                 PocketDimmer()
-                #if RC_DIAGNOSTICS
-                RCDiagnostics()
-                #endif
                 if let toast = PodcastRecorder.shared.status ?? toast {
                     VStack {
                         Text(toast)
