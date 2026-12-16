@@ -67,6 +67,8 @@ final class DeckController {
     @ObservationIgnored private var playAfterWind = false
     /// Winding through the blank leader after the last song, on the way to the end of the side.
     @ObservationIgnored private var runout = false
+    /// When the deck last asked silent audio to start again (see `keepSounding`).
+    @ObservationIgnored private var lastAudioRetry: CFTimeInterval = 0
     @ObservationIgnored private var spinUpStart: CFTimeInterval = 0
     @ObservationIgnored private var lastPersist: CFTimeInterval = 0
     @ObservationIgnored private var idleFrames = 0
@@ -782,6 +784,7 @@ final class DeckController {
             } else {
                 setPositionInSide(positionInSide + dt * (cue == 1 ? 3 : 1))
             }
+            keepSounding(now)
             if positionInSide >= sideLength - 0.0001 {
                 endOfSide()
             } else if cue == 0, !sideDurations.isEmpty, positionInSide > musicLength + 1.2, positionInSide < sideLength - 1 {
@@ -823,6 +826,24 @@ final class DeckController {
         } else {
             idleFrames = 0
         }
+    }
+
+    /// The deck is playing in the music but the recording isn't sounding: its audio
+    /// failed to start (after an auto-reverse with the phone locked, say, the audio
+    /// engine can't always start again at once), and nothing else would ever try again,
+    /// so the reels turned in silence until the app was quit. Ask for the audio session
+    /// and start the recording again from where the tape is, every two seconds until it
+    /// sounds. Files only: the Apple Music player reports its own stops and failures.
+    private func keepSounding(_ now: CFTimeInterval) {
+        guard cue == 0, !runout, let b = backend as? FileTapeBackend, !b.isPlaying,
+              !sideDurations.isEmpty, positionInSide < musicLength - 0.5,
+              now - lastAudioRetry > 2 else { return }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "noAudioRetry") { return }
+        #endif
+        lastAudioRetry = now
+        setSession(exclusive: tape?.source == .files)
+        b.play(at: positionInSide)
     }
 
     private func applyWowFlutter(_ now: CFTimeInterval) {
