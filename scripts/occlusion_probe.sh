@@ -55,7 +55,7 @@ for variant in bg-noretry bg-retry; do
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   xcrun simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   xcrun simctl install "$UDID" "$APP"
-  xcrun simctl launch "$UDID" "$BUNDLE" "${COMMON[@]}" -deckProbe YES -autoReverse once -cleanByDefault YES -screenshotPlay YES "${EXTRA[@]}" >/dev/null
+  xcrun simctl launch "$UDID" "$BUNDLE" "${COMMON[@]}" -deckProbe YES -autoReverse once -cleanByDefault YES -screenshotPlay YES ${EXTRA[@]+"${EXTRA[@]}"} >/dev/null
   sleep 10
   xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null 2>&1 || xcrun simctl openurl "$UDID" "https://example.com" || true
   sleep 140
