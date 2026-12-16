@@ -143,8 +143,17 @@ struct DeckProbe: View {
     var body: some View {
         Color.clear
             .allowsHitTesting(false)
+            .onReceive(NotificationCenter.default.publisher(for: .appleMusicProblem)) { note in
+                OcclusionProbe.log("deck problem: \(note.object as? String ?? "?")")
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+                OcclusionProbe.log("deck app: background")
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                OcclusionProbe.log("deck app: foreground")
+            }
             .task {
-                for i in 0..<300 {
+                for i in 0..<400 {
                     try? await Task.sleep(for: .seconds(1))
                     OcclusionProbe.log("deck t\(i): \(deck.debugState)")
                 }
