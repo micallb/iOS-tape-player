@@ -156,15 +156,14 @@ extension TapeAvailability {
         case AvailabilitySymbol.library:
             return "In your Apple Music library"
         case AvailabilitySymbol.downloaded:
-            if hasMusic && files == 0 { return "Downloaded to this iPhone · plays offline" }
-            return podcast ? "Episode saved on this iPhone · plays offline" : "Saved on this iPhone · plays offline"
+            return "On this iPhone · plays offline"
         case AvailabilitySymbol.streams:
             if music.downloaded > 0 {
-                return "\(needsConnection) of \(music.total) songs aren't downloaded · they stream, so they need a connection"
+                return "\(needsConnection) of \(music.total) songs stream · need a connection"
             }
-            return "Streams from Apple Music · needs a connection"
+            return "Streams · needs a connection"
         case AvailabilitySymbol.unavailable:
-            return "Offline · won't play until you're connected"
+            return "Offline · needs a connection"
         default:
             return ""
         }
@@ -172,13 +171,9 @@ extension TapeAvailability {
 
     /// Why it can't play now, for the Offline button.
     var offlineReason: String {
-        if unknown {
-            return "Spindle can't check whether this tape's songs are downloaded, so it needs a connection to play. Allowing Spindle into Media & Apple Music in Settings lets it check."
-        }
-        if music.downloaded > 0 {
-            return "\(needsConnection) of \(music.total) songs on this tape aren't downloaded to this iPhone, so it needs a connection to play. Download them in Apple Music to play it offline."
-        }
-        return "This tape streams from Apple Music, so it needs a connection to play. Add its songs to your library and download them in Apple Music to play it offline."
+        if unknown { return "Needs a connection. Spindle can't tell if its songs are downloaded." }
+        if music.downloaded > 0 { return "Needs a connection. \(needsConnection) of \(music.total) songs aren't downloaded." }
+        return "Needs a connection. This tape streams from Apple Music."
     }
 }
 
@@ -211,7 +206,7 @@ struct AvailabilityIcons: View {
             .foregroundStyle(.white.opacity(0.6))
             .fixedSize()
             .accessibilityLabel(symbols.compactMap { s in status?.meaning(of: s, podcast: tape.podcast != nil) }
-                .joined(separator: ". ").ifEmpty("Offline · won't play until you're connected"))
+                .joined(separator: ". ").ifEmpty("Offline · needs a connection"))
             .accessibilityHint("Shows what these mean")
             .popover(isPresented: $showing) {
                 AvailabilityExplainer(tape: tape)
@@ -260,14 +255,15 @@ private struct AvailabilityExplainer: View {
                     }
                 }
             } else {
-                Text("Offline · won't play until you're connected").font(.subheadline)
+                Text("Offline · needs a connection").font(.subheadline)
             }
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
         .disabled(working)
-        .padding(16)
-        .frame(maxWidth: 300, alignment: .leading)
+        .frame(width: 230, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(14)
         // While songs are coming down, keep the marks up to date.
         .task {
             while !Task.isCancelled {
@@ -302,17 +298,13 @@ struct OfflinePlayButton: View {
         .tint(.gray)
         .accessibilityHint("Explains why this tape can't play right now")
         .popover(isPresented: $showing) {
-            let a = Availability.shared.status(of: tape)
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Can't play offline", systemImage: AvailabilitySymbol.unavailable)
-                    .font(.headline)
-                Text(a?.offlineReason ?? "This tape needs a connection to play.")
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(16)
-            .frame(maxWidth: 300, alignment: .leading)
-            .presentationCompactAdaptation(.popover)
+            // A fixed width, so the bubble is measured to fit the whole line.
+            Text(Availability.shared.status(of: tape)?.offlineReason ?? "Needs a connection.")
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 230, alignment: .leading)
+                .padding(14)
+                .presentationCompactAdaptation(.popover)
         }
     }
 }
