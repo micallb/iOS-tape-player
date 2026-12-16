@@ -34,7 +34,8 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
                          chipEdge: Color(red: 0.16, green: 0.13, blue: 0.11).opacity(0.16),
                          row: Color.black.opacity(0.72),
                          accent: Color(red: 0.73, green: 0.29, blue: 0.2),
-                         shadow: 0.42)
+                         shadow: 0.42,
+                         inkFloor: 0.3, inkScale: 0.75)
         case .midnightHiFi:
             TableSurface(texture: "env_midnight_hifi",
                          base: Color(red: 0.14, green: 0.16, blue: 0.2),
@@ -44,7 +45,8 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
                          chipEdge: Color.white.opacity(0.12),
                          row: Color.black.opacity(0.3),
                          accent: Color(red: 0.84, green: 0.58, blue: 0.27),
-                         shadow: 0.6)
+                         shadow: 0.6,
+                         inkFloor: 0.12, inkScale: 0.9)
         }
     }
 
@@ -113,6 +115,10 @@ struct TableSurface {
     var accent: Color
     /// How dark a machine's shadow on the table is.
     var shadow: Double
+    /// How the faint ink levels are raised on this surface (strength = floor + scale ×
+    /// level), so captions keep their contrast on it.
+    var inkFloor: Double = 0
+    var inkScale: Double = 1
 
     /// The dark felt Spindle had before rooms: kept for the sheets that open over the
     /// player (a case and booklet, liner notes), which stay dark in every room.
@@ -174,14 +180,14 @@ extension View {
 }
 
 /// Ink for words and symbols printed straight on the table. `level` is how strong it
-/// is on a dark surface (what `.white.opacity(level)` was); on a light surface faint
-/// levels are raised so captions still read.
+/// is on the dark felt (what `.white.opacity(level)` was); each room raises the faint
+/// levels as its surface needs, so captions still read.
 struct TableInk: ShapeStyle {
     var level: Double = 1
 
     func resolve(in environment: EnvironmentValues) -> Color {
         let s = environment.tableSurface
-        return s.ink.opacity(s.isLight ? min(1, 0.3 + 0.75 * level) : level)
+        return s.ink.opacity(min(1, s.inkFloor + s.inkScale * level))
     }
 }
 
