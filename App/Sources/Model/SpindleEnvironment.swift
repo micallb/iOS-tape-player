@@ -65,11 +65,11 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
         case .analogStudio:
             // A big soft window up to the left on a bright room: a neutral-warm key, a
             // generous fill so nothing goes muddy, shadows that ground without staining.
-            StageLighting(key: 860, keyColor: UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1),
+            StageLighting(key: 830, keyColor: UIColor(red: 1, green: 0.97, blue: 0.93, alpha: 1),
                           shadow: 0.36,
                           rim: 220, rimColor: UIColor(red: 0.94, green: 0.95, blue: 1, alpha: 1),
-                          fill: 150, fillColor: UIColor(red: 1, green: 0.98, blue: 0.95, alpha: 1),
-                          room: 1.0)
+                          fill: 140, fillColor: UIColor(red: 1, green: 0.98, blue: 0.95, alpha: 1),
+                          room: 0.92)
         case .midnightHiFi:
             // A darker room: the same soft key, a stronger cool rim so black machines keep
             // their outline against the slate, and a little less fill.

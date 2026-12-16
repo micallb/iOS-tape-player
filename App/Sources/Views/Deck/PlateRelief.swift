@@ -150,6 +150,15 @@ enum PlateRelief {
         return Surface(geometry: geometry, z: z, cols: cols, rows: rows)
     }
 
+    /// Does the grille work for a player's height map away from the main thread, before
+    /// its machine is built (which then finds it done), so turning to 3D doesn't stall.
+    @MainActor static func prepare(_ id: String) async {
+        guard let cg = Skin.image("height_\(id)")?.cgImage else { return }
+        await Task.detached(priority: .userInitiated) {
+            _ = grilleSmoothed(id, cg)
+        }.value
+    }
+
     private static let smoothed = NSCache<NSString, CGImage>()
     private static let noGrille = NSCache<NSString, NSNumber>()
 

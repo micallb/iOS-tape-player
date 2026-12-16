@@ -1160,6 +1160,7 @@ struct PlayerObjectViewer: View {
         }
         .preferredColorScheme(.dark)
         .task(id: model.id) {
+            await PlateRelief.prepare(model.id)
             rig = await PlayerRig(model: model, tape: deck.tape, side: deck.faceUp, library: library)
         }
         .sheet(isPresented: $choosing) {
@@ -1550,6 +1551,7 @@ struct PlayerSpace: View {
             .padding(.horizontal, 6)
         }
         .task(id: model.id) {
+            await PlateRelief.prepare(model.id)
             rig = await PlayerRig(model: model, tape: deck.tape, side: deck.faceUp, library: library)
         }
     }
