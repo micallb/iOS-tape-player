@@ -838,9 +838,6 @@ final class DeckController {
         guard cue == 0, !runout, let b = backend as? FileTapeBackend, !b.isPlaying,
               !sideDurations.isEmpty, positionInSide < musicLength - 0.5,
               now - lastAudioRetry > 2 else { return }
-        #if DEBUG
-        if UserDefaults.standard.bool(forKey: "noAudioRetry") { return }
-        #endif
         lastAudioRetry = now
         setSession(exclusive: tape?.source == .files)
         b.play(at: positionInSide)

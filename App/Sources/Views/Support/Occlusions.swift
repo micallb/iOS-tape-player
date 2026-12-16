@@ -64,9 +64,6 @@ struct OcclusionClearance: Equatable {
             regions += proxy.reservedRegions(kind: .occlusion, layoutDirectionBehavior: .fixed)
                 .map { $0.frame.offsetBy(dx: origin.x, dy: origin.y) } // margins included
         }
-        #if DEBUG
-        if UserDefaults.standard.bool(forKey: "occlusionKnownOnly") { regions = [] }
-        #endif
         if let w = KnownOcclusions.window() {
             let b = w.bounds
             regions += KnownOcclusions.regions(window: b.size)
@@ -140,9 +137,6 @@ private struct ClearOfOcclusions: ViewModifier {
             }
             .onPreferenceChange(ClearanceKey.self) { new in
                 MainActor.assumeIsolated {
-                    #if RC_DIAGNOSTICS
-                    OcclusionReport.clearance = new
-                    #endif
                     if new != clearance { withAnimation(.easeOut(duration: 0.2)) { clearance = new } }
                 }
             }
