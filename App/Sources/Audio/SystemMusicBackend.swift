@@ -46,7 +46,13 @@ final class SystemMusicBackend: TapeBackend {
         isPlaying = false
         starting = false
         request += 1
-        items = tracks.map { t in t.persistentID.flatMap(SystemMusicBackend.item(for:)) }
+        items = tracks.map { t in
+            if let item = t.persistentID.flatMap(SystemMusicBackend.item(for:)) { return item }
+            // A catalogue song you've added to your library and downloaded plays from the
+            // phone, so a tape that's all downloaded plays with no connection.
+            if let id = t.storeID, let copy = OfflineMusic.localCopy(of: id) { return SystemMusicBackend.item(for: copy) }
+            return nil
+        }
         // A library song can stream by its catalogue ID too, so a mixtape that mixes your
         // library with the catalogue plays as one stream.
         storeIDs = zip(tracks, items).map { t, item in
@@ -84,6 +90,17 @@ final class SystemMusicBackend: TapeBackend {
             isPlaying = false
             return
         }
+        if item.isCloudItem && !Availability.shared.online {
+            // In your library but not downloaded: it can't come down with no connection.
+            pausedAt = t
+            isPlaying = false
+            DispatchQueue.main.async { [weak self] in
+                NotificationCenter.default.post(name: .appleMusicProblem,
+                                                object: "Offline · \(item.title ?? "this song") isn't downloaded to this iPhone")
+                self?.onExternalPause?()
+            }
+            return
+        }
         let offset = t.isFinite ? max(0, t - starts[idx]) : 0
         player.nowPlayingItem = item
         player.play()
@@ -102,6 +119,18 @@ final class SystemMusicBackend: TapeBackend {
         guard let idx = durations.indices.first(where: { t < starts[$0] + durations[$0] - 0.05 && storeIDs[$0] != nil }) else {
             pausedAt = t
             isPlaying = false
+            return
+        }
+        guard Availability.shared.online else {
+            // Offline: say so straight away, rather than after Apple Music gives up.
+            pausedAt = t
+            isPlaying = false
+            request += 1
+            DispatchQueue.main.async { [weak self] in
+                NotificationCenter.default.post(name: .appleMusicProblem,
+                                                object: "Offline · this tape streams from Apple Music and needs a connection")
+                self?.onExternalPause?()
+            }
             return
         }
         let offset = t > starts[idx] ? t - starts[idx] : 0

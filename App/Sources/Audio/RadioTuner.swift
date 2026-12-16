@@ -96,7 +96,21 @@ final class RadioTuner {
     @ObservationIgnored private var request = 0
     @ObservationIgnored private var titlesSeen = false
 
-    init() { reload() }
+    init() {
+        reload()
+        NotificationCenter.default.addObserver(forName: .connectivityChanged, object: nil, queue: .main) { [weak self] n in
+            self?.connectivityChanged(online: n.object as? Bool ?? true)
+        }
+    }
+
+    /// The connection went: the station fades into static and says why. It came back:
+    /// tune in again by itself.
+    private func connectivityChanged(online: Bool) {
+        guard isOn, tuned != nil else { return }
+        stopStream()
+        problem = nil
+        refresh()
+    }
 
     /// Read the saved dial (at launch, and after a restore).
     func reload() {
@@ -259,6 +273,12 @@ final class RadioTuner {
     private func startStream(_ station: RadioStation) {
         stopStream()
         playerStation = station.id
+        guard Availability.shared.online else {
+            // Nothing to stream from: static, and a word on why.
+            problem = "No connection · the radio needs the internet"
+            fx?.setStatic(0.9)
+            return
+        }
         buffering = true
         request += 1
         let token = request
