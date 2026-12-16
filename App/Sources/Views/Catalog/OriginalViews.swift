@@ -16,12 +16,6 @@ struct LinerNotesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                if let url = tape.original?.pageURL {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Link(destination: url) { Image(systemName: "info.circle") }
-                            .accessibilityLabel("Release details on MusicBrainz")
-                    }
-                }
             }
         }
     }

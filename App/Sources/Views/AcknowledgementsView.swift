@@ -6,8 +6,6 @@ struct AcknowledgementsView: View {
         Form {
             Section {
                 credit("Apple", "Music and podcast search through Apple's iTunes Search service. Album artwork is from Apple and belongs to its owners. Apple Music is a trademark of Apple Inc.")
-                credit("MusicBrainz", "Original cassette editions, from MusicBrainz's open music encyclopedia (musicbrainz.org; its core data is in the public domain).")
-                credit("Cover Art Archive", "Photos of original cassettes, from the Cover Art Archive (coverartarchive.org). Each image belongs to its owner.")
             } header: {
                 Text("Music information")
             }

@@ -88,7 +88,7 @@ struct TapeEditor: View {
             } header: {
                 Text("Original release")
             } footer: {
-                Text("Generate copies the album art and a prompt (with what MusicBrainz knows about the original cassette) and opens the ChatGPT app: start a new chat and paste. Then import the zip it gives you, \(Imagine.packageName(draft)), or open it with Spindle straight from ChatGPT.")
+                Text("Generate copies the album art and a prompt and opens the ChatGPT app: start a new chat and paste. It looks up the original cassette and prints its J-card and label. Then import the zip it gives you, \(Imagine.packageName(draft)), or open it with Spindle straight from ChatGPT.")
             }
 
             Section("Cassette") {
@@ -199,7 +199,7 @@ struct TapeEditor: View {
         sentToChatGPT = false
     }
 
-    /// Copy the art and the prompt (with MusicBrainz's facts) and open the ChatGPT app.
+    /// Copy the art and the prompt and open the ChatGPT app.
     private func generate() async {
         guard !sending else { return }
         sending = true
@@ -249,10 +249,6 @@ struct TapeEditor: View {
             // Already on the shelf if it was sent to ChatGPT while being recorded.
             if library.tape(draft.id) != nil { library.update(draft) } else { library.add(draft) }
             if deck.transport == .stopped { deck.insert(draft) }
-            if draft.original == nil, draft.label.isPrinted {
-                let id = draft.id
-                Task { _ = await Originals.autoMatch(id, library: library, deck: deck) }
-            }
         } else {
             library.update(draft)
             deck.tapeEdited(draft)

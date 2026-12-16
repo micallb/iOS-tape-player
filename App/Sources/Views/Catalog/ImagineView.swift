@@ -58,9 +58,9 @@ struct ImagineView: View {
 /// clipboard, then the ChatGPT app itself (the browser only if the app isn't there).
 @MainActor
 enum ChatGPTApp {
-    /// Looks the album up on MusicBrainz, copies art and prompt, opens ChatGPT.
+    /// Copies art and prompt, opens ChatGPT.
     static func send(_ tape: Tape, insert: Bool, library: TapeLibrary) async {
-        let facts = await Imagine.knownFacts(for: tape)
+        let facts = Imagine.knownFacts(for: tape)
         Imagine.willSend(tape, library: library)
         var items: [[String: Any]] = []
         if let art = library.artwork(for: tape), let jpg = art.jpegData(compressionQuality: 0.9) {
@@ -116,7 +116,7 @@ private struct ChatGPTImagine: View {
             }
             if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
         } footer: {
-            Text("Generate copies the album art and a prompt (with what MusicBrainz knows about the original cassette) and opens the ChatGPT app: start a new chat and paste. It writes the details and the notes, prints the J-card, spine and label from the real artwork, and gives you \(Imagine.packageName(tape)). Import it here, or in ChatGPT tap the zip, then Share › Spindle. Your tape is saved first, so nothing is lost while you're away.")
+            Text("Generate copies the album art and a prompt and opens the ChatGPT app: start a new chat and paste. It looks up the original cassette, writes the details and the notes, prints the J-card, spine and label from the real artwork, and gives you \(Imagine.packageName(tape)). Import it here, or in ChatGPT tap the zip, then Share › Spindle. Your tape is saved first, so nothing is lost while you're away.")
         }
 
         Section {
