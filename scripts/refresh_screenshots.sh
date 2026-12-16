@@ -9,7 +9,9 @@ set -uo pipefail
 APP="$1"
 OUT="$2"
 BUNDLE=com.micallb.spindle
-WAIT=${WAIT:-16}
+WAIT=${WAIT:-24}
+# A rerun of some scenes only: a regex over "<device>/<scene>".
+ONLY_SCENES="${ONLY_SCENES:-iphone-6.9/0[6-9]|iphone-6.9/1[25]|iphone-duo/0[4-6]|ipad-13/0[245]}"
 mkdir -p "$OUT"
 
 runtime_for() {
@@ -103,6 +105,7 @@ shoot_device() {
     echo "$tname" > "$dir/DEVICE.txt"
     for entry in "${scenes[@]}"; do
       local name="${entry%%|*}" args="${entry#*|}"
+      [[ "$label/$name" =~ $ONLY_SCENES ]] || continue
       xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
       xcrun simctl uninstall "$udid" "$BUNDLE" >/dev/null 2>&1 || true
       xcrun simctl install "$udid" "$APP" || { echo "install failed"; continue; }
