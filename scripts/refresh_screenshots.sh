@@ -11,7 +11,7 @@ OUT="$2"
 BUNDLE=com.micallb.spindle
 WAIT=${WAIT:-24}
 # A rerun of some scenes only: a regex over "<device>/<scene>".
-ONLY_SCENES="${ONLY_SCENES:-iphone-6.9/0[6-9]|iphone-6.9/1[25]|iphone-duo/0[4-6]|ipad-13/0[245]}"
+ONLY_SCENES="${ONLY_SCENES:-iphone-6.9/(01|06|07|12|15)}"
 mkdir -p "$OUT"
 
 runtime_for() {
@@ -132,5 +132,5 @@ shoot_device() {
 }
 
 shoot_device "iphone-6.9" PHONE_SCENES "^iPhone 1[7-9] Pro Max$" "^iPhone 1[6-9] Pro Max$" "Pro Max"
-shoot_device "iphone-duo" DUO_SCENES "Duo" "Fold"
-shoot_device "ipad-13" TABLET_SCENES "^iPad Pro 13-inch" "^iPad Pro \(12.9-inch\)" "^iPad Air 13"
+[ -z "${PHONE_ONLY:-1}" ] && shoot_device "iphone-duo" DUO_SCENES "Duo" "Fold"
+[ -z "${PHONE_ONLY:-1}" ] && shoot_device "ipad-13" TABLET_SCENES "^iPad Pro 13-inch" "^iPad Pro \(12.9-inch\)" "^iPad Air 13"
