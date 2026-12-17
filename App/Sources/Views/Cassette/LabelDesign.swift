@@ -134,7 +134,7 @@ extension GraphicsContext {
         }
         func width(_ str: String, _ size: CGFloat) -> CGFloat {
             // Tracking is added after every glyph, the last one included: take it off again.
-            resolve(make(str, size)).measure(in: CGSize(width: .greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width
+            resolve(make(str, size)).measure(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)).width
                 - spacing(size)
         }
         var size = line.size * s

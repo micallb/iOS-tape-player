@@ -53,6 +53,30 @@ jobs:
             exit 1
           fi
 
+      - name: Check bundled label artwork and fonts (sideload Debug and App Store Release)
+        run: |
+          check() {
+            local APP="$1" what="$2" missing=""
+            for f in Skin/label_hifi.png Skin/label_personal.png Skin/label_analog.png Skin/label_studio_take.png \
+                     Skin/shell_frosted_blue_tint.png Skin/shell_clear.png BarlowCondensed_400Regular.ttf BarlowCondensed_700Bold.ttf \
+                     Caveat_400Regular.ttf Caveat_700Bold.ttf Barlow-OFL.txt Caveat-OFL.txt; do
+              [ -f "$APP/$f" ] || missing="$missing $f"
+            done
+            FONTS=$(/usr/libexec/PlistBuddy -c "Print :UIAppFonts" "$APP/Info.plist" | tr -s ' \n' ' ')
+            echo "::notice title=$what bundle::UIAppFonts: $FONTS"
+            [ -z "$missing" ] || { echo "::error title=$what bundle::missing:$missing"; return 1; }
+            echo "::notice title=$what bundle::all 5 textures, 4 fonts and 2 licences present"
+          }
+          check build/Build/Products/Debug-iphonesimulator/Spindle.app "Sideload (Debug sim)"
+          xcodegen generate --spec appstore.yml
+          set -o pipefail
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-as \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee as.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" as.log
+          check build-as/Build/Products/Release-iphoneos/Spindle.app "App Store (Release device)"
+
       - name: Take screenshots
         run: |
           WAIT=28 bash scripts/label_screenshots.sh build/Build/Products/Debug-iphonesimulator/Spindle.app shots 2>&1 | tee shots.log
