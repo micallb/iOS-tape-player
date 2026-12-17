@@ -52,6 +52,13 @@ struct TapeObjectViewer: View {
             reading = nil
             mode = .packed
             stage = await Objects3D.caseStage(tape, library: library)
+            #if DEBUG
+            // TEMPORARY label review: take the tape out of its case.
+            if UserDefaults.standard.bool(forKey: "screenshotOut") {
+                try? await Task.sleep(for: .seconds(1.5))
+                mode = .out
+            }
+            #endif
         }
     }
 

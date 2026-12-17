@@ -16,6 +16,14 @@ struct RootView: View {
     @State var shelfDetent: PresentationDetent = .large
     /// ChatGPT's zip for an imagined original that doesn't say which tape it's for.
     @State var unclaimedPackage: UnclaimedPackage?
+    #if DEBUG
+    /// Screenshot mode (see MarketingSeed): screens opened from launch arguments.
+    @State var shotPlayers = false
+    @State var shotEditor: Tape?
+    @State var shotLiner: Tape?
+    @State var shotGallery = false
+    @State var shotInspect: Tape?
+    #endif
 
     var body: some View {
         GeometryReader { geo in
@@ -33,6 +41,9 @@ struct RootView: View {
                         .dropDestination(for: String.self) { items, _ in drop(items) } isTargeted: { deck.hoverTape($0) }
                 }
                 TapeInHand()
+                #if DEBUG
+                if shotGallery { LabelGallery() }
+                #endif
                 PocketDimmer()
                 if let toast = PodcastRecorder.shared.status ?? toast {
                     VStack {
@@ -93,6 +104,9 @@ struct RootView: View {
                     deck.pressPlay()
                 }
             }
+            #if DEBUG
+            screenshotSetup()
+            #endif
         }
         // Opening or closing a screen takes the keyboard with it.
         .onChange(of: showShelf) { _, _ in Keyboard.dismiss() }
@@ -144,6 +158,17 @@ struct RootView: View {
                 if let tape, let t = Imagine.dress(tape, with: package.files, library: library, deck: deck) { dressed(t) }
             }
         }
+        #if DEBUG
+        .sheet(isPresented: $shotPlayers) { NavigationStack { PlayerPicker().navigationTitle("Player") } }
+        .sheet(item: $shotEditor) { tape in NavigationStack { TapeEditor(draft: tape, isNew: false) }.environment(hand) }
+        .sheet(item: $shotLiner) { tape in LinerNotesView(tape: tape).environment(hand).onTable(settings.environment) }
+        .sheet(item: $shotInspect) { tape in
+            TapeObjectViewer(tape: tape).environment(hand)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(CatalogBackground())
+                .onTable(settings.environment)
+        }
+        #endif
     }
 
     /// An imagined original arrived from ChatGPT: say so, and show its liner notes.
@@ -153,6 +178,36 @@ struct RootView: View {
             NotificationCenter.default.post(name: .showLinerNotes, object: t.id)
         }
     }
+
+    #if DEBUG
+    /// Launch arguments for review screenshots; see MarketingSeed.
+    private func screenshotSetup() {
+        let d = UserDefaults.standard
+        guard MarketingSeed.isOn else { return }
+        let index = d.object(forKey: "screenshotTape") != nil ? d.integer(forKey: "screenshotTape") : 0
+        let tape = library.tapes.indices.contains(index) ? library.tapes[index] : library.tapes.first
+        if let tape, deck.tape?.id != tape.id { deck.insert(tape, silent: true) }
+        if d.bool(forKey: "screenshotLandscape"),
+           let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
+        }
+        let screen = d.string(forKey: "screenshotScreen") ?? ""
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+            switch screen {
+            case "shelf":
+                shelfDetent = d.string(forKey: "screenshotDetent") == "medium" ? .medium : .large
+                showShelf = true
+            case "settings": showSettings = true
+            case "players": shotPlayers = true
+            case "editor": shotEditor = tape
+            case "liner": shotLiner = tape
+            case "labels": shotGallery = true
+            case "inspect": shotInspect = tape
+            default: break
+            }
+        }
+    }
+    #endif
 
     private func isExpanded(_ size: CGSize) -> Bool {
         switch settings.layoutMode {
