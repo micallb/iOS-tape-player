@@ -107,7 +107,7 @@ extension GraphicsContext {
         let pad = style.isLabelTape ? size * 0.76 : 0
         func width(_ str: String) -> CGFloat {
             let t = Text(style.text(str)).font(style.font(size)).tracking(style.tracking * size)
-            return resolve(t).measure(in: CGSize(width: .greatestFiniteMagnitude, height: size * 3)).width + pad
+            return resolve(t).measure(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: size * 3)).width + pad
         }
         let limit = maxWidth / minScale
         guard width(s) > limit else { return s }
