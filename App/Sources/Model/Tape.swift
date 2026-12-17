@@ -36,7 +36,13 @@ enum TapeSource: String, Codable {
 
 enum ShellStyle: String, Codable, CaseIterable, Identifiable {
     case smoke, black, clear, white, red, cobalt, amber, mint, pink
+    /// The clear shell with a sea-glass tint laid over it (the Studio Take label's pairing).
+    case frostedBlue = "frosted_blue"
     var id: String { rawValue }
+
+    /// The shell photograph it is drawn from, and the material tint laid over it, if any.
+    var skinName: String { self == .frostedBlue ? "shell_clear" : "shell_\(rawValue)" }
+    var tintName: String? { self == .frostedBlue ? "shell_frosted_blue_tint" : nil }
 
     var name: String {
         switch self {
@@ -49,6 +55,7 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
         case .amber: "Amber"
         case .mint: "Mint"
         case .pink: "Bubblegum"
+        case .frostedBlue: "Frosted blue"
         }
     }
 
@@ -63,6 +70,7 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
         case .amber: Color(red: 0.86, green: 0.52, blue: 0.1)
         case .mint: Color(red: 0.55, green: 0.85, blue: 0.74)
         case .pink: Color(red: 0.95, green: 0.55, blue: 0.72)
+        case .frostedBlue: Color(hex: 0x6F9FA8)
         }
     }
 
@@ -74,17 +82,22 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
         case .clear: 0.32
         case .red, .cobalt, .amber: 0.72
         case .mint, .pink: 0.82
+        case .frostedBlue: 0.55
         }
     }
 
-    var isLight: Bool { [.clear, .white, .mint, .pink, .amber].contains(self) }
+    var isLight: Bool { [.clear, .white, .mint, .pink, .amber, .frostedBlue].contains(self) }
 }
 
 enum LabelStyle: String, Codable, CaseIterable, Identifiable {
     case original, photo, classic, stripes, kraft, artwork, minimal
+    /// The curated designs: finished artwork with the title, side and length set live.
+    case hifi, personal, analog, studioTake = "studio_take"
     var id: String { rawValue }
     /// Printed like a shop-bought album cassette rather than written by hand.
     var isPrinted: Bool { self == .original || self == .photo }
+    /// The layout of a curated design, if this is one.
+    var design: LabelDesign? { LabelDesign.forStyle(self) }
     var name: String {
         switch self {
         case .original: "Pre-recorded (printed)"
@@ -94,6 +107,10 @@ enum LabelStyle: String, Codable, CaseIterable, Identifiable {
         case .kraft: "Kraft paper"
         case .artwork: "Album art"
         case .minimal: "Printed"
+        case .hifi: "Hi-Fi"
+        case .personal: "Personal"
+        case .analog: "Analog"
+        case .studioTake: "Studio Take"
         }
     }
 }
@@ -118,6 +135,9 @@ enum TapeType: String, Codable, CaseIterable, Identifiable {
 /// letter by letter, the ways people who cared made a tape look finished.
 enum InkStyle: String, Codable, CaseIterable, Identifiable {
     case typewriter, labelMaker, labelMakerRed, rubOn
+    /// The curated labels' lettering, each selectable on any label. The ballpoint's stored
+    /// value is not "ballpoint": that was a pre-1.6 ink, and those tapes still read as typed.
+    case precisionPrint, ballpoint = "ballpointPen", feltTip
     var id: String { rawValue }
 
     /// Tapes from before 1.6 were handwritten (ballpoint, marker, felt-tip, pencil): they read as typed.
@@ -132,6 +152,9 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
         case .labelMaker: "Label maker, black tape"
         case .labelMakerRed: "Label maker, red tape"
         case .rubOn: "Rub-on letters"
+        case .precisionPrint: "Precision print"
+        case .ballpoint: "Ballpoint pen"
+        case .feltTip: "Felt-tip pen"
         }
     }
     /// What the lettering reads as from across the room: the ink, or the label-maker tape.
@@ -141,6 +164,9 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
         case .labelMaker: Color(red: 0.07, green: 0.07, blue: 0.08)
         case .labelMakerRed: Color(red: 0.66, green: 0.08, blue: 0.1)
         case .rubOn: Color(red: 0.05, green: 0.05, blue: 0.06)
+        case .precisionPrint: Color(hex: 0x24272F)
+        case .ballpoint: Color(hex: 0x263B67)
+        case .feltTip: Color(hex: 0x272821)
         }
     }
     var isLabelTape: Bool { self == .labelMaker || self == .labelMakerRed }
@@ -151,16 +177,26 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
         case .typewriter: .custom("AmericanTypewriter", size: size * 0.86)
         case .labelMaker, .labelMakerRed: .system(size: size * 0.78, weight: .heavy).width(.condensed)
         case .rubOn: .custom("HelveticaNeue-CondensedBlack", size: size * 0.92)
+        case .precisionPrint: .custom(LabelFont.printBold, size: size * 0.82)
+        case .ballpoint: .custom(LabelFont.hand, size: size * 1.12)
+        case .feltTip: .custom(LabelFont.handBold, size: size * 1.12)
         }
     }
-    /// Label makers and transfer sheets only came in capitals.
-    func text(_ s: String) -> String { self == .typewriter ? s : s.uppercased() }
+    /// Label makers, transfer sheets and the compact print only came in capitals.
+    func text(_ s: String) -> String {
+        switch self {
+        case .typewriter, .ballpoint, .feltTip: s
+        case .labelMaker, .labelMakerRed, .rubOn, .precisionPrint: s.uppercased()
+        }
+    }
     /// Letter spacing, as a fraction of the size.
     var tracking: CGFloat {
         switch self {
         case .typewriter: 0
         case .labelMaker, .labelMakerRed: 0.09
         case .rubOn: 0.03
+        case .precisionPrint: 0.16
+        case .ballpoint, .feltTip: 0
         }
     }
 }
@@ -196,6 +232,11 @@ struct Tape: Codable, Identifiable, Hashable {
     var reversed = false
 
     var sideLength: Double { minutesPerSide * 60 }
+    /// Everything the printed shell, label, J-card and spine show: when it changes, pictures
+    /// made of the tape are out of date.
+    var lookKey: String {
+        "\(title)|\(artist)|\(label.rawValue)|\(shell.rawValue)|\(ink.rawValue)|\(tapeType.rawValue)|\(minutesPerSide)|\(artworkFile ?? "")"
+    }
     var lengthName: String { "C\(Int((minutesPerSide * 2).rounded()))" }
 
     /// What's on it, in words: "12 songs", "1 song", or a podcast's running time.

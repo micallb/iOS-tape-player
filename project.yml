@@ -48,6 +48,12 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UIApplicationSupportsIndirectInputEvents: true
         UIStatusBarStyle: UIStatusBarStyleLightContent
+        # Lettering for the curated labels (SIL Open Font License; licences in App/Resources/Fonts).
+        UIAppFonts:
+          - BarlowCondensed_400Regular.ttf
+          - BarlowCondensed_700Bold.ttf
+          - Caveat_400Regular.ttf
+          - Caveat_700Bold.ttf
         NSAppleMusicUsageDescription: Spindle turns albums and playlists from your music library and Apple Music into cassettes.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

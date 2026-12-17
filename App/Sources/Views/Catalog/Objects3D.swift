@@ -1035,7 +1035,7 @@ enum Objects3D {
     private static let prints = NSCache<NSString, UIImage>()
 
     static func printKey(_ tape: Tape, _ what: String) -> NSString {
-        "\(what)|\(tape.id)|\(tape.title)|\(tape.artist)|\(tape.label.rawValue)|\(tape.shell.rawValue)|\(tape.ink.rawValue)|\(tape.original?.mbid ?? "")" as NSString
+        "\(what)|\(tape.id)|\(tape.lookKey)|\(tape.original?.mbid ?? "")" as NSString
     }
 
     /// The J-card's front as printed (scan, or art over the title strip), 10 px a millimetre.

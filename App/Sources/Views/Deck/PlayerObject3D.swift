@@ -1256,6 +1256,7 @@ struct PlayerStage: UIViewRepresentable {
         context.coordinator.hold = hold
         context.coordinator.view = v
         context.coordinator.tapeID = tapeID
+        context.coordinator.look = tape?.lookKey
         context.coordinator.resets = resets
         context.coordinator.onWindow = onWindow
         context.coordinator.onSlideOut = onSlideOut
@@ -1291,8 +1292,13 @@ struct PlayerStage: UIViewRepresentable {
         } else if c.side != side {
             // Turned over: the other side's label, and its reels.
             c.side = side
+            c.look = tape?.lookKey
+            rig.turnOver(to: tape, side: side)
+        } else if c.look != tape?.lookKey {
+            // Relabelled while in the deck: the new look, in place.
             rig.turnOver(to: tape, side: side)
         }
+        c.look = tape?.lookKey
         if c.doorOpen != doorOpen {
             c.doorOpen = doorOpen
             rig.setDoor(doorOpen)
@@ -1312,6 +1318,8 @@ struct PlayerStage: UIViewRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         weak var view: SCNView?
         var tapeID: UUID?
+        /// The loaded tape's look (Tape.lookKey) as last drawn.
+        var look: String?
         var resets = 0
         var onWindow: () -> Void = {}
         var onSlideOut: () -> Void = {}

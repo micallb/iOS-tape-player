@@ -47,7 +47,8 @@ struct TapeObjectViewer: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: reading)
-        .task(id: tape.id) {
+        // Rebuilt when the tape is relabelled too, so the case shows its new look.
+        .task(id: "\(tape.id)|\(tape.lookKey)") {
             reading = nil
             mode = .packed
             stage = await Objects3D.caseStage(tape, library: library)

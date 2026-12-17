@@ -1116,6 +1116,16 @@ private struct JCardDesign: View {
                 }
             case .kraft:
                 Color(red: 0.74, green: 0.6, blue: 0.43)
+            case .hifi, .personal, .analog, .studioTake:
+                // The design's own artwork, along the foot of the card.
+                if let art = tape.label.design.flatMap({ Skin.image($0.asset) }) {
+                    VStack(spacing: 0) {
+                        Spacer()
+                        Image(uiImage: art).resizable().scaledToFit()
+                        Spacer().frame(height: 10)
+                    }
+                    .padding(.horizontal, 10)
+                }
             case .artwork, .minimal, .original, .photo:
                 EmptyView()
             }

@@ -89,6 +89,18 @@ Same template and framing, different design:
 | `label_kraft.png` | brown kraft paper with natural fibres and a faint dashed border, no stripes |
 | `label_minimal.png` | bright white glossy printed label with one thin black rule across the band area |
 
+### Curated labels (finished artwork, not generated)
+
+`label_hifi.png`, `label_personal.png`, `label_analog.png` and `label_studio_take.png` are the
+approved Hi-Fi, Personal, Analog and Studio Take designs: 1154×580 RGBA, registered to
+`CassettePaths.labelRect()` (9, 4.4, 82.4 × 41.4 mm), transparent where there is no label and
+in the window. Drop them in as they are: don't run the skin importer over them, crop or
+flatten them. Their title, side and length are set live by `LabelDesign` (Swift), in Barlow
+Condensed and Caveat (`App/Resources/Fonts`, SIL Open Font License).
+
+`shell_frosted_blue_tint.png` (1406×893) is a translucent tint laid over `shell_clear.png`
+for the Frosted blue shell; the clear shell itself is unchanged.
+
 ### `hub.png`: the reel hub (spins in the app)
 **Attach guide:** `guide_hub.png` · square 1024×1024
 

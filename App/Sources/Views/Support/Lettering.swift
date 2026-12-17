@@ -25,6 +25,12 @@ struct Lettering: View {
                 .opacity(opacity)
         case .rubOn:
             t.foregroundStyle(style.color.opacity(0.94 * opacity))
+        case .precisionPrint, .ballpoint:
+            t.foregroundStyle(style.color.opacity(0.92 * opacity))
+        case .feltTip:
+            // A felt tip's ink spreads a touch into the paper.
+            t.foregroundStyle(style.color.opacity(0.92 * opacity))
+                .background(t.foregroundStyle(style.color.opacity(0.25 * opacity)).blur(radius: max(0.2, size * 0.02)))
         }
     }
 }
@@ -95,6 +101,25 @@ struct BlankCardStock: View {
 }
 
 extension GraphicsContext {
+    /// The title cut short with an ellipsis if, even shrunk to `minScale`, it would not fit
+    /// `maxWidth` in this lettering: so a long title stays readable rather than tiny.
+    func fittedTitle(_ s: String, _ style: InkStyle, size: CGFloat, maxWidth: CGFloat, minScale: CGFloat = 0.72) -> String {
+        let pad = style.isLabelTape ? size * 0.76 : 0
+        func width(_ str: String) -> CGFloat {
+            let t = Text(style.text(str)).font(style.font(size)).tracking(style.tracking * size)
+            return resolve(t).measure(in: CGSize(width: .greatestFiniteMagnitude, height: size * 3)).width + pad
+        }
+        let limit = maxWidth / minScale
+        guard width(s) > limit else { return s }
+        let chars = Array(s)
+        var lo = 0, hi = chars.count
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if width(String(chars[0..<mid]).trimmingCharacters(in: .whitespaces) + "…") <= limit { lo = mid } else { hi = mid - 1 }
+        }
+        return lo == 0 ? "…" : String(chars[0..<lo]).trimmingCharacters(in: .whitespaces) + "…"
+    }
+
     /// Letters one line centred on (0, 0), shrinking it to fit `maxWidth` if it must.
     func letter(_ s: String, _ style: InkStyle, size: CGFloat, maxWidth: CGFloat, opacity: Double = 1) {
         let base = Text(style.text(s)).font(style.font(size)).tracking(style.tracking * size)
@@ -130,7 +155,12 @@ extension GraphicsContext {
             dark.translateBy(x: 0, y: max(0.5, size * 0.05))
             dark.draw(base.foregroundColor(.black.opacity(0.55)), in: textRect)
             c.draw(main, in: textRect)
-        case .rubOn:
+        case .rubOn, .precisionPrint, .ballpoint:
+            c.draw(main, in: textRect)
+        case .feltTip:
+            var bleed = c
+            bleed.addFilter(.blur(radius: max(0.2, size * 0.02)))
+            bleed.draw(base.foregroundColor(style.color.opacity(0.25 * opacity)), in: textRect)
             c.draw(main, in: textRect)
         }
     }

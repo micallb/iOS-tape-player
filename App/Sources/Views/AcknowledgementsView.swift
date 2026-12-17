@@ -17,6 +17,14 @@ struct AcknowledgementsView: View {
                 Text("Sounds")
             }
             Section {
+                credit("Barlow Condensed", "© 2017 The Barlow Project Authors. SIL Open Font License 1.1.")
+                credit("Caveat", "© 2014 The Caveat Project Authors. SIL Open Font License 1.1.")
+            } header: {
+                Text("Fonts")
+            } footer: {
+                Text("The lettering on the Hi-Fi, Personal, Analog and Studio Take labels. The licences are included in the app.")
+            }
+            Section {
                 Text("The players, tapes and labels in Spindle are its own designs, in the spirit of the cassette era. Spindle isn't affiliated with, or endorsed by, any maker of cassette equipment or tape.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

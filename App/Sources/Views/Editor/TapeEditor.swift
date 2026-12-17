@@ -44,6 +44,19 @@ struct TapeEditor: View {
         })
     }
 
+    /// Choosing a curated design brings its shell and lettering with it, as a starting
+    /// point: both can still be changed on their own afterwards.
+    private var labelBinding: Binding<LabelStyle> {
+        Binding(get: { draft.label }, set: { new in
+            let old = draft.label
+            draft.label = new
+            if new != old, let design = new.design {
+                draft.shell = design.shell
+                draft.ink = design.ink
+            }
+        })
+    }
+
     var body: some View {
         Form {
             Section("Label") {
@@ -52,8 +65,14 @@ struct TapeEditor: View {
                 Picker("Lettering", selection: $draft.ink) {
                     ForEach(InkStyle.allCases) { Text($0.name).tag($0) }
                 }
-                Picker("Label", selection: $draft.label) {
-                    ForEach(LabelStyle.allCases) { Text($0.name).tag($0) }
+                Picker("Label", selection: labelBinding) {
+                    ForEach(LabelStyle.allCases) { style in
+                        if let thumb = LabelThumbnail.image(style) {
+                            Label { Text(style.name) } icon: { Image(uiImage: thumb).renderingMode(.original) }.tag(style)
+                        } else {
+                            Text(style.name).tag(style)
+                        }
+                    }
                 }
             }
 
@@ -170,7 +189,7 @@ struct TapeEditor: View {
                 .frame(maxHeight: 180)
                 .contentShape(Rectangle())
                 .onTapGesture { withAnimation { previewSide = previewSide.flipped } }
-                .accessibilityLabel("Cassette preview, side \(previewSide.letter)")
+                .accessibilityLabel("Cassette preview: \(draft.title.isEmpty ? "untitled" : draft.title), side \(previewSide.letter)")
                 .accessibilityHint("Double-tap to see side \(previewSide.flipped.letter).")
             Text("Side \(previewSide.letter) · tap to see side \(previewSide.flipped.letter)")
                 .font(.caption2)
@@ -259,5 +278,28 @@ struct TapeEditor: View {
     private func finish() {
         if Imagine.reopenDraft == draft.id { Imagine.reopenDraft = nil }
         if let onDone { onDone() } else { dismiss() }
+    }
+}
+
+/// A small picture of a curated label on its shell, for the label menu.
+enum LabelThumbnail {
+    private static var cache: [LabelStyle: UIImage] = [:]
+
+    static func image(_ style: LabelStyle) -> UIImage? {
+        guard let design = style.design else { return nil }
+        if let hit = cache[style] { return hit }
+        guard let art = Skin.image(design.asset) else { return nil }
+        let size = CGSize(width: 40, height: 25)
+        let img = UIGraphicsImageRenderer(size: size).image { _ in
+            let body = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3)
+            UIColor(design.shell.color).setFill()
+            body.fill()
+            // The label area, scaled from the cassette's 100.4 x 63.8 mm.
+            let k = size.width / CassetteGeometry.width
+            let lr = CassettePaths.labelRect()
+            art.draw(in: CGRect(x: lr.minX * k, y: lr.minY * k, width: lr.width * k, height: lr.height * k))
+        }.withRenderingMode(.alwaysOriginal)
+        cache[style] = img
+        return img
     }
 }
