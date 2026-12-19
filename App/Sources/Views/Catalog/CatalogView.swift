@@ -1163,6 +1163,8 @@ struct CatalogBackground: View {
             .overlay {
                 if let skin = Skin.image("browser_surface") {
                     Image(uiImage: skin).resizable().scaledToFill().allowsHitTesting(false)
+                } else if let plates = surface.plates {
+                    RoomPlateView(plates: plates, surface: surface)
                 } else if let name = surface.texture {
                     // The room's surface, filling the screen at its own proportions (cropped,
                     // never stretched); on the opened Duo one sheet across both halves.
@@ -1191,6 +1193,67 @@ struct CatalogBackground: View {
             }
             .clipped()
             .ignoresSafeArea()
+    }
+}
+
+/// A photographed room behind everything: the plate nearest the space's shape, aspect-
+/// filled from the top (the back of the table high, the table to the bottom edge), decoded
+/// at the pixels it covers. Folding or unfolding crossfades to the other plate; the plate
+/// it is likely to need next is decoded ahead.
+private struct RoomPlateView: View {
+    let plates: RoomPlates
+    let surface: TableSurface
+    @Environment(\.displayScale) private var scale
+    @State private var shown: UIImage?
+    /// The plate being faded out (after a fold), kept under the new one until it's gone.
+    @State private var previous: UIImage?
+
+    var body: some View {
+        GeometryReader { geo in
+            let shape = RoomPlates.shape(for: geo.size)
+            let px = Self.pixels(shape, filling: geo.size, scale: scale)
+            ZStack(alignment: .top) {
+                surface.base
+                ForEach([previous, shown].compactMap { $0 }, id: \.self) { img in
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                        .clipped()
+                        .transition(.opacity)
+                }
+                if let wash = surface.topWash, surface.washStrength > 0 {
+                    LinearGradient(stops: (0...6).map { i -> Gradient.Stop in
+                        let t = Double(i) / 6
+                        // Eases out, so the wash is strongest under the top bar and gone well above the machines.
+                        return Gradient.Stop(color: wash.opacity(surface.washStrength * pow(1 - t, 1.3)), location: t * surface.washEnd)
+                    }, startPoint: .top, endPoint: .bottom)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .task(id: "\(plates.file(shape))@\(px)") {
+                guard let img = await Skin.plate(plates.file(shape), maxPixels: px), img !== shown else { return }
+                previous = shown
+                withAnimation(.easeInOut(duration: shown == nil ? 0.15 : 0.3)) { shown = img }
+                try? await Task.sleep(for: .milliseconds(350))
+                previous = nil
+                // The other screen's plate, ready for the fold.
+                _ = await Skin.plate(plates.file(shape.neighbour), maxPixels: px)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// The longer side, in pixels, the plate needs to fill `size` at this display scale:
+    /// rounded up to a step, so a sheet being dragged doesn't decode it again and again,
+    /// and never more than the file has.
+    static func pixels(_ shape: RoomPlates.Shape, filling size: CGSize, scale: CGFloat) -> Int {
+        let p = shape.pixels
+        let fill = max(size.width / p.width, size.height / p.height) * max(1, scale)
+        let need = fill * max(p.width, p.height)
+        let step: CGFloat = 512
+        let rounded = (need / step).rounded(.up) * step
+        return Int(min(max(p.width, p.height), max(step, rounded)))
     }
 }
 

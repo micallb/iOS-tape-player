@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import CoreMotion
 import Observation
+import ImageIO
 
 /// Optional photographic artwork. Any PNG placed in App/Resources/Skin replaces the
 /// procedurally drawn version of that part (see ASSETS.md for the list and prompts).
@@ -51,6 +52,34 @@ enum Skin {
     }
 
     static func has(_ name: String) -> Bool { image(name) != nil }
+
+    /// Large photographs (the rooms) decoded at the size they are drawn, never the whole
+    /// file: only the plate on screen and the one folding or unfolding needs next are kept.
+    private static let plates: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 3
+        return c
+    }()
+
+    /// The photograph `name`, its longer side `maxPixels` at most (decoded off the main thread).
+    static func plate(_ name: String, maxPixels: Int) async -> UIImage? {
+        let key = "\(name)@\(maxPixels)" as NSString
+        if let hit = plates.object(forKey: key) { return hit }
+        guard let url = url(name) else { return nil }
+        let img = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            let opts: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            ]
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+            return UIImage(cgImage: cg)
+        }.value
+        if let img { plates.setObject(img, forKey: key) }
+        return img
+    }
 
     /// The layout file written next to a faceplate or key strip by scripts/import_skin.py.
     static func decode<T: Decodable>(_ type: T.Type, _ name: String) -> T? {

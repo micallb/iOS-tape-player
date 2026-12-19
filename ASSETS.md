@@ -187,7 +187,7 @@ or **worn black leather desk blotter**.
 
 ### Environments (Settings › Look › Environment)
 
-Two rooms ship with 1.0, each a table, a light and a crate wood (see `App/Sources/Model/SpindleEnvironment.swift`):
+Five rooms ship with 1.0, each a table, a light and a crate wood (see `App/Sources/Model/SpindleEnvironment.swift`):
 
 | File | Used for | Notes |
 |---|---|---|
@@ -197,6 +197,22 @@ Two rooms ship with 1.0, each a table, a light and a crate wood (see `App/Source
 | `crate_smoked_ash.jpg` | Crate wood in Midnight Hi-Fi | Supplied `crate_smoked_ash.png`. |
 
 All are 1254 × 1254, JPEG quality 88. Tables are aspect-filled (cropped, never stretched). `backdrop` and `browser_surface`, if present, still override the table, and `crate_front` is only used when the room woods are missing.
+
+Three photographed rooms follow, each three plates of one table seen from a chair with the
+room behind it. The plate nearest in shape to the space it fills is used (the tall cover
+screen, an upright inner screen, a wide one), aspect-filled from the top so the back edge of
+the table stays high, and decoded at the pixels it covers (`Skin.plate`). A soft wash down
+from the top keeps the toolbar's words readable over the bright wall.
+
+| Files | Room | Notes |
+|---|---|---|
+| `sunday_afternoon_{cover,portrait,landscape}.webp` | Sunday Afternoon | Walnut table by a window; crate walnut |
+| `tokyo_tape_workshop_{cover,portrait,landscape}.webp` | Tokyo Tape Workshop | Sage cutting mat on a bench; crate smoked ash |
+| `bedroom_96_{cover,portrait,landscape}.webp` | Bedroom ’96 | Birch desk in daylight; crate walnut |
+
+Supplied in `Spindle_Photorealistic_Environments_Final.zip` (WebP q94 exports, 1440 × 3120,
+2100 × 3000 and 3000 × 2100; checksums match its asset-manifest.json). Its unmodified native
+PNGs stay outside the app. Generated for Spindle: no stock photographs.
 
 ### `jcard_blank.png`: blank J-card board (home-made tapes' cases and tracklist)
 Square 1024×1024
