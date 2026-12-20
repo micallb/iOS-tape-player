@@ -529,10 +529,16 @@ struct TrackStrip: View {
     var style: DisplayKind = .maskingTape
     var onTap: (() -> Void)? = nil
     @Environment(DeckController.self) var deck
+    @Environment(AppSettings.self) var settings
     @State private var showTape = false
+    /// Where a finger dragging across the window has put the song, 0 to 1, until it lifts.
+    @State private var scrubTo: Double?
+    @State private var scrubFrom: Double = 0
+    @State private var windowWidth: CGFloat = 1
 
     var body: some View {
         let ink = deck.tape?.ink ?? .typewriter
+        let canScrub = settings.scrubNowPlaying && deck.currentTrack != nil && !deck.radio.isOn
         let text: String = {
             guard let tape = deck.tape else { return style == .maskingTape ? "no tape — tap the window" : "NO TAPE" }
             if let t = deck.currentTrackRef {
@@ -571,8 +577,17 @@ struct TrackStrip: View {
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                     .allowsHitTesting(false)
                     .padding(3)
+                if canScrub {
+                    ScrubLine(dragging: scrubTo)
+                        .allowsHitTesting(false)
+                }
             }
             .frame(height: 30)
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { windowWidth = max(1, g.size.width) }
+                    .onChange(of: g.size.width) { _, w in windowWidth = max(1, w) }
+            })
             // Set into the metal: shadow along the top inside edge, light along the bottom.
             .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .strokeBorder(LinearGradient(colors: [.black.opacity(0.85), .black.opacity(0.4), .white.opacity(0.35)],
@@ -582,9 +597,23 @@ struct TrackStrip: View {
             .onTapGesture {
                 if let onTap { onTap() } else if deck.tape != nil { deck.fx.play(.click, gain: 0.6); showTape = true }
             }
+            // Drag across the window to wind through the song (Settings can turn it off).
+            .gesture(DragGesture(minimumDistance: 8)
+                .onChanged { g in
+                    if scrubTo == nil { scrubFrom = deck.trackProgress ?? 0 }
+                    scrubTo = min(1, max(0, scrubFrom + Double(g.translation.width / windowWidth)))
+                }
+                .onEnded { _ in
+                    if let f = scrubTo { deck.scrub(to: f) }
+                    scrubTo = nil
+                }, including: canScrub ? .all : .subviews)
             .accessibilityElement(children: .combine)
             .accessibilityHint(deck.tape == nil ? "" : "Shows the tape's songs, case and booklet")
             .accessibilityAddTraits(.isButton)
+            .accessibilityAdjustableAction { dir in
+                guard canScrub, let p = deck.trackProgress else { return }
+                deck.scrub(to: p + (dir == .increment ? 0.1 : -0.1))
+            }
             AMSRocker()
         }
         .sheet(isPresented: $showTape) { TapeInHandSheet() }
@@ -607,6 +636,46 @@ struct TrackStrip: View {
         case .lcd:
             LinearGradient(colors: [Color(red: 0.66, green: 0.71, blue: 0.6), Color(red: 0.56, green: 0.62, blue: 0.5)], startPoint: .top, endPoint: .bottom)
         }
+    }
+}
+
+/// How far through the song the tape is, as a thin line along the bottom of the window:
+/// thicker, with the time, while a finger is dragging it somewhere else. Its own view, so
+/// following the tape every frame redraws only the line.
+private struct ScrubLine: View {
+    let dragging: Double?
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        let p = dragging ?? deck.trackProgress ?? 0
+        GeometryReader { g in
+            ZStack(alignment: .bottomLeading) {
+                Capsule().fill(Color.black.opacity(dragging == nil ? 0.12 : 0.3))
+                    .frame(height: dragging == nil ? 2 : 4)
+                Capsule().fill(Color(red: 1, green: 0.4, blue: 0.2).opacity(dragging == nil ? 0.6 : 0.95))
+                    .frame(width: max(2, g.size.width * p), height: dragging == nil ? 2 : 4)
+            }
+            .padding(.horizontal, 5)
+            .padding(.bottom, 3)
+            .frame(width: g.size.width, height: g.size.height, alignment: .bottom)
+            .overlay(alignment: .trailing) {
+                if let dragging, let i = deck.currentTrack, i < deck.sideDurations.count {
+                    let total = deck.sideDurations[i]
+                    Text("\(Self.time(total * dragging)) / \(Self.time(total))")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(.black.opacity(0.7)))
+                        .padding(.trailing, 6)
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: dragging == nil)
+    }
+
+    static func time(_ s: Double) -> String {
+        let t = Int(max(0, s).rounded())
+        return "\(t / 60):" + String(format: "%02d", t % 60)
     }
 }
 

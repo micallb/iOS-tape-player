@@ -97,6 +97,14 @@ final class AppSettings {
         return e
     }
     var versions: VersionPreference = .explicit
+    /// 2D: a machine's side keys wait in a drawer at the right edge, so the machine fills
+    /// the screen. Off: they stand beside it, as before 1.30.
+    var keysInDrawer = true
+    /// 2D: the now playing bar (tape/radio switch, song, skip) waits in a drawer at the
+    /// bottom edge. Off: it sits under the machine, always in view.
+    var nowPlayingInDrawer = true
+    /// Drag across the now playing bar to wind through the song.
+    var scrubNowPlaying = true
 
     private let d = UserDefaults.standard
 
@@ -133,6 +141,9 @@ final class AppSettings {
         // version doesn't know: the standard room.
         environment = d.string(forKey: "environment").flatMap(SpindleEnvironment.init(rawValue:)) ?? .standard
         if let v = d.string(forKey: "versions").flatMap(VersionPreference.init(rawValue:)) { versions = v }
+        if d.object(forKey: "keysInDrawer") != nil { keysInDrawer = d.bool(forKey: "keysInDrawer") }
+        if d.object(forKey: "nowPlayingInDrawer") != nil { nowPlayingInDrawer = d.bool(forKey: "nowPlayingInDrawer") }
+        if d.object(forKey: "scrubNowPlaying") != nil { scrubNowPlaying = d.bool(forKey: "scrubNowPlaying") }
         // The Studio look (crate material, lighting) and personal rooms, from the same
         // defaults (so a restored backup brings them back).
         StudioLook.shared.reload()
@@ -170,5 +181,8 @@ final class AppSettings {
         d.set(playerStyle.rawValue, forKey: "playerStyle")
         d.set(environment.rawValue, forKey: "environment")
         d.set(versions.rawValue, forKey: "versions")
+        d.set(keysInDrawer, forKey: "keysInDrawer")
+        d.set(nowPlayingInDrawer, forKey: "nowPlayingInDrawer")
+        d.set(scrubNowPlaying, forKey: "scrubNowPlaying")
     }
 }

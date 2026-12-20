@@ -58,6 +58,16 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Side keys in a drawer", isOn: $s.keysInDrawer)
+                    Toggle("Now playing bar in a drawer", isOn: $s.nowPlayingInDrawer)
+                    Toggle("Drag the now playing bar to scrub", isOn: $s.scrubNowPlaying)
+                } header: {
+                    Text("2D player")
+                } footer: {
+                    Text("Drawers give the machine the whole screen. Swipe in from the right edge for the keys and up from the bottom edge for the now playing bar; tap the machine to put them away. Turn a drawer off to keep that part in view beside or under the machine.")
+                }
+
+                Section {
                     Picker("Versions", selection: $s.versions) {
                         ForEach(VersionPreference.allCases) { Text($0.name).tag($0) }
                     }
