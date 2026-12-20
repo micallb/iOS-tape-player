@@ -52,6 +52,8 @@ struct SettingsView: View {
                     Text("Top-down looks into the crate from above, spines up, mostly flat. 3D gives solid cases to flick through and a solid machine to turn round, zoom into and press. Players without a photographed face are always 2D.")
                 }
 
+                MusicAccessSection()
+
                 Section {
                     Picker("Versions", selection: $s.versions) {
                         ForEach(VersionPreference.allCases) { Text($0.name).tag($0) }
@@ -382,6 +384,65 @@ private struct AppIconPicker: View {
                     failed = true
                 }
             }
+        }
+    }
+}
+
+/// Whether Spindle may use the music library, with a way to change it: iOS asks only
+/// once, so after a "Don't Allow" the switch lives in the Settings app.
+private struct MusicAccessSection: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var access = MusicLibrary.access
+
+    var body: some View {
+        Section {
+            LabeledContent("Access", value: label)
+            switch access {
+            case .notAsked:
+                Button("Allow access") {
+                    Task {
+                        if await MusicLibrary.requestAccess() { Availability.shared.refresh() }
+                        access = MusicLibrary.access
+                    }
+                }
+            case .unavailable:
+                EmptyView()
+            default:
+                Button(access == .allowed ? "Manage in Settings" : "Turn on in Settings") {
+                    MusicLibrary.openSystemSettings()
+                }
+            }
+        } header: {
+            Text("Apple Music")
+        } footer: {
+            Text(footer)
+        }
+        // Coming back from the Settings app shows the new answer.
+        .onChange(of: phase) { _, p in
+            if p == .active {
+                access = MusicLibrary.access
+                if access == .allowed { Availability.shared.refresh() }
+            }
+        }
+    }
+
+    private var label: String {
+        switch access {
+        case .allowed: "Allowed"
+        case .notAsked: "Not asked yet"
+        case .denied: "Off"
+        case .restricted: "Restricted"
+        case .unavailable: "Not available"
+        }
+    }
+
+    private var footer: String {
+        switch access {
+        case .allowed: "Spindle can record albums and playlists from your library and Apple Music."
+        case .notAsked: "Spindle needs your library to record albums and playlists from it and from Apple Music."
+        case .denied: "Recording from your library and Apple Music is off. In Settings, turn on Media & Apple Music for Spindle."
+        case .restricted: "Screen Time or a device profile keeps Spindle from your music library."
+        case .unavailable: "This copy of Spindle was built without music library access."
         }
     }
 }
