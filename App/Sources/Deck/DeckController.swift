@@ -587,11 +587,24 @@ final class DeckController {
 
     // MARK: fold
 
+    /// The screen shape last seen with Spindle on screen: open (true) or closed (false).
+    private var foldSeen: Bool?
+
     /// The Duo was folded (`expanded == false`) or unfolded.
+    ///
+    /// Only a fold made with Spindle on screen counts. While the app is switched away, iOS
+    /// resizes its window for the app switcher's snapshots, and that looks just like a fold:
+    /// it used to start a stopped tape again by itself ("Fold to play"), so Stop never stuck.
     func foldChanged(expanded: Bool) {
+        guard UIApplication.shared.applicationState == .active else { return }
+        let before = foldSeen
+        foldSeen = expanded
+        // Back on the screen shape it already had: nothing was folded.
+        if let before, before == expanded { return }
         if !expanded, settings.foldToPlay, tape != nil, transport == .stopped {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                guard let self, self.transport == .stopped else { return }
+                guard let self, self.transport == .stopped, self.foldSeen == false,
+                      UIApplication.shared.applicationState == .active else { return }
                 self.pressPlay()
             }
         } else if expanded, settings.unfoldToPause, isRunning {

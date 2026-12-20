@@ -164,6 +164,11 @@ enum Backup {
     }
 
     private static func unarchive(_ file: URL, into folder: URL) throws {
+        // A zip-format backup, made off the phone (the demo tapes: scripts/make_demo_backup.py).
+        if isZip(file) {
+            try unzip(file, into: folder)
+            return
+        }
         guard let fileStream = ArchiveByteStream.fileStream(path: FilePath(file.path), mode: .readOnly, options: [],
                                                             permissions: FilePermissions(rawValue: 0o644)) else {
             throw Failure.notABackup
@@ -232,6 +237,32 @@ enum Backup {
         deck.radio.reload()
         deck.applySettings()
         deck.restore()
+    }
+
+    // MARK: zip backups
+
+    private static func isZip(_ file: URL) -> Bool {
+        guard let h = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? h.close() }
+        let head = (try? h.read(upToCount: 4)) ?? Data()
+        return head == Data([0x50, 0x4B, 0x03, 0x04])
+    }
+
+    /// The same layout as an archive, in a zip. Read whole, so only for small backups.
+    private static func unzip(_ file: URL, into folder: URL) throws {
+        let data = try Data(contentsOf: file, options: .mappedIfSafe)
+        guard let entries = ZipArchive.read(data), !entries.isEmpty else { throw Failure.notABackup }
+        let fm = FileManager.default
+        for (name, contents) in entries {
+            // Only plain relative paths that stay inside the folder.
+            let parts = name.split(separator: "/").map(String.init)
+            guard !name.hasPrefix("/"), !name.hasSuffix("/"), !parts.isEmpty,
+                  !parts.contains(".."), !parts.contains("."), parts.first != "__MACOSX" else { continue }
+            var dest = folder
+            for p in parts { dest.appendPathComponent(p) }
+            try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try contents.write(to: dest)
+        }
     }
 
     // MARK: helpers

@@ -489,10 +489,8 @@ struct CatalogView: View {
 
     /// The crate's controls stacked down the screen's side column, under its camera.
     private func rail(_ column: SideColumn, in geo: GeometryProxy) -> some View {
-        // Start below whatever covers the top of the column (the cover screen's camera).
-        let top = geo.frame(in: .global).minY
-        let covered = KnownOcclusions.window()
-            .map { w in KnownOcclusions.regions(window: w.bounds.size).map(\.maxY).max() ?? 0 } ?? 0
+        // Stacked from the foot of the column up: the top of the column is where the cover
+        // screen's camera, Dynamic Island and status sit, and they covered the first buttons.
         let width = max(column.width, SideColumn.minWidth)
         return ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 8) {
@@ -512,9 +510,11 @@ struct CatalogView: View {
                 sortMenu
             }
             .frame(width: width)
-            .padding(.top, max(14, covered + 8 - top))
+            .padding(.top, 14)
             .padding(.bottom, 14)
+            .frame(minHeight: geo.size.height, alignment: .bottom)
         }
+        .defaultScrollAnchor(.bottom)
         .frame(width: width)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Crate controls")
