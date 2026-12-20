@@ -24,6 +24,7 @@ import random
 import subprocess
 import sys
 import uuid
+import re
 import zipfile
 
 from PIL import Image, ImageDraw
@@ -187,6 +188,64 @@ def tape(m, now, i, files, cover):
     return t
 
 
+def swift_raw_values(path, enum):
+    """The JSON strings a Swift `enum X: String` decodes: the case name, or its = "raw"."""
+    text = open(os.path.join(ROOT, path), encoding="utf-8").read()
+    body = re.search(r"enum %s: String[^{]*\{(.*?)\n\}" % enum, text, re.S).group(1)
+    raws = set()
+    for line in body.splitlines():
+        # Case declarations only (four spaces in), not the `case .x:` of a switch.
+        if not re.match(r"    case [a-zA-Z]", line):
+            continue
+        line = line.split("//")[0].strip()
+        for part in line[5:].split(","):
+            name, _, raw = part.partition("=")
+            raws.add(raw.strip().strip('"') if raw else name.strip())
+    return raws
+
+
+def check_library(tapes, loose):
+    """Fail here, not on the phone: mirror what TapeLibrary.isLibrary decodes (Tape and
+    TrackRef are synthesized Codable, so every non-optional key is required, defaults or
+    not, and each enum takes only its raw values)."""
+    model = "App/Sources/Model/Tape.swift"
+    enums = {
+        "source": swift_raw_values(model, "TapeSource"),
+        "shell": swift_raw_values(model, "ShellStyle"),
+        "label": swift_raw_values(model, "LabelStyle"),
+        "tapeType": swift_raw_values(model, "TapeType"),
+        "faceUp": swift_raw_values(model, "Side"),
+        "jcard": swift_raw_values("App/Sources/Studio/StudioCassettes.swift", "StudioFamily"),
+    }
+    required = ["id", "title", "artist", "source", "sideA", "sideB", "minutesPerSide", "shell", "label",
+                "tapeType", "ink", "created", "wound", "faceUp", "reversed"]
+    problems = []
+
+    def track_ok(where, t):
+        for k, kind in (("id", str), ("title", str), ("artist", str), ("duration", (int, float))):
+            if not isinstance(t.get(k), kind):
+                problems.append(f"{where}: {k} missing or wrong type")
+        if "fileName" in t and not isinstance(t["fileName"], str):
+            problems.append(f"{where}: fileName not a string")
+
+    for i, t in enumerate(tapes):
+        where = f"tape {i} ({t.get('title')})"
+        problems += [f"{where}: no {k}" for k in required if k not in t]
+        for k, allowed in enums.items():
+            if k in t and t[k] is not None and t[k] not in allowed:
+                problems.append(f"{where}: {k} {t[k]!r} isn't one of {sorted(allowed)}")
+        for k in ("minutesPerSide", "created", "wound"):
+            if k in t and not isinstance(t[k], (int, float)):
+                problems.append(f"{where}: {k} must be a number")
+        for side in ("sideA", "sideB"):
+            for j, tr in enumerate(t.get(side, [])):
+                track_ok(f"{where} {side}[{j}]", tr)
+    for j, tr in enumerate(loose):
+        track_ok(f"looseTracks[{j}]", tr)
+    if problems:
+        sys.exit("library.json wouldn't load in Spindle:\n  " + "\n  ".join(problems))
+
+
 def main(out, with_music=True):
     data = json.load(open(os.path.join(ROOT, "scripts", "demo_backup_mixtapes.json"), encoding="utf-8"))
     now = datetime.datetime(2026, 12, 20, 12, 0, tzinfo=datetime.timezone.utc)
@@ -211,6 +270,7 @@ def main(out, with_music=True):
     })
     manifest = {"format": 1, "created": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "appVersion": "1.29.76",
                 "tapes": len(tapes)}
+    check_library(tapes, loose)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json", json.dumps(manifest))
         z.writestr("library.json", json.dumps({"tapes": tapes, "looseTracks": loose}, ensure_ascii=False))
