@@ -2,7 +2,7 @@
 
 The full brief is MB's `Spindle_Studio_Phone_Test_Claude_Prompt.txt` (Studio zip, 20 Dec 2026);
 its assets and manifest are kept in
-`design/studio-sources/`). This file says what is done on branch
+`design/studio-sources/`. This file says what is done on branch
 `claude/project-thread-nm6vf6` and exactly what remains. Paused for compute, not blocked.
 
 ## Baseline
