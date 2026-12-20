@@ -78,6 +78,11 @@ struct RootView: View {
             // Watch the connection, and what each tape needs to play.
             Availability.shared.start(library)
             deck.restore()
+            // Ask for the music library straight away, not halfway through a search.
+            // iOS shows this once; after that Settings has a way back to it.
+            Task {
+                if await MusicLibrary.requestAccess() { Availability.shared.refresh() }
+            }
             // Find the original cassette editions of albums recorded before 1.2.
             Task { await Podcasts.repairRecordings(library) }
             Originals.backfill(library: library, deck: deck) { t in
