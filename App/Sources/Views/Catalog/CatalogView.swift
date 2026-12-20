@@ -111,6 +111,9 @@ struct CatalogView: View {
     /// Beside the player on the opened Duo: the table under both is drawn once, behind
     /// the whole screen, so the two halves read as one surface across the fold.
     var studio = false
+    /// Beside the player with the opened Duo held upright: the tapes have a short, wide
+    /// pane above the player, so the 3D crate is drawn as a shelf of cases side by side.
+    var portraitShelf = false
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
     @Environment(AppSettings.self) var settings
@@ -124,6 +127,9 @@ struct CatalogView: View {
     @State var podcastShow: Podcasts.Show?
     @State var query = ""
     @State var focused: UUID?
+    /// The tape you were on, kept by its id so folding or unfolding (which builds this
+    /// view afresh) comes back to it.
+    @AppStorage("catalogFocus") var savedFocus = ""
     @State var showNew = false
     @State var editing: Tape?
     @State var liner: Tape?
@@ -181,6 +187,11 @@ struct CatalogView: View {
                                 NewTapeCard { showNew = true }
                                     .frame(width: 180, height: 280)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else if studio && portraitShelf {
+                                // Swiped sideways to browse the cases, so the tabs (not a
+                                // sideways swipe) change between tapes and podcasts here.
+                                TapeCrate(tapes: filtered, focused: $focused, actions: actions,
+                                          arrangement: .shelf)
                             } else {
                                 TapeCrate(tapes: filtered, focused: $focused, actions: actions,
                                           onSideways: { dir in switchShelf(by: dir) })
@@ -273,10 +284,15 @@ struct CatalogView: View {
             Text("The audio files stay in your library.")
         }
         .onAppear {
+            if studio, focused == nil, let id = UUID(uuidString: savedFocus),
+               let t = library.tape(id), shelf.holds(t) {
+                focused = id
+            }
             if focused == nil { focused = deck.tape?.id ?? library.tapes.first?.id }
             // The 3D crate used to be its own button; it's the crate now, drawn as Settings say.
             if mode == .cases { mode = .rack }
         }
+        .onChange(of: focused) { _, id in if let id { savedFocus = id.uuidString } }
     }
 
     private var actions: TapeActions {

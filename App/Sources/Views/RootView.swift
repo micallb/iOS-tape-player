@@ -225,29 +225,23 @@ private struct StudioLayout: View {
         let flat = settings.playerStyle != .threeD
         // Boomboxes and home decks are landscape machines: give them more width.
         let faceShare: CGFloat = family == .portable ? 0.5 : 0.6
-        Group {
-            if wide {
-                // A photographed machine gets the width its shape needs at full height.
-                let drawnW = family == .portable ? min(size.width * faceShare, size.height * 0.78) : size.width * faceShare
-                let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height, keysInDrawer: flat && settings.keysInDrawer, stripInDrawer: flat && settings.nowPlayingInDrawer), size.width * 0.36), size.width * 0.64) } ?? drawnW
-                HStack(spacing: 0) {
-                    CatalogView(studio: true)
-                        .frame(width: size.width - faceW, height: size.height)
-                    face
-                        .padding(FaceMetrics.studioInset)
-                        .frame(width: faceW, height: size.height)
-                }
-            } else {
-                // …and the height its shape needs at full width.
-                let faceH = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: false, across: size.width, keysInDrawer: flat && settings.keysInDrawer, stripInDrawer: flat && settings.nowPlayingInDrawer), size.height * 0.34), size.height * 0.66) } ?? size.height * 0.56
-                VStack(spacing: 0) {
-                    CatalogView(studio: true)
-                        .frame(width: size.width, height: size.height - faceH)
-                    face
-                        .padding(FaceMetrics.studioInset)
-                        .frame(width: size.width, height: faceH)
-                }
-            }
+        // One layout that turns with the screen, so turning the opened Duo keeps the same
+        // tape browser (its search, the tape you were on) rather than building a new one.
+        let keysIn = flat && settings.keysInDrawer, stripIn = flat && settings.nowPlayingInDrawer
+        let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height, keysInDrawer: keysIn, stripInDrawer: stripIn), size.width * 0.36), size.width * 0.64) }
+            // A photographed machine gets the width its shape needs at full height.
+            ?? (family == .portable ? min(size.width * faceShare, size.height * 0.78) : size.width * faceShare)
+        // …and the height its shape needs at full width.
+        let faceH = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: false, across: size.width, keysInDrawer: keysIn, stripInDrawer: stripIn), size.height * 0.34), size.height * 0.66) } ?? size.height * 0.56
+        let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        layout {
+            // Upright, the tapes get a short pane over the player: a wide shelf of cases
+            // fits it, where the deep crate would be drawn tiny.
+            CatalogView(studio: true, portraitShelf: !wide)
+                .frame(width: wide ? size.width - faceW : size.width, height: wide ? size.height : size.height - faceH)
+            face
+                .padding(FaceMetrics.studioInset)
+                .frame(width: wide ? faceW : size.width, height: wide ? size.height : faceH)
         }
         .frame(width: size.width, height: size.height)
     }
