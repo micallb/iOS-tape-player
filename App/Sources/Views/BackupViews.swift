@@ -39,7 +39,7 @@ struct BackupSection: View {
 
     private func withDialogs(_ content: some View) -> some View {
         content
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.spindleBackup]) { result in
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.spindleBackup, .zip, .data]) { result in
             guard case .success(let url) = result else { return }
             check(url)
         }

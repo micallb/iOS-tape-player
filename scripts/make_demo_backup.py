@@ -7,7 +7,8 @@ The tapes come from scripts/demo_backup_mixtapes.json: the 14 of the old screens
 (MarketingSeed), four dressed in the Spindle Studio families, and the Demo Tape.
 
 Output is a .spindlebackup in the zip layout (manifest.json, library.json, Music/,
-Artwork/). Spindle 1.29.76 and later read zip backups as well as Apple Archive ones.
+Artwork/). Spindle 1.29.76 and later read zip backups as well as Apple Archive ones;
+for older builds, scripts/zip_backup_to_aar.py rewrites it as an Apple Archive.
 No defaults.plist: restoring it leaves the listener's settings as they are.
 
 Usage: python3 scripts/make_demo_backup.py OUT.spindlebackup
