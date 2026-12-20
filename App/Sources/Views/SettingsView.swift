@@ -24,7 +24,7 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink {
-                        PlayerPicker()
+                        PlayerPicker(onPick: { dismiss() })
                     } label: {
                         HStack(spacing: 12) {
                             PlayerSwatch(model: settings.player).frame(width: 54, height: 40)
@@ -141,7 +141,6 @@ struct SettingsView: View {
 
                 Section("About") {
                     LabeledContent("Version", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
-                    NavigationLink("Acknowledgements") { AcknowledgementsView() }
                 }
             }
             .navigationTitle("Settings")
@@ -229,6 +228,8 @@ struct SoundEffectsSettings: View {
 /// Every player you can use, grouped by kind.
 struct PlayerPicker: View {
     @Environment(AppSettings.self) var settings
+    /// Called once a player is picked, so Settings can close and show it on the deck.
+    var onPick: () -> Void = {}
     @State private var looking: PlayerModel?
 
     var body: some View {
@@ -268,6 +269,8 @@ struct PlayerPicker: View {
                 Studio.shared.gate(m.studioItem) {
                     withAnimation(.easeInOut(duration: 0.3)) { settings.playerID = m.id }
                     settings.save()
+                    // Close Settings so the new machine is on screen straight away.
+                    onPick()
                 }
             } label: {
                 HStack(spacing: 14) {
