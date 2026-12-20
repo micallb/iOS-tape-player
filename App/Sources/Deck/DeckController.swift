@@ -499,6 +499,21 @@ final class DeckController {
         seek(to: target, play: isRunning || transport == .playing)
     }
 
+    /// How far into the song playing the tape is, 0 to 1 (nil between songs or with no tape).
+    var trackProgress: Double? {
+        guard let i = currentTrack, i < sideDurations.count, sideDurations[i] > 0 else { return nil }
+        return min(1, max(0, (positionInSide - trackStarts[i]) / sideDurations[i]))
+    }
+
+    /// Wind to a point in the song playing, 0 its start and 1 its end (the now playing
+    /// bar's scrubber). Plays on if the tape was playing.
+    func scrub(to fraction: Double) {
+        wake()
+        guard tape != nil, !doorOpen, let i = currentTrack, i < sideDurations.count else { bounce(); return }
+        let into = min(max(0, fraction), 1) * max(0, sideDurations[i] - 0.5)
+        seek(to: trackStarts[i] + into, play: isRunning || transport == .playing)
+    }
+
     /// Jump to a song on either side (from the tracklist).
     func select(side: Side, track: Int) {
         wake()

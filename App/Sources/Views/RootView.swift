@@ -197,13 +197,15 @@ private struct StudioLayout: View {
         let wide = size.width >= size.height * 0.95
         let family = settings.player.family
         let plate = PlateAssets.find(settings.player)
+        // Drawers are a 2D thing: the 3D machine keeps the room it always had.
+        let flat = settings.playerStyle != .threeD
         // Boomboxes and home decks are landscape machines: give them more width.
         let faceShare: CGFloat = family == .portable ? 0.5 : 0.6
         Group {
             if wide {
                 // A photographed machine gets the width its shape needs at full height.
                 let drawnW = family == .portable ? min(size.width * faceShare, size.height * 0.78) : size.width * faceShare
-                let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height, keysInDrawer: settings.playerStyle != .threeD), size.width * 0.36), size.width * 0.64) } ?? drawnW
+                let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height, keysInDrawer: flat && settings.keysInDrawer, stripInDrawer: flat && settings.nowPlayingInDrawer), size.width * 0.36), size.width * 0.64) } ?? drawnW
                 HStack(spacing: 0) {
                     CatalogView(studio: true)
                         .frame(width: size.width - faceW, height: size.height)
@@ -213,7 +215,7 @@ private struct StudioLayout: View {
                 }
             } else {
                 // …and the height its shape needs at full width.
-                let faceH = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: false, across: size.width), size.height * 0.34), size.height * 0.66) } ?? size.height * 0.56
+                let faceH = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: false, across: size.width, keysInDrawer: flat && settings.keysInDrawer, stripInDrawer: flat && settings.nowPlayingInDrawer), size.height * 0.34), size.height * 0.66) } ?? size.height * 0.56
                 VStack(spacing: 0) {
                     CatalogView(studio: true)
                         .frame(width: size.width, height: size.height - faceH)
