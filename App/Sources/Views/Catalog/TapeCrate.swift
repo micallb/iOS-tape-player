@@ -457,11 +457,10 @@ final class CrateStage {
         let count = tapes.count
         var keep = Set<UUID>()
         if count > 0 {
-            let lo: Int, hi: Int
-            switch arrangement {
-            case .crate: (lo, hi) = (max(0, Int(x.rounded(.down)) - 2), min(count - 1, Int(x.rounded(.up)) + 9))
-            case .shelf: (lo, hi) = (max(0, Int(x.rounded(.down)) - reach - 1), min(count - 1, Int(x.rounded(.up)) + reach + 1))
-            }
+            // The crate shows a couple tipped forward and the cases standing behind; the
+            // shelf, those either side of the middle and one more coming in at each end.
+            let before = arrangement == .shelf ? reach + 1 : 2, after = arrangement == .shelf ? reach + 1 : 9
+            let lo = max(0, Int(x.rounded(.down)) - before), hi = min(count - 1, Int(x.rounded(.up)) + after)
             if lo <= hi {
                 for k in lo...hi {
                     let t = tapes[k]
