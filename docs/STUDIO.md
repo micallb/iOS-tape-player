@@ -43,6 +43,7 @@ values below are stable IDs used in the phone-test checklist.
 | `cassette.shells` | Smoked graphite, teal tint, satin champagne and matte charcoal shells |
 | `cassette.label_families` | Archive, Index, Meridian and Vector labels (with matching spines) |
 | `cassette.jcards` | Archive, Index, Meridian and Vector J-cards (`Tape.jcard`) |
+| `cassette.cover_designs` | Eight cover designs drawn on the phone for a tape's art (`CoverDesign`, Tape editor › Cover) |
 | `player.collection` | S-85 Silver, D-82 Component, T-94 Smoked Teal |
 | `export.jcard_pdf` | Print-ready J-card PDF at real size |
 | `export.artwork_png` | High-resolution PNG of the cassette, spine or J-card front |

@@ -216,7 +216,7 @@ struct PhotoFace: View {
             // The right-hand drawer holds the keys; the now playing bar joins them there
             // only when they're in it. Otherwise it sits under the machine, at its size.
             let keysHere = plan.keysAside && keysDrawer && assets.keys != nil && assets.keyLayout != nil
-            let barWidth = min(max(220, inner.width - FaceMetrics.column - 56), 560)
+            let barWidth = min(max(300, inner.width - FaceMetrics.column - 56), 560)
             VStack(spacing: FaceMetrics.gap) {
                 header(m).frame(height: FaceMetrics.header - FaceMetrics.gap)
                 Group {
@@ -342,7 +342,7 @@ enum FaceMetrics {
     static let strip: CGFloat = 58
     /// The now playing bar: compact, or expanded with the album art, the song, its
     /// waveform to drag through and its times.
-    static func stripHeight(expanded: Bool) -> CGFloat { expanded ? 122 : strip }
+    static func stripHeight(expanded: Bool) -> CGFloat { expanded ? 150 : strip }
     static let keyRow: CGFloat = 88
     static let column: CGFloat = 70
     /// The margin the opened Duo's layout leaves round the player.

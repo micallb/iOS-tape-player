@@ -13,53 +13,91 @@ struct ExpandedNowPlaying: View {
     @Environment(AppSettings.self) var settings
     @State private var showTape = false
 
+    /// Below this width the art moves up beside the song and the waveform takes the
+    /// whole width under them; above it the art stands the bar's full height at the left.
+    static let stackBelow: CGFloat = 440
+
     var body: some View {
         GeometryReader { geo in
-            let art = max(44, geo.size.height)
-            HStack(spacing: 12) {
-                Button {
-                    guard deck.tape != nil else { return }
-                    deck.fx.play(.click, gain: 0.6)
-                    showTape = true
-                } label: {
-                    NowPlayingArt(side: art, corner: 8)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(deck.tape == nil ? "No tape" : "The tape in hand")
-                .accessibilityHint(deck.tape == nil ? "" : "Shows the tape's songs, case and booklet")
-
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top, spacing: 8) {
-                        if deck.radio.isOn {
-                            TunerDial(style: style)
-                                .frame(maxWidth: .infinity)
-                                .transition(.opacity)
-                        } else {
-                            words
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .transition(.opacity)
-                        }
-                        FunctionSwitch(style: style)
-                            .scaleEffect(0.85, anchor: .topTrailing)
-                    }
-                    Spacer(minLength: 4)
-                    if !deck.radio.isOn {
-                        HStack(spacing: 6) {
-                            SkipButton(delta: -1)
-                            WaveformScrubber()
-                            SkipButton(delta: 1)
-                        }
-                        .frame(height: 30)
-                        times
-                            .padding(.horizontal, 36)
-                            .padding(.top, 2)
-                    }
-                }
-                .frame(maxHeight: .infinity)
+            if geo.size.width < Self.stackBelow {
+                stacked(geo.size)
+            } else {
+                wide(geo.size)
             }
         }
         .animation(.easeInOut(duration: 0.22), value: deck.radio.isOn)
         .sheet(isPresented: $showTape) { TapeInHandSheet() }
+    }
+
+    /// Narrow: art and song in the top row, then the waveform with skip either side
+    /// across the whole width, then the times.
+    private func stacked(_ size: CGSize) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
+                artButton(56)
+                if deck.radio.isOn {
+                    TunerDial(style: style).frame(maxWidth: .infinity)
+                } else {
+                    words.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                FunctionSwitch(style: style)
+                    .scaleEffect(0.85)
+            }
+            if !deck.radio.isOn {
+                Spacer(minLength: 0)
+                transport
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+    }
+
+    /// Wide: the art the bar's full height at the left, the song and the waveform beside it.
+    private func wide(_ size: CGSize) -> some View {
+        HStack(spacing: 14) {
+            artButton(max(44, size.height))
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 8) {
+                    if deck.radio.isOn {
+                        TunerDial(style: style).frame(maxWidth: .infinity)
+                    } else {
+                        words.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    FunctionSwitch(style: style)
+                        .scaleEffect(0.85, anchor: .topTrailing)
+                }
+                Spacer(minLength: 4)
+                if !deck.radio.isOn { transport }
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    /// Skip, the waveform and skip, with the times under the waveform's ends.
+    private var transport: some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 8) {
+                SkipButton(delta: -1)
+                WaveformScrubber()
+                SkipButton(delta: 1)
+            }
+            .frame(height: 34)
+            times
+                .padding(.horizontal, 38)
+        }
+    }
+
+    private func artButton(_ side: CGFloat) -> some View {
+        Button {
+            guard deck.tape != nil else { return }
+            deck.fx.play(.click, gain: 0.6)
+            showTape = true
+        } label: {
+            NowPlayingArt(side: side, corner: 8)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(deck.tape == nil ? "No tape" : "The tape in hand")
+        .accessibilityHint(deck.tape == nil ? "" : "Shows the tape's songs, case and booklet")
     }
 
     private var words: some View {
@@ -102,11 +140,12 @@ struct ExpandedNowPlaying: View {
             let total = deck.sideDurations[i]
             let done = total * (deck.trackProgress ?? 0)
             HStack {
-                Text(done.mmss)
-                Spacer()
-                Text("-" + max(0, total - done).mmss)
+                Text(done.mmss).fixedSize()
+                Spacer(minLength: 4)
+                Text("-" + max(0, total - done).mmss).fixedSize()
             }
-            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+            .lineLimit(1)
+            .font(.system(size: 11, weight: .semibold).monospacedDigit())
             .foregroundStyle(.white.opacity(0.5))
         } else {
             Color.clear.frame(height: 12)

@@ -50,7 +50,9 @@ def length(path):
     return float(out) if out else 40.0
 
 
-# ---------- made-up cover art, after MarketingSeed.render ----------
+# ---------- cover art: the eight Studio cover designs, drawn as CoverDesign draws them
+# in the app (App/Sources/Studio/CoverDesigns.swift), so every demo cover can be made
+# there too (Tape editor › Cover) ----------
 
 def hexc(v):
     return ((v >> 16) & 255, (v >> 8) & 255, v & 255)

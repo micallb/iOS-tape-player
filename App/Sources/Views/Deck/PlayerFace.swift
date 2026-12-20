@@ -784,6 +784,8 @@ struct TapeInHandSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // On the closed Duo, on into the camera's column below the camera and clock.
+            .intoSideColumn()
             .background(CatalogBackground())
             // A sheet over the player: the dark felt in every room.
             .onFelt()

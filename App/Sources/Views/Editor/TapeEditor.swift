@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
 
 /// Write the label, choose the shell and formulation, and decide where side A ends.
@@ -16,6 +17,7 @@ struct TapeEditor: View {
     @AppStorage("imagineInsert") private var withInsert = false
     @State private var importingZip = false
     @State private var zipNote: String?
+    @State private var coverPick: PhotosPickerItem?
 
     init(draft: Tape, isNew: Bool, onDone: (() -> Void)? = nil) {
         _draft = State(initialValue: draft)
@@ -120,6 +122,8 @@ struct TapeEditor: View {
                     }
                 }
             }
+
+            coverSection
 
             Section {
                 if let o = draft.original {
@@ -249,6 +253,75 @@ struct TapeEditor: View {
             Color(white: 0.1)
                 .overlay(alignment: .bottom) { Divider() }
                 .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    /// The tape's cover art: one of the Studio designs drawn here, or any photo.
+    private var coverSection: some View {
+        Section {
+            HStack(spacing: 12) {
+                Group {
+                    if let art = library.artwork(for: draft) {
+                        Image(uiImage: art).resizable().scaledToFill()
+                    } else {
+                        ZStack {
+                            Color.secondary.opacity(0.15)
+                            Image(systemName: "photo").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(draft.artworkFile == nil ? "No cover" : "Cover").font(.subheadline.weight(.semibold))
+                    Text("On the case, the J-card and an Artwork label").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(CoverDesign.allCases) { d in
+                        Button { chooseDesign(d) } label: {
+                            VStack(spacing: 4) {
+                                Image(uiImage: CoverDesignThumbnail.image(d))
+                                    .resizable()
+                                    .frame(width: 56, height: 56)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                Text(d.name).font(.caption2).lineLimit(1)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .studioLocked(.coverDesigns)
+                        .accessibilityLabel("\(d.name) cover")
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            PhotosPicker(selection: $coverPick, matching: .images) {
+                Label("Choose a photo", systemImage: "photo.on.rectangle")
+            }
+            if draft.artworkFile != nil {
+                Button("Remove the cover", role: .destructive) { draft.artworkFile = nil }
+            }
+        } header: {
+            Text("Cover")
+        } footer: {
+            Text("A Studio design drawn for this tape, or a photo of your own. Pick the Artwork label to show it on the cassette as well.")
+        }
+        .onChange(of: coverPick) { _, item in
+            guard let item else { return }
+            Task { @MainActor in
+                if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data),
+                   let name = library.saveArtwork(img) {
+                    draft.artworkFile = name
+                }
+                coverPick = nil
+            }
+        }
+    }
+
+    private func chooseDesign(_ d: CoverDesign) {
+        Studio.shared.gate(.coverDesigns) {
+            if let name = library.saveArtwork(d.render()) { draft.artworkFile = name }
         }
     }
 
