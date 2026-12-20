@@ -87,6 +87,11 @@ struct RootView: View {
             // Watch the connection, and what each tape needs to play.
             Availability.shared.start(library)
             deck.restore()
+            // Ask for the music library straight away, not halfway through a search.
+            // iOS shows this once; after that Settings has a way back to it.
+            Task {
+                if await MusicLibrary.requestAccess() { Availability.shared.refresh() }
+            }
             Task { await Podcasts.repairRecordings(library) }
             if UserDefaults.standard.bool(forKey: "screenshotPlay") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
