@@ -16,7 +16,12 @@ struct SourceStrip: View {
 
     var body: some View {
         Group {
-            if plate {
+            if plate && expanded {
+                ExpandedNowPlaying(style: style)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+                    .background(StripPlate())
+            } else if plate {
                 GeometryReader { geo in
                     row(counter: geo.size.width > 380)
                         .padding(.horizontal, expanded ? 14 : 10)

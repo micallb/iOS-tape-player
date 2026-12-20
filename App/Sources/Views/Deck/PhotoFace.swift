@@ -209,8 +209,14 @@ struct PhotoFace: View {
             // (Settings), leaving the room they took to the machine.
             let keysDrawer = settings.keysInDrawer
             let stripDrawer = settings.nowPlayingInDrawer
+            let expanded = settings.nowPlayingRibbon == .expanded
+            let ribbonH = FaceMetrics.stripHeight(expanded: expanded)
             let plan = FacePlan.best(for: assets, portable: canLieDown, in: inner,
-                                     keysInDrawer: keysDrawer, stripInDrawer: stripDrawer)
+                                     keysInDrawer: keysDrawer, stripInDrawer: stripDrawer, ribbon: ribbonH)
+            // The right-hand drawer holds the keys; the now playing bar joins them there
+            // only when they're in it. Otherwise it sits under the machine, at its size.
+            let keysHere = plan.keysAside && keysDrawer && assets.keys != nil && assets.keyLayout != nil
+            let barWidth = min(max(220, inner.width - FaceMetrics.column - 56), 560)
             VStack(spacing: FaceMetrics.gap) {
                 header(m).frame(height: FaceMetrics.header - FaceMetrics.gap)
                 Group {
@@ -224,9 +230,9 @@ struct PhotoFace: View {
                         HStack(alignment: .center, spacing: FaceMetrics.gap + 4) {
                             VStack(spacing: FaceMetrics.gap) {
                                 plate(plan)
-                                if !stripDrawer {
-                                    SourceStrip(style: m.display, plate: true).frame(width: plan.plate.width, height: FaceMetrics.strip)
-                                }
+                                SourceStrip(style: m.display, plate: true, expanded: stripDrawer && expanded)
+                                    .frame(width: max(plan.plate.width, 280),
+                                           height: stripDrawer ? ribbonH : FaceMetrics.strip)
                             }
                             PhotoKeyColumn(assets: assets)
                                 .frame(width: FaceMetrics.column, height: min(inner.height, FaceMetrics.columnHeight(layout)))
@@ -248,6 +254,13 @@ struct PhotoFace: View {
                                     TransportKeys().frame(height: 70)
                                 }
                             }
+                            // No keys in a drawer to keep it company: the bar goes under
+                            // the machine and its keys, compact or expanded as set.
+                            if stripDrawer && !keysHere {
+                                SourceStrip(style: m.display, plate: true, expanded: expanded)
+                                    .frame(maxWidth: min(inner.width, max(plan.plate.width, 320)))
+                                    .frame(height: ribbonH)
+                            }
                         }
                     }
                 }
@@ -260,15 +273,10 @@ struct PhotoFace: View {
             .overlay {
                 // One drawer at the right edge: the side keys (where the machine has them),
                 // and the Now Playing button, which slides the bar out beside them.
-                let keysHere = plan.keysAside && keysDrawer && assets.keys != nil && assets.keyLayout != nil
-                if !spatial, keysHere || stripDrawer {
-                    let expanded = settings.nowPlayingRibbon == .expanded
-                    let barWidth = min(max(220, inner.width - FaceMetrics.column - 56), 560)
+                if !spatial, keysHere {
                     EdgeDrawer(side: .trailing, depth: FaceMetrics.column + 26,
-                               label: keysHere ? "Transport keys" : "Now playing",
-                               hint: keysHere
-                                   ? "Swipe in from the right edge, or double-tap, to show the play, stop and wind keys"
-                                   : "Swipe in from the right edge, or double-tap, to show the Now Playing button",
+                               label: "Transport keys",
+                               hint: "Swipe in from the right edge, or double-tap, to show the play, stop and wind keys",
                                topInset: FaceMetrics.header + (fullBleed ? 8 : 4),
                                edgeOutset: fullBleed ? 0 : FaceMetrics.studioInset,
                                accessory: stripDrawer
@@ -277,7 +285,7 @@ struct PhotoFace: View {
                                    : nil,
                                accessoryOpen: $nowPlayingOut) {
                         VStack(spacing: 10) {
-                            if keysHere, let layout = assets.keyLayout {
+                            if let layout = assets.keyLayout {
                                 PhotoKeyColumn(assets: assets)
                                     .frame(width: FaceMetrics.column,
                                            height: min(inner.height - (stripDrawer ? 70 : 0), FaceMetrics.columnHeight(layout)))
@@ -332,9 +340,9 @@ enum FaceMetrics {
     static let header: CGFloat = 50
     static let gap: CGFloat = 10
     static let strip: CGFloat = 58
-    /// The now playing bar slid out of the side drawer: compact, or expanded with room
-    /// for the song, its artist and its time.
-    static func stripHeight(expanded: Bool) -> CGFloat { expanded ? 136 : strip }
+    /// The now playing bar: compact, or expanded with the album art, the song, its
+    /// waveform to drag through and its times.
+    static func stripHeight(expanded: Bool) -> CGFloat { expanded ? 122 : strip }
     static let keyRow: CGFloat = 88
     static let column: CGFloat = 70
     /// The margin the opened Duo's layout leaves round the player.
@@ -364,8 +372,13 @@ struct FacePlan {
     var keysAside: Bool
     var keysBelow: Bool
 
+    /// `ribbon` is the height of the now playing bar at the size chosen in Settings. It
+    /// waits in the right-hand drawer only beside keys that are in that drawer; anywhere
+    /// else it sits under the machine (below its keys), so the drawer never holds a lone
+    /// Now Playing button floating at the edge.
     static func best(for assets: PlateAssets, portable: Bool, in space: CGSize,
-                     keysInDrawer: Bool = true, stripInDrawer: Bool = true) -> FacePlan {
+                     keysInDrawer: Bool = true, stripInDrawer: Bool = true,
+                     ribbon: CGFloat = FaceMetrics.strip) -> FacePlan {
         let keysOnPlate = assets.layout.keys != nil
         // Stacked at the side, the keys need the height of their column.
         let canAside = !keysOnPlate && assets.keyLayout != nil
@@ -377,7 +390,9 @@ struct FacePlan {
                 let below = !keysOnPlate && !aside
                 // In the drawer the keys take no width; in a column they take its width.
                 let w = space.width - (aside && !keysInDrawer ? FaceMetrics.column + FaceMetrics.gap + 4 : 0)
-                let h = space.height - (stripInDrawer ? 0 : FaceMetrics.strip + FaceMetrics.gap)
+                let stripCost: CGFloat = !stripInDrawer ? FaceMetrics.strip + FaceMetrics.gap
+                    : (aside && keysInDrawer ? 0 : ribbon + FaceMetrics.gap)
+                let h = space.height - stripCost
                     - (below ? (assets.keyLayout != nil ? FaceMetrics.keyRow : 70) + FaceMetrics.gap : 0)
                 guard w > 40, h > 40 else { continue }
                 let pw = min(w, h * aspect)
@@ -400,22 +415,26 @@ struct FacePlan {
     /// keys in their drawer take no width, and the now playing bar in its drawer no
     /// height; otherwise (and always in 3D) they get their room.
     static func idealExtent(for assets: PlateAssets, wide: Bool, across: CGFloat,
-                            keysInDrawer: Bool = true, stripInDrawer: Bool = true) -> CGFloat {
+                            keysInDrawer: Bool = true, stripInDrawer: Bool = true,
+                            ribbon: CGFloat = FaceMetrics.strip) -> CGFloat {
         let keysOnPlate = assets.layout.keys != nil
         let a = assets.layout.aspect
         let chrome = FaceMetrics.header + FaceMetrics.vPad(false) + (stripInDrawer ? 0 : FaceMetrics.strip + FaceMetrics.gap)
+        // The bar in its drawer when the keys are in the drawer, else under the machine.
+        let inline = ribbon + FaceMetrics.gap
         if wide {
             // `across` is the height: the plate takes the height. A tall machine's keys go
             // in the drawer (in 3D, in a column beside it).
             let drawer = !keysOnPlate && a < 1.2
             let below = !keysOnPlate && !drawer
-            let plateH = across - chrome - (below ? FaceMetrics.keyRow + FaceMetrics.gap : 0)
+            let ribbonH = stripInDrawer && !(drawer && keysInDrawer) ? inline : 0
+            let plateH = across - chrome - ribbonH - (below ? FaceMetrics.keyRow + FaceMetrics.gap : 0)
             let column = drawer && !keysInDrawer ? FaceMetrics.column + FaceMetrics.gap + 4 : 0
             return plateH * a + FaceMetrics.hPad(false) * 2 + column + 24
         } else {
             // `across` is the width: the plate takes the width, keys go below.
             let plateH = (across - FaceMetrics.hPad(false) * 2 - 24) / a
-            return plateH + chrome + (keysOnPlate ? 0 : FaceMetrics.keyRow + FaceMetrics.gap) + 24
+            return plateH + chrome + (stripInDrawer ? inline : 0) + (keysOnPlate ? 0 : FaceMetrics.keyRow + FaceMetrics.gap) + 24
         }
     }
 }
@@ -546,16 +565,20 @@ struct PhotoPlate: View {
                 // Keys that are part of the plate's own artwork: printed on the face, or
                 // the bumps along an edge.
                 if let spots = mech.spots {
-                    ForEach(Array(zip(mech.fitted, spots).enumerated()), id: \.offset) { _, pair in
+                    let rects = spots.map { frac($0, in: s) }
+                    ForEach(Array(zip(mech.fitted, rects).enumerated()), id: \.offset) { i, pair in
                         let f: KeyFunction = pair.0
-                        let r = frac(pair.1, in: s)
+                        let r = pair.1
                         Group {
                             if mech.spotSide == .front, let cap = assets.cap(f) {
                                 PhotoKey(cap: cap, label: logic.label(f), latched: logic.latched(f),
                                          down: { logic.down(f) }, up: { logic.up(f) })
                             } else {
-                                PlateButton(label: logic.label(f), latched: logic.latched(f),
-                                            down: { logic.down(f) }, up: { logic.up(f) })
+                                PlatePress(plate: assets.plate, plateSize: s, rect: r,
+                                           push: mech.spotSide == .top ? .down : .left,
+                                           slop: PlatePress.slop(for: i, in: rects),
+                                           label: logic.label(f), latched: logic.latched(f),
+                                           down: { logic.down(f) }, up: { logic.up(f) })
                             }
                         }
                         .frame(width: r.width, height: r.height)
@@ -564,8 +587,10 @@ struct PhotoPlate: View {
                 }
                 if let e = mech.eject {
                     let r = frac(e, in: s)
-                    PlateButton(label: KeyFunction.eject.label, latched: false,
-                                down: { logic.down(.eject) }, up: {})
+                    PlatePress(plate: assets.plate, plateSize: s, rect: r, push: .inward,
+                               slop: PlatePress.slop(for: 0, in: [r]),
+                               label: KeyFunction.eject.label, latched: false,
+                               down: { logic.down(.eject) }, up: {})
                         .frame(width: r.width, height: r.height)
                         .offset(x: r.minX, y: r.minY)
                 }
@@ -718,13 +743,23 @@ private struct PhotoKey: View {
 
     var body: some View {
         let isDown = pressed || latched
+        // Pressed, the cap sinks into its well: smaller, darker, its shadow gone flat,
+        // and it springs back up on release unless the mechanism latches it.
         Image(uiImage: cap)
             .resizable()
             .scaledToFit()
-            .brightness(isDown ? -0.09 : 0)
-            .scaleEffect(isDown ? 0.975 : 1, anchor: .bottom)
-            .offset(y: isDown ? 2 : 0)
-            .shadow(color: .black.opacity(isDown ? 0.25 : 0.55), radius: isDown ? 1 : 3, y: isDown ? 1 : 3)
+            .brightness(isDown ? -0.13 : 0)
+            .scaleEffect(isDown ? 0.95 : 1)
+            .offset(y: isDown ? 4 : 0)
+            .shadow(color: .black.opacity(isDown ? 0.18 : 0.55), radius: isDown ? 0.5 : 3, y: isDown ? 0.5 : 3)
+            .background {
+                // The well the key goes down into, seen round its edges when it's in.
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.black.opacity(isDown ? 0.45 : 0))
+                    .blur(radius: 1.5)
+                    .padding(2)
+                    .offset(y: 2)
+            }
             .contentShape(Rectangle())
             .onPress(down: { if !pressed { pressed = true; down() } },
                      up: { pressed = false; up() })
@@ -736,26 +771,79 @@ private struct PhotoKey: View {
     }
 }
 
-/// A key that is part of the plate's own picture (a bump on its edge, an eject button
-/// on a deck's face): it darkens under the finger, since the picture can't move.
-private struct PlateButton: View {
+/// A key that is part of the plate's own picture (the bumps along a Hotline's edge, an
+/// eject button on a deck's face). The picture can't move, so the key's own pixels are
+/// lifted off it: pressed, they slide into the case, and the end left behind falls
+/// into shadow, shaded only where the key is (never a grey box over the plate).
+private struct PlatePress: View {
+    enum Push { case left, down, inward }
+
+    let plate: UIImage
+    let plateSize: CGSize
+    let rect: CGRect
+    let push: Push
+    /// How far past its own edges a touch still counts. Never as far as half the gap to
+    /// the next key: overlapping hit areas sent a press meant for PLAY to FF.
+    let slop: CGFloat
     let label: String
     let latched: Bool
     let down: () -> Void
     let up: () -> Void
     @State private var pressed = false
 
+    /// The hit allowance for key `i`: up to 8 points, less than half the gap to its
+    /// nearest neighbour.
+    static func slop(for i: Int, in rects: [CGRect]) -> CGFloat {
+        guard rects.indices.contains(i) else { return 0 }
+        let r = rects[i]
+        var nearest = CGFloat.infinity
+        for (j, o) in rects.enumerated() where j != i {
+            let dx = max(0, max(o.minX - r.maxX, r.minX - o.maxX))
+            let dy = max(0, max(o.minY - r.maxY, r.minY - o.maxY))
+            nearest = min(nearest, max(dx, dy))
+        }
+        return max(0, min(8, nearest / 2 - 1))
+    }
+
+    /// The key's own pixels: the plate, cropped to this key.
+    private var crop: some View {
+        Image(uiImage: plate)
+            .resizable()
+            .frame(width: plateSize.width, height: plateSize.height)
+            .offset(x: -rect.minX, y: -rect.minY)
+            .frame(width: rect.width, height: rect.height, alignment: .topLeading)
+            .clipped()
+    }
+
     var body: some View {
-        RoundedRectangle(cornerRadius: 3)
-            .fill(Color.black.opacity(pressed || latched ? 0.3 : 0.001))
-            .contentShape(Rectangle().inset(by: -8))
-            .onPress(down: { if !pressed { pressed = true; down() } },
-                     up: { pressed = false; up() })
-            .animation(.easeOut(duration: 0.1), value: pressed || latched)
-            .accessibilityElement()
-            .accessibilityLabel(label)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { down(); up() }
+        let isDown = pressed || latched
+        let travel: CGFloat = push == .left ? rect.width * 0.38 : (push == .down ? rect.height * 0.38 : 0)
+        ZStack {
+            // Where the key's end was: in shadow once it has gone in.
+            Color.black.opacity(isDown ? 0.62 : 0)
+                .mask(crop)
+            // The key itself, pushed in.
+            crop
+                .brightness(isDown ? -0.05 : 0)
+                .scaleEffect(push == .inward && isDown ? 0.94 : 1)
+                .offset(x: push == .left && isDown ? -travel : 0, y: push == .down && isDown ? travel : 0)
+                .opacity(isDown ? 1 : 0)
+        }
+        .frame(width: rect.width, height: rect.height)
+        .clipped()
+        .allowsHitTesting(false)
+        .overlay {
+            // The touch surface itself is a UIKit view, so its own frame is the hit area.
+            Color.clear
+                .frame(width: rect.width + slop * 2, height: rect.height + slop * 2)
+                .onPress(down: { if !pressed { pressed = true; down() } },
+                         up: { pressed = false; up() })
+        }
+        .animation(.spring(response: 0.12, dampingFraction: 0.62), value: isDown)
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { down(); up() }
     }
 }
 
@@ -772,14 +860,14 @@ struct NowPlayingButton: View {
             withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.86)) { open.toggle() }
         } label: {
             VStack(spacing: 4) {
-                Image(systemName: deck.radio.isOn ? "dot.radiowaves.left.and.right" : "music.note")
-                    .font(.system(size: 17, weight: .semibold))
+                // The same art as the bar it opens: the tape's cover, the song's, or a note.
+                NowPlayingArt(side: 30, corner: 5)
                 Text(open ? "HIDE" : "NOW")
                     .font(.system(size: 8, weight: .heavy))
                     .tracking(1.2)
             }
             .foregroundStyle(open ? Color(red: 1, green: 0.55, blue: 0.2) : Color.white.opacity(0.9))
-            .frame(width: 58, height: 52)
+            .frame(width: 58, height: 58)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(open ? 0.16 : 0.08)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
         }

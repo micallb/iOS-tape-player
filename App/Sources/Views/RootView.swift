@@ -228,11 +228,13 @@ private struct StudioLayout: View {
         // One layout that turns with the screen, so turning the opened Duo keeps the same
         // tape browser (its search, the tape you were on) rather than building a new one.
         let keysIn = flat && settings.keysInDrawer, stripIn = flat && settings.nowPlayingInDrawer
-        let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height, keysInDrawer: keysIn, stripInDrawer: stripIn), size.width * 0.36), size.width * 0.64) }
+        let ribbon = FaceMetrics.stripHeight(expanded: settings.nowPlayingRibbon == .expanded)
+        let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height, keysInDrawer: keysIn, stripInDrawer: stripIn, ribbon: ribbon), size.width * 0.36), size.width * 0.64) }
             // A photographed machine gets the width its shape needs at full height.
             ?? (family == .portable ? min(size.width * faceShare, size.height * 0.78) : size.width * faceShare)
-        // …and the height its shape needs at full width.
-        let faceH = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: false, across: size.width, keysInDrawer: keysIn, stripInDrawer: stripIn), size.height * 0.34), size.height * 0.66) } ?? size.height * 0.56
+        // …and the height its shape needs at full width, leaving the shelf of cases above
+        // at least two fifths of the screen so the cases stand big enough to read.
+        let faceH = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: false, across: size.width, keysInDrawer: keysIn, stripInDrawer: stripIn, ribbon: ribbon), size.height * 0.34), size.height * 0.6) } ?? size.height * 0.56
         let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
             // Upright, the tapes get a short pane over the player: a wide shelf of cases

@@ -621,14 +621,77 @@ struct TapeMenu: View {
 struct TapeDetails: View {
     let tape: Tape
     let actions: TapeActions
+    /// One row, the name on the left and round buttons on the right: under the shelf on
+    /// the opened Duo held upright, where every point of height goes to the cases.
+    var compact = false
     @Environment(DeckController.self) var deck
     @Environment(\.tableSurface) var surface
 
     var body: some View {
+        if compact { row } else { stacked }
+    }
+
+    private var row: some View {
+        let loaded = deck.tape?.id == tape.id
+        let ink = surface.isLight ? surface.ink : Color.white
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tape.title)
+                    .font(.system(size: 19, weight: .heavy))
+                    .foregroundStyle(surface.isLight ? surface.ink : Color(red: 0.98, green: 0.95, blue: 0.88))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                HStack(spacing: 4) {
+                    Text([tape.artist, tape.contentsName, tape.lengthName].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.tableInk(0.55))
+                        .lineLimit(1)
+                    AvailabilityIcons(tape: tape)
+                        .padding(.vertical, -6)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if Availability.shared.isUnavailable(tape) {
+                OfflinePlayButton(tape: tape)
+            } else {
+                Button { actions.load(tape, true) } label: {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 46, height: 46)
+                        .background(Circle().fill(Color(red: 0.91, green: 0.42, blue: 0.18)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(loaded ? "Play" : "Load and play")
+            }
+            Button { actions.load(tape, false) } label: {
+                Image(systemName: loaded ? "checkmark" : "arrow.down.to.line")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(ink.opacity(loaded ? 0.4 : 0.85))
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(ink.opacity(0.1)))
+            }
+            .buttonStyle(.plain)
+            .disabled(loaded)
+            .accessibilityLabel(loaded ? "In the deck" : "Load")
+            Button { actions.liner(tape) } label: {
+                Image(systemName: "doc.richtext")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ink.opacity(0.85))
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(ink.opacity(0.1)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Liner notes")
+        }
+    }
+
+    private var stacked: some View {
         let loaded = deck.tape?.id == tape.id
         // Printed on the table below the crate (or on the dark felt of the rack).
         let ink = surface.isLight ? surface.ink : Color.white
-        VStack(spacing: 4) {
+        return VStack(spacing: 4) {
             Text(tape.title)
                 .font(.system(size: 22, weight: .heavy))
                 .foregroundStyle(surface.isLight ? surface.ink : Color(red: 0.98, green: 0.95, blue: 0.88))

@@ -202,11 +202,15 @@ final class DeckController {
         if radio.isOn { radio.turnOff() }
         if doorOpen { closeDoor() }
         if transport == .playing {
+            // PLAY while a held FF or REW is cueing: back to plain play, not a pause.
+            if cue != 0 { endCue(); return }
             // A machine with no PAUSE key pauses on PLAY instead.
             if isPaused || settings.player.mechanics.playPauses { togglePause() }
             return
         }
         if transport == .fastForward || transport == .rewind { endWind() }
+        // PLAY overrides the automatic wind through blank tape after the music.
+        runout = false
         fx.play(.keyDown)
         haptics.latch()
         transport = .playing
@@ -671,7 +675,11 @@ final class DeckController {
             fx.stopMotor()
         }
         if transport != which { windSpeed = 0 }
-        if target == nil { windMax = 45 }
+        if target == nil {
+            windMax = 45
+            // A key the listener pressed takes over from the automatic run-out.
+            runout = false
+        }
         transport = which
         isPaused = false
         cue = 0
@@ -820,6 +828,7 @@ final class DeckController {
 
         switch transport {
         case .playing where !isPaused:
+            let wasAt = positionInSide
             if cue == -1 || (cue == 1 && backend?.supportsEffects != true) {
                 setPositionInSide(positionInSide + Double(cue) * 9 * dt)
                 if positionInSide <= 0 { endCue() }
@@ -833,9 +842,12 @@ final class DeckController {
             keepSounding(now)
             if positionInSide >= sideLength - 0.0001 {
                 endOfSide()
-            } else if cue == 0, !sideDurations.isEmpty, positionInSide > musicLength + 1.2, positionInSide < sideLength - 1 {
-                // The music on this side is over: stop the audio (and hiss) now and wind
-                // through the blank tape quickly instead of playing minutes of nothing.
+            } else if cue == 0, !sideDurations.isEmpty, wasAt <= musicLength + 1.2,
+                      positionInSide > musicLength + 1.2, positionInSide < sideLength - 1 {
+                // The music on this side has just ended in play: stop the audio (and hiss)
+                // and wind through the blank tape quickly instead of playing minutes of
+                // nothing. Only as the music runs out: PLAY pressed out in the blank
+                // stretch plays it, or the key the listener pressed turned into FF.
                 beginRunout()
             } else {
                 applyWowFlutter(now)

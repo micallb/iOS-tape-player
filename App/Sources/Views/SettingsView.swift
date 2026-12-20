@@ -73,7 +73,7 @@ struct SettingsView: View {
                 } header: {
                     Text("2D player")
                 } footer: {
-                    Text("Drawers give the machine the whole screen. Swipe in from the right edge, or tap the grip there, for the keys and the Now Playing button; the button slides the bar out beside them. Tap the machine, or slide the bar back, to put it away. Expanded gives the bar more room for the song and its time.")
+                    Text("Drawers give the machine the whole screen. Swipe in from the right edge, or tap the grip there, for the keys and the Now Playing button; the button slides the bar out beside them. Tap the machine, or slide the bar back, to put it away. When a machine's keys sit below it instead, the bar goes under them. Expanded shows the album art and the song's waveform to drag through.")
                 }
 
                 MusicAccessSection()

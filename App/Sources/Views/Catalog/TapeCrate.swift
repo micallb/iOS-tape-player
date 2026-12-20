@@ -44,7 +44,8 @@ struct TapeCrate: View {
 
     var body: some View {
         GeometryReader { geo in
-            let detailsH: CGFloat = 108
+            // On the shelf the name and buttons share one row, so the cases get the height.
+            let detailsH: CGFloat = onShelf ? 60 : 108
             // The shelf never takes more than its pane has, so it can't run into the details.
             let areaH = onShelf ? max(90, geo.size.height - detailsH) : max(200, geo.size.height - detailsH)
             let area = CGSize(width: geo.size.width, height: areaH)
@@ -108,7 +109,7 @@ struct TapeCrate: View {
                     }
                 }
                 if tapes.indices.contains(i) {
-                    TapeDetails(tape: tapes[i], actions: actions)
+                    TapeDetails(tape: tapes[i], actions: actions, compact: onShelf)
                         .padding(.horizontal, 16)
                         .frame(height: detailsH - 4, alignment: .top)
                 }
