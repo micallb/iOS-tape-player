@@ -219,8 +219,9 @@ final class PersonalRooms {
         // A light picture reads best with dark words.
         let lum = 0.2126 * made.2.0 + 0.7152 * made.2.1 + 0.0722 * made.2.2
         room.tone = lum > 0.55 ? .light : .dark
-        await MainActor.run { self.add(room) }
-        return room
+        let finished = room
+        await MainActor.run { self.add(finished) }
+        return finished
     }
 
     /// The picture's average colour, from a tiny copy of its lower half (the table).

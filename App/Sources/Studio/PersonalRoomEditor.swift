@@ -244,7 +244,8 @@ private struct FramingCanvas: View {
                     .frame(width: frame.width * 0.7, height: frame.height * (shape == .landscape ? 0.5 : 0.32))
                     .offset(x: frame.width * 0.15, y: frame.height * (shape == .landscape ? 0.36 : 0.48))
             }
-            .frame(width: frame.width, height: frame.height)
+            // Top-leading, so a picture larger than the frame sits at its framed offset.
+            .frame(width: frame.width, height: frame.height, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .contentShape(Rectangle())
             .gesture(drag(frame))

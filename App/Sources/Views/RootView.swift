@@ -81,6 +81,7 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         // Every sheet's 3D stage is lit for the room too.
         .environment(\.spindleEnvironment, settings.activeEnvironment)
+        .environment(\.stageLook, StudioLook.shared.stage(for: settings.activeEnvironment))
         .onAppear {
             if settings.motionLighting { light.start() }
             // Watch the connection, and what each tape needs to play.

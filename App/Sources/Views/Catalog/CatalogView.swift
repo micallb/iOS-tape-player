@@ -1212,7 +1212,7 @@ struct RoomPlateView: View {
         GeometryReader { geo in
             let shape = plates.shape(for: geo.size)
             let px = Self.pixels(plates.pixels(shape), filling: geo.size, scale: scale, zoom: plates.framing[shape]?.zoom ?? 1)
-            let framing = plates.file == nil ? nil : (plates.framing[shape] ?? .standard)
+            let framing: PlateFraming? = plates.file == nil ? nil : (plates.framing[shape] ?? PlateFraming.standard)
             ZStack(alignment: .topLeading) {
                 surface.base
                 ForEach([previous, shown].compactMap { $0 }, id: \.self) { img in
@@ -1241,7 +1241,9 @@ struct RoomPlateView: View {
                     }, startPoint: .top, endPoint: .bottom)
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            // Top-leading: a personal room's picture can be larger than the space, and must
+            // sit at its framed offset from the corner rather than be centred.
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .clipped()
             .task(id: "\(plates.file?.lastPathComponent ?? plates.file(shape))@\(px)") {
                 guard let img = await load(shape, px), img !== shown else { return }

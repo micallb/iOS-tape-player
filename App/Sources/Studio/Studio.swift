@@ -66,7 +66,7 @@ final class Studio {
     /// A purchase or restore is under way.
     private(set) var busy = false
     /// Set only by the phone-test build.
-    private(set) var testBuildLabel: String?
+    private(set) var testBuildLabel: String? = nil
 
     @ObservationIgnored private var provider: StudioEntitlementProvider?
     @ObservationIgnored private var started = false
@@ -246,7 +246,7 @@ final class StoreKitStudioProvider: StudioEntitlementProvider {
         do {
             try await AppStore.sync()
         } catch {
-            if case StoreKitError.userCancelled = error { return .failed("Restore was cancelled.") }
+            if let e = error as? StoreKitError, case .userCancelled = e { return .failed("Restore was cancelled.") }
             return .failed("The App Store couldn't be reached. Check the connection and try again.")
         }
         return await currentAccess() == .unlocked ? .restored : .nothingToRestore

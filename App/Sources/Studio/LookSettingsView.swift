@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
+import ImageIO
 
 /// Settings › Look › Room: every room (Studio ones marked), the listener's own rooms,
 /// the crate's material and the Studio lighting.
@@ -262,7 +263,7 @@ struct StudioLightingView: View {
                         ForEach(LightingAdjust.presets) { p in
                             Button(p.name) { set(p.value) }
                                 .buttonStyle(.bordered)
-                                .tint(draft == p.value ? .accentColor : .secondary)
+                                .tint(draft == p.value ? Color.accentColor : Color.secondary)
                         }
                     }
                 }
@@ -305,12 +306,14 @@ struct StudioLightingView: View {
                 draft[keyPath: path] = v
                 // Live on the stage; written to storage only when the finger lifts.
                 look.lighting = draft.clamped
-            }), in: range) { editing in
-                if !editing { commit() }
+            }), in: range) {
+                Text(title)
             } minimumValueLabel: {
                 Text(low ?? "").font(.caption2).foregroundStyle(.secondary)
             } maximumValueLabel: {
                 Text(high ?? "").font(.caption2).foregroundStyle(.secondary)
+            } onEditingChanged: { editing in
+                if !editing { commit() }
             }
         }
     }
