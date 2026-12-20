@@ -438,6 +438,8 @@ struct TapeActions {
 struct TapeMenu: View {
     let tape: Tape
     let actions: TapeActions
+    @Environment(TapeLibrary.self) private var library
+    @Environment(DeckController.self) private var deck
     var body: some View {
         if actions.isLoaded(tape) {
             Button { actions.unload(tape) } label: { Label("Take out of the deck", systemImage: "eject") }
@@ -463,6 +465,18 @@ struct TapeMenu: View {
             Label(tape.original?.imagined == true ? "Imagine the original again" : "Imagine the original", systemImage: "wand.and.stars")
         }
         Button { actions.edit(tape) } label: { Label("Edit label & sides", systemImage: "pencil") }
+        Menu {
+            // Spindle Studio: each offers Studio first while it isn't unlocked.
+            ForEach([StudioExportKind.jcardPDF, .artwork, .loopVideo]) { kind in
+                Button {
+                    StudioExports.open(kind, tape: tape, library: library, deck: deck)
+                } label: {
+                    Label(Studio.shared.allows(kind.item) ? kind.title : "\(kind.title) · Studio", systemImage: kind.symbol)
+                }
+            }
+        } label: {
+            Label("Export", systemImage: "square.and.arrow.up")
+        }
         Button { actions.rewind(tape) } label: { Label("Rewind to start of side A", systemImage: "backward.end.alt") }
         Button(role: .destructive) { actions.delete(tape) } label: { Label("Delete tape", systemImage: "trash") }
     }
