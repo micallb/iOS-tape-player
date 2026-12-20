@@ -87,12 +87,6 @@ struct RootView: View {
             Availability.shared.start(library)
             deck.restore()
             Task { await Podcasts.repairRecordings(library) }
-            #if DEBUG
-            // Review harness: the tape sheet over the cover-screen player.
-            if UserDefaults.standard.bool(forKey: "shelfReviewSheet") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { shelfDetent = .large; showShelf = true }
-            }
-            #endif
             if UserDefaults.standard.bool(forKey: "screenshotPlay") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     if deck.tape == nil, let t = library.tapes.first { deck.insert(t, silent: true) }

@@ -70,9 +70,6 @@ final class Availability {
             self?.refresh()
         }
         refresh()
-        #if DEBUG
-        if UserDefaults.standard.bool(forKey: "shelfOffline") { setOnline(false) }
-        #endif
     }
 
     /// The connection came or went. Going offline waits a moment, so the handover from
@@ -91,9 +88,6 @@ final class Availability {
     }
 
     private func setOnline(_ up: Bool) {
-        #if DEBUG
-        let up = UserDefaults.standard.bool(forKey: "shelfOffline") ? false : up
-        #endif
         guard up != online else { return }
         online = up
         NotificationCenter.default.post(name: .connectivityChanged, object: up)

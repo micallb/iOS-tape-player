@@ -50,18 +50,7 @@ final class TapeLibrary {
             installDemoTape()
             UserDefaults.standard.set(true, forKey: "demoInstalled")
         }
-        #if DEBUG
-        ShelfReviewSeed.install(into: self)
-        #endif
     }
-
-    #if DEBUG
-    /// Review harness: the whole collection at once.
-    func replaceAll(_ newTapes: [Tape]) {
-        tapes = newTapes
-        save()
-    }
-    #endif
 
     // MARK: persistence
 

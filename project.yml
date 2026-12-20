@@ -84,19 +84,4 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.zip-archive, com.pkware.zip-archive]
-    scheme:
-      testTargets: [SpindleUITests]
-  # TEMPORARY portrait-shelf review (removed before review).
-  SpindleUITests:
-    type: bundle.ui-testing
-    platform: iOS
-    sources: [UITests]
-    dependencies:
-      - target: Spindle
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.micallb.spindle.uitests
-        GENERATE_INFOPLIST_FILE: YES
-        TEST_TARGET_NAME: Spindle
-        CODE_SIGN_STYLE: Manual
-        DEVELOPMENT_TEAM: ""
+    scheme: {}
