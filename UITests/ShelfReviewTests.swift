@@ -145,7 +145,12 @@ final class ShelfReviewTests: XCTestCase {
 
         // Tap the case to the right of the middle one, then to the left.
         let before = number(s)
-        let side: CGFloat = s.frame.width / max(s.frame.height, 1) >= 2.09 ? 0.2 : 0.29
+        // Where the app's camera puts the next case along (ShelfFit's numbers).
+        let aspect = Double(s.frame.width / max(s.frame.height, 1)), tanHalf = tan(13 * Double.pi / 180)
+        let five = aspect >= 2.09
+        let halfW = aspect < 1.3 ? 69.6 * 1.25 : (five ? 129.5 : 73.8) + 34.8 + 16
+        let distance = max(72 / tanHalf, halfW / (tanHalf * aspect)) + 24
+        let side = CGFloat(73.8 / (distance * tanHalf * aspect) / 2)
         note("shelf frame \(s.frame), neighbour tap offset \(side)")
         for (dx, want, what) in [(side, before + 1, "tap the case on the right"), (-side, before, "tap the case on the left")] {
             s.coordinate(withNormalizedOffset: CGVector(dx: 0.5 + dx, dy: 0.6)).tap()
