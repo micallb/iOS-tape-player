@@ -45,7 +45,8 @@ struct TapeCrate: View {
     var body: some View {
         GeometryReader { geo in
             let detailsH: CGFloat = 108
-            let areaH = onShelf ? max(120, geo.size.height - detailsH) : max(200, geo.size.height - detailsH)
+            // The shelf never takes more than its pane has, so it can't run into the details.
+            let areaH = onShelf ? max(90, geo.size.height - detailsH) : max(200, geo.size.height - detailsH)
             let area = CGSize(width: geo.size.width, height: areaH)
             let i = index
             let store = Availability.shared

@@ -4,8 +4,8 @@ name: Portrait shelf review (temporary)
 # Runs on pushes to the shelf's feature branch only. Builds Release for the device
 # (unsigned, to prove it compiles there too), then a Debug simulator copy with its UI
 # tests, which drive the real app with real touches on an iPhone Duo and an iPhone
-# simulator. Screenshots, the test log and results go to
-# marketing/portrait-shelf-review/<sha>/ on the review branch, never to a release branch.
+# simulator. No screenshots: results are reported in the run's annotations only, and
+# nothing is committed anywhere.
 # Publishes no release and uploads nothing to TestFlight.
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ on:
     branches: ["claude/project-thread-tgbqxq"]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: shelf-review
@@ -64,36 +64,16 @@ jobs:
             exit 1
           fi
 
-      - name: Run the UI tests and take screenshots
+      - name: Run the UI tests
         run: bash scripts/shelf_review.sh shots 2>&1 | tee shots.log
 
       - name: Report
         if: always()
         run: |
           for f in shots/*/log.txt; do [ -f "$f" ] || continue
-            MSG=$(grep -E "MISMATCH|exists = |frame|offline|In the deck" "$f" | head -50 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            MSG=$(grep -vE "checkpoint" "$f" | head -90 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::notice title=$(basename $(dirname $f))::$MSG"
           done
           MSG=$(grep -E "==|Test Case .* (passed|failed)|error:" shots.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=Tests::$MSG"
 
-      - name: Commit screenshots to the review branch
-        if: always()
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          [ -d shots ] || exit 0
-          DEST="marketing/portrait-shelf-review/${GITHUB_SHA::7}"
-          git clone --depth 1 --filter=blob:none --sparse --branch claude/stoic-wozniak-yjj4qc \
-            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" review
-          cd review
-          git sparse-checkout set marketing/portrait-shelf-review
-          mkdir -p "$DEST"
-          find ../shots -name '*.xcresult' -prune -o -type f -print | while read -r f; do
-            rel="${f#../shots/}"; mkdir -p "$DEST/$(dirname "$rel")"; cp "$f" "$DEST/$rel"; done
-          cp ../shots.log "$DEST/shots.log" || true
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A marketing/portrait-shelf-review
-          git commit -m "Portrait shelf review from ${GITHUB_SHA::7}" || exit 0
-          for i in 1 2 3; do git pull --rebase --depth 1 origin claude/stoic-wozniak-yjj4qc && git push origin HEAD:claude/stoic-wozniak-yjj4qc && break; sleep 5; done

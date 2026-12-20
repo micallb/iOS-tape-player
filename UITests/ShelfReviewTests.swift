@@ -23,15 +23,8 @@ final class ShelfReviewTests: XCTestCase {
         }
     }
 
-    private func shot(_ file: String) {
-        let s = XCUIScreen.main.screenshot()
-        let a = XCTAttachment(screenshot: s)
-        a.name = file
-        a.lifetime = .keepAlways
-        add(a)
-        try? s.pngRepresentation.write(to: dir.appendingPathComponent(file + ".png"))
-        note("shot \(file)")
-    }
+    /// No screenshots (the owner asked for none): just a checkpoint in the log.
+    private func shot(_ file: String) { note("checkpoint \(file)") }
 
     @discardableResult
     private func launch(_ env: String, tapes: Int, podcasts: Int = 0, playing: Bool = false, crate: String = "threeD",
@@ -47,6 +40,7 @@ final class ShelfReviewTests: XCTestCase {
         app.launchArguments = args + extra
         app.launch()
         sleep(7)
+        note("launch \(env) tapes=\(tapes) layout=\(layout) crate=\(crate): window \(app.windows.firstMatch.frame)")
         return app
     }
 

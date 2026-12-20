@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # TEMPORARY (portrait-shelf review only; removed before review).
 # Runs the UI tests built by `xcodebuild build-for-testing` (derived data in ./build) on an
-# iPhone Duo simulator and on a phone, saving screenshots, logs and results per device.
+# iPhone Duo simulator and on a phone, saving logs and results per device (no screenshots).
 #   scripts/shelf_review.sh <out dir>
 set -uo pipefail
 OUT="$1"
@@ -46,11 +46,7 @@ run_on() {
   TEST_RUNNER_SHOTS_DIR="$PWD/$OUT/$label" xcodebuild test-without-building -project Spindle.xcodeproj -scheme Spindle \
     -derivedDataPath build -destination "id=$udid" -resultBundlePath "$OUT/$label/result.xcresult" \
     "${only[@]}" 2>&1 | grep -E "Test Case|error:|failed|passed|\[test" | tee "$OUT/$label/xcodebuild.txt"
-  mkdir -p "$OUT/$label/attachments"
-  xcrun xcresulttool export attachments --path "$OUT/$label/result.xcresult" --output-path "$OUT/$label/attachments" >/dev/null 2>&1 || true
   xcrun xcresulttool get test-results tests --path "$OUT/$label/result.xcresult" > "$OUT/$label/tests.json" 2>/dev/null || true
-  # Screen sizes, for the record.
-  for p in "$OUT/$label"/*.png; do [ -f "$p" ] && sips -g pixelWidth -g pixelHeight "$p" | tail -2 | tr -d ' ' | tr '\n' ' ' | sed "s|^|$(basename "$p"): |" && echo; done > "$OUT/$label/sizes.txt"
   xcrun simctl shutdown "$udid" || true
   xcrun simctl delete "$udid" || true
 }
