@@ -1,0 +1,151 @@
+import CoreGraphics
+
+/// What a transport key does. The photographed key strips hold five caps in the order
+/// STOP/EJECT, REW, PLAY, FF, PAUSE; a separate EJECT wears the stop cap with an eject
+/// mark drawn over it.
+enum KeyFunction: Int, CaseIterable {
+    case stop = 0, rewind, play, fastForward, pause, eject
+
+    /// Which cap of the photographed strip it wears.
+    var cap: Int { self == .eject ? 0 : rawValue }
+
+    var label: String {
+        switch self {
+        case .stop: "Stop / eject"
+        case .rewind: "Rewind"
+        case .play: "Play"
+        case .fastForward: "Fast forward"
+        case .pause: "Pause"
+        case .eject: "Eject"
+        }
+    }
+
+    static let standard: [KeyFunction?] = [.stop, .rewind, .play, .fastForward, .pause]
+}
+
+/// How a player's cassette door is built and moves, and where its keys are. The flat
+/// face and the solid machine both follow this, so they always open the same way.
+///
+/// Rectangles are fractions of the face plate (x, y, width, height from the top left),
+/// fitted to the panel seams in each plate's own artwork.
+struct PlayerMechanics {
+    enum Edge { case top, bottom, left, right }
+    /// Where the cassette rides when the door opens: in the door's holder, or left
+    /// on the spindles while only the lid lifts away.
+    enum Carry { case door, transport }
+    /// Which way keys drawn on the plate face: out of the front, or out of an edge.
+    enum SpotSide { case front, top, right }
+
+    /// The part of the face that opens. Nil keeps the old door: the window and a rim.
+    var door: [Double]? = nil
+    /// The edge the door hangs from. Nil keeps the old rule (a tall window swings
+    /// sideways, a wide one tips forward).
+    var hinge: Edge? = nil
+    /// How far it opens on the real machine, in degrees.
+    var angle: Double? = nil
+    var carry: Carry = .door
+    /// The keys in their physical order: left to right, or top to bottom down a side.
+    /// A nil leaves its place empty (a recording key Spindle has no use for).
+    var keys: [KeyFunction?] = KeyFunction.standard
+    /// Where the keys are drawn in the plate's artwork (one per key, in `keys` order):
+    /// bumps on an edge, or keys printed on the face. Nil keeps the key slot, or the
+    /// row along the top.
+    var spots: [[Double]]? = nil
+    var spotSide: SpotSide = .front
+    /// A separate EJECT button in the plate's artwork.
+    var eject: [Double]? = nil
+    /// Depth as a share of the family's measure (portables: the shorter side,
+    /// boomboxes: the height, home decks: the width). Nil keeps the family's.
+    var depth: CGFloat? = nil
+    /// A slow, oil-damped door, as on the better home decks.
+    var damped = false
+    /// The recessed bay's backing texture in Resources/Skin.
+    var backing = "bay_portable"
+
+    /// STOP opens the door when the tape is already stopped, unless the machine has
+    /// an EJECT of its own.
+    var stopEjects: Bool { eject == nil && !keys.contains(.eject) }
+    /// With no PAUSE key, PLAY pressed while playing pauses (and resumes).
+    var playPauses: Bool { !keys.contains(.pause) }
+    /// The keys there are, in their order, without the empty places.
+    var fitted: [KeyFunction] { keys.compactMap { $0 } }
+    var isStandardKeys: Bool { keys == KeyFunction.standard }
+
+    static func find(_ id: String) -> PlayerMechanics { table[id] ?? PlayerMechanics() }
+
+    // Fitted to the plates in Resources/Skin. Hinges, angles and key orders follow
+    // the research on the machines each design takes after; where the artwork shows
+    // something (a latch, hinge knuckles, printed key labels) the artwork wins.
+    static let table: [String: PlayerMechanics] = [
+        // The whole blue lower panel is the lid; the tape stays on the transport. Four
+        // push keys on the bump-outs down the right-hand edge.
+        "hotline79": PlayerMechanics(door: [0.008, 0.226, 0.815, 0.758], hinge: .right, angle: 80, carry: .transport,
+                                     keys: [.play, .fastForward, .rewind, .stop],
+                                     spots: [[0.951, 0.058, 0.047, 0.078], [0.951, 0.169, 0.047, 0.097],
+                                             [0.951, 0.290, 0.047, 0.075], [0.951, 0.392, 0.047, 0.096]],
+                                     spotSide: .right, depth: 0.33),
+        // The black screwed panel is the lid. Keys as labelled: REW FF PLAY STOP (REC unfitted).
+        "pocket81": PlayerMechanics(door: [0.074, 0.156, 0.844, 0.502], hinge: .bottom, angle: 65, carry: .transport,
+                                    keys: [.rewind, .fastForward, .play, .stop, nil]),
+        // Everything above the seam opens. Keys as labelled: STOP REW PLAY FF (REC unfitted).
+        "ten83": PlayerMechanics(door: [0.005, 0.012, 0.99, 0.693], hinge: .bottom, angle: 65, carry: .transport,
+                                 keys: [.stop, .rewind, .play, .fastForward, nil], depth: 0.24),
+        "gold83": PlayerMechanics(door: [0.055, 0.233, 0.897, 0.345], hinge: .bottom, angle: 65, carry: .transport,
+                                  keys: [.stop, .rewind, .play, .fastForward], depth: 0.40),
+        // The latch is on the right, so the sealed lid hangs from its left edge.
+        "sports84": PlayerMechanics(door: [0.024, 0.35, 0.885, 0.528], hinge: .left, angle: 65, carry: .transport,
+                                    keys: [.stop, .rewind, .play, .fastForward]),
+        // Lift-up lid from the top; the keys are the ones printed along the bottom edge
+        // (REW PLAY FF STOP, with PAUSE where the record key would be).
+        "fieldpro84": PlayerMechanics(door: [0.087, 0.138, 0.711, 0.565], hinge: .top, angle: 80, carry: .transport,
+                                      keys: [.rewind, .play, .fastForward, .stop, .pause],
+                                      spots: [[0.152, 0.919, 0.139, 0.074], [0.294, 0.919, 0.134, 0.074],
+                                              [0.431, 0.919, 0.136, 0.074], [0.570, 0.919, 0.133, 0.074],
+                                              [0.708, 0.919, 0.133, 0.074]],
+                                      spotSide: .front, depth: 0.42, backing: "bay_field"),
+        "mirror85": PlayerMechanics(door: [0.03, 0.335, 0.94, 0.565], hinge: .bottom, angle: 65, carry: .transport,
+                                    keys: [.stop, .rewind, .play, .fastForward]),
+        // Hinge knuckles along the top and a catch at the bottom: a lid lifted by hand.
+        "reporter80": PlayerMechanics(door: [0.041, 0.163, 0.537, 0.66], hinge: .top, angle: 85, carry: .transport,
+                                      keys: [.rewind, .fastForward, .play, .stop, .pause], depth: 0.29, backing: "bay_field"),
+        // The whole panel above the seam is the cassette holder.
+        "titanium89": PlayerMechanics(door: [0.005, 0.005, 0.99, 0.635], hinge: .bottom, angle: 65, carry: .door,
+                                      keys: [.rewind, .play, .fastForward, .stop], depth: 0.40),
+        "slim91": PlayerMechanics(door: [0.011, 0.084, 0.978, 0.887], hinge: .bottom, angle: 65, carry: .door,
+                                  keys: [.rewind, .play, .fastForward, .stop], depth: 0.19),
+        // Spring hinge at the top centre, catch at the bottom; four keys on the top bumps.
+        "clear98": PlayerMechanics(door: [0.02, 0.121, 0.963, 0.777], hinge: .top, angle: 60, carry: .transport,
+                                   keys: [.stop, .rewind, .play, .fastForward],
+                                   spots: [[0.289, 0.005, 0.089, 0.03], [0.406, 0.0, 0.107, 0.034],
+                                           [0.53, 0.0, 0.107, 0.034], [0.663, 0.004, 0.09, 0.03]],
+                                   spotSide: .top),
+        // The whole blue holder, pull tab and all.
+        "first87": PlayerMechanics(door: [0.228, 0.302, 0.544, 0.476], hinge: .bottom, angle: 40, carry: .door,
+                                   backing: "bay_boombox"),
+        // Keys as labelled: STOP EJECT PLAY REWIND FORWARD (RECORD unfitted).
+        "playroom80": PlayerMechanics(door: [0.124, 0.476, 0.746, 0.372], hinge: .top, angle: 65, carry: .transport,
+                                      keys: [.stop, .eject, .play, .rewind, .fastForward, nil], backing: "bay_boombox"),
+        "chrome80": PlayerMechanics(door: [0.356, 0.525, 0.289, 0.303], hinge: .bottom, angle: 35, carry: .door,
+                                    backing: "bay_boombox"),
+        // Tape I's door (the plate shows a second deck; only one is wired up).
+        "giant83": PlayerMechanics(door: [0.347, 0.536, 0.149, 0.251], hinge: .bottom, angle: 35, carry: .door,
+                                   backing: "bay_boombox"),
+        "street85": PlayerMechanics(door: [0.35, 0.495, 0.295, 0.184], hinge: .bottom, angle: 35, carry: .door,
+                                    backing: "bay_hifi"),
+        "bass93": PlayerMechanics(door: [0.258, 0.468, 0.242, 0.294], hinge: .bottom, angle: 35, carry: .door,
+                                  backing: "bay_boombox"),
+        "dragon82": PlayerMechanics(door: [0.111, 0.131, 0.317, 0.607], hinge: .bottom, angle: 33, carry: .door,
+                                    depth: 0.67, damped: true, backing: "bay_hifi"),
+        // The eject button left of the holder opens it; STOP only stops.
+        "silver79": PlayerMechanics(door: [0.08, 0.054, 0.318, 0.594], hinge: .bottom, angle: 38, carry: .door,
+                                    keys: [.rewind, .play, .fastForward, .pause, .stop],
+                                    eject: [0.024, 0.4, 0.037, 0.067], backing: "bay_field"),
+        "es88": PlayerMechanics(door: [0.102, 0.118, 0.32, 0.724], hinge: .bottom, angle: 35, carry: .door,
+                                keys: [.rewind, .play, .fastForward, .stop, .pause],
+                                eject: [0.022, 0.54, 0.076, 0.084], depth: 0.75, damped: true, backing: "bay_hifi"),
+    ]
+}
+
+extension PlayerModel {
+    var mechanics: PlayerMechanics { PlayerMechanics.find(id) }
+}

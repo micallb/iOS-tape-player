@@ -202,7 +202,8 @@ final class DeckController {
         if radio.isOn { radio.turnOff() }
         if doorOpen { closeDoor() }
         if transport == .playing {
-            if isPaused { togglePause() }
+            // A machine with no PAUSE key pauses on PLAY instead.
+            if isPaused || settings.player.mechanics.playPauses { togglePause() }
             return
         }
         if transport == .fastForward || transport == .rewind { endWind() }
@@ -214,16 +215,30 @@ final class DeckController {
         startTape()
     }
 
-    /// STOP when running; EJECT (open/close the door) when already stopped.
+    /// STOP when running; EJECT (open/close the door) when already stopped, on a
+    /// machine whose STOP is also its eject.
     func pressStop() {
         wake()
         if transport != .stopped {
             fx.play(.stop)
             haptics.latch()
             halt()
-        } else {
+        } else if settings.player.mechanics.stopEjects {
             toggleDoor()
+        } else {
+            fx.play(.click)
         }
+    }
+
+    /// A separate EJECT button: stops the tape first, then opens (or shuts) the door.
+    func pressEject() {
+        wake()
+        if transport != .stopped {
+            fx.play(.stop)
+            haptics.latch()
+            halt()
+        }
+        toggleDoor()
     }
 
     func togglePause() {
