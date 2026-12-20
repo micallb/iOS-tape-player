@@ -1,0 +1,99 @@
+name: Portrait shelf review (temporary)
+
+# TEMPORARY, for reviewing the opened-Duo portrait shelf only: removed before review.
+# Runs on pushes to the shelf's feature branch only. Builds Release for the device
+# (unsigned, to prove it compiles there too), then a Debug simulator copy with its UI
+# tests, which drive the real app with real touches on an iPhone Duo and an iPhone
+# simulator. Screenshots, the test log and results go to
+# marketing/portrait-shelf-review/<sha>/ on the review branch, never to a release branch.
+# Publishes no release and uploads nothing to TestFlight.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/project-thread-tgbqxq"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shelf-review
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.ref_name == 'claude/project-thread-tgbqxq'
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode 27
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build Release for the device (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-release \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee release.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          if ! grep -q "BUILD SUCCEEDED" release.log; then
+            MSG=$(grep -E "error:" release.log | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Release build failed::$MSG"
+            exit 1
+          fi
+
+      - name: Build for testing (Debug, simulator)
+        run: |
+          set -o pipefail
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+            build-for-testing 2>&1 | tee build.log | grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)|BUILD (SUCCEEDED|FAILED)" || true
+          if ! grep -qE "(TEST )?BUILD SUCCEEDED|TEST BUILD SUCCEEDED" build.log; then
+            MSG=$(grep -E "error:" build.log | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Test build failed::$MSG"
+            exit 1
+          fi
+
+      - name: Run the UI tests and take screenshots
+        run: bash scripts/shelf_review.sh shots 2>&1 | tee shots.log
+
+      - name: Report
+        if: always()
+        run: |
+          for f in shots/*/log.txt; do [ -f "$f" ] || continue
+            MSG=$(grep -E "MISMATCH|exists = |frame|offline|In the deck" "$f" | head -50 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::notice title=$(basename $(dirname $f))::$MSG"
+          done
+          MSG=$(grep -E "==|Test Case .* (passed|failed)|error:" shots.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Tests::$MSG"
+
+      - name: Commit screenshots to the review branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          [ -d shots ] || exit 0
+          DEST="marketing/portrait-shelf-review/${GITHUB_SHA::7}"
+          git clone --depth 1 --filter=blob:none --sparse --branch claude/stoic-wozniak-yjj4qc \
+            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" review
+          cd review
+          git sparse-checkout set marketing/portrait-shelf-review
+          mkdir -p "$DEST"
+          find ../shots -name '*.xcresult' -prune -o -type f -print | while read -r f; do
+            rel="${f#../shots/}"; mkdir -p "$DEST/$(dirname "$rel")"; cp "$f" "$DEST/$rel"; done
+          cp ../shots.log "$DEST/shots.log" || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A marketing/portrait-shelf-review
+          git commit -m "Portrait shelf review from ${GITHUB_SHA::7}" || exit 0
+          for i in 1 2 3; do git pull --rebase --depth 1 origin claude/stoic-wozniak-yjj4qc && git push origin HEAD:claude/stoic-wozniak-yjj4qc && break; sleep 5; done
