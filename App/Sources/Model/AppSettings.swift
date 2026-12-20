@@ -33,6 +33,14 @@ enum CrateStyle: String, CaseIterable, Identifiable {
     var name: String { self == .topDown ? "Top-down" : "3D" }
 }
 
+/// Where the tape crate's buttons sit on the closed Duo: down the cover screen's side
+/// column, which is otherwise left empty, or along the top as before.
+enum CrateControls: String, CaseIterable, Identifiable {
+    case side, top
+    var id: String { rawValue }
+    var name: String { self == .side ? "Down the side" : "Along the top" }
+}
+
 /// How the player is shown: its flat face, or the solid machine to turn round and press.
 enum PlayerStyle: String, CaseIterable, Identifiable {
     case flat, threeD
@@ -84,6 +92,7 @@ final class AppSettings {
     }
     var volume: Double = 0.85
     var crateStyle: CrateStyle = .topDown
+    var crateControls: CrateControls = .side
     var playerStyle: PlayerStyle = .flat
     /// The room everything is set in (Settings › Look). Stored by its stable name.
     var environment: SpindleEnvironment = .standard
@@ -136,6 +145,7 @@ final class AppSettings {
             // Before 1.22 the crate's look was a button beside the others; keep what was chosen.
             crateStyle = .threeD
         }
+        if let v = d.string(forKey: "crateControls").flatMap(CrateControls.init(rawValue:)) { crateControls = v }
         if let v = d.string(forKey: "playerStyle").flatMap(PlayerStyle.init(rawValue:)) { playerStyle = v }
         // Missing (a first launch, settings or a backup from before rooms) or a name this
         // version doesn't know: the standard room.
@@ -178,6 +188,7 @@ final class AppSettings {
         d.set(volume, forKey: "volume")
         d.set(Array(mutedSounds).sorted(), forKey: "mutedSounds")
         d.set(crateStyle.rawValue, forKey: "crateStyle")
+        d.set(crateControls.rawValue, forKey: "crateControls")
         d.set(playerStyle.rawValue, forKey: "playerStyle")
         d.set(environment.rawValue, forKey: "environment")
         d.set(versions.rawValue, forKey: "versions")
