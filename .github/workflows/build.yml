@@ -6,6 +6,13 @@ name: Build IPA
 # Release with the IPA and a SideStore / AltStore source:
 #   https://github.com/<owner>/<repo>/releases/latest/download/source.json
 
+# Until Spindle is on the App Store, this sideloaded build is the real one, so it is built
+# in the StudioPhoneTest configuration: Settings › Developer › Studio Testing can unlock
+# Spindle Studio without a purchase (there is no App Store to buy it from). The App Store
+# build (appstore.yml + its workflow) can never contain that switch. When Spindle is on the
+# App Store and Studio can be bought, change -configuration below back to Release and the
+# two "StudioPhoneTest-iphoneos" paths back to "Release-iphoneos" (docs/STUDIO.md).
+
 # Only the development branch builds here: the production branch has its own
 # App Store build. Mac build minutes are free on public repos but metered on private
 # ones, so nothing else spends them.
@@ -52,7 +59,7 @@ jobs:
       - name: Build (unsigned)
         run: |
           set -o pipefail
-          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Release \
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration StudioPhoneTest \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
@@ -61,14 +68,17 @@ jobs:
 
       - name: Check SDK (Duo full-screen needs iOS 27.1+)
         run: |
-          SDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" build/Build/Products/Release-iphoneos/Spindle.app/Info.plist)
+          SDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" build/Build/Products/StudioPhoneTest-iphoneos/Spindle.app/Info.plist)
           echo "Built with $SDK"
           python3 -c "import sys,re; v=tuple(map(int,re.findall(r'\d+','$SDK')[:2])); sys.exit(0 if v>=(27,1) else 'SDK too old for iPhone Duo inner screen')"
+          # Until the App Store: the Studio switch must be in the sideloaded app.
+          strings build/Build/Products/StudioPhoneTest-iphoneos/Spindle.app/Spindle | grep -q "Studio phone-test build" \
+            || { echo "Studio test switch missing"; exit 1; }
 
       - name: Package IPA
         run: |
           mkdir -p dist/Payload
-          cp -R build/Build/Products/Release-iphoneos/Spindle.app dist/Payload/
+          cp -R build/Build/Products/StudioPhoneTest-iphoneos/Spindle.app dist/Payload/
           (cd dist && zip -qry Spindle.ipa Payload)
           cp docs/icon.png dist/icon.png
           ls -la dist

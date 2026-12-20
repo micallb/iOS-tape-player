@@ -93,7 +93,20 @@ Nothing stored is deleted or changed.
   build if both are set, or if the flag appears in any other configuration.
 * `scripts/check_studio_isolation.py` runs in the Build IPA and App Store workflows, and
   checks the sources and project files for the same rules.
-* The phone-test IPA is built only by the `Studio phone-test IPA` workflow, on request.
+* Two workflows build `StudioPhoneTest`: `Studio phone-test IPA` (an artifact, on request)
+  and, **until Spindle is on the App Store**, the sideloaded release, `Build IPA`
+  (build.yml). Without an App Store there is no way to buy Studio, so the sideloaded app
+  carries the switch, and Settings › Developer › Studio Testing › Studio unlocked is how
+  Studio is turned on there. It starts on Free.
+* The App Store build can't carry the switch in any case: it builds from `appstore.yml`
+  with `APPSTORE`, and both the pre-build script and the check fail if the flag is there.
+
+### Before the first App Store release
+
+Change `build.yml` back: `-configuration StudioPhoneTest` to `Release`, and the two
+`StudioPhoneTest-iphoneos` paths to `Release-iphoneos`. In
+`scripts/check_studio_isolation.py`, take `build.yml` out of the workflows allowed to name
+StudioPhoneTest. From then on the sideloaded build buys Studio like the App Store one.
 
 ## The cassette families
 

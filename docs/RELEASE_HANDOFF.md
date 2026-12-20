@@ -38,12 +38,15 @@ build with ALL the unreleased work in it, which I (MB) can install and test on m
      then the asset), fix every error it lists in one push, then run it again.
    - The commit message must not contain "[no release]".
 
-4. Studio in that build is a real App Store build. Sideloaded, its Studio items show the
-   lock and say Studio isn't available from the App Store; everything free works. To test
-   Studio unlocked, there is a separate "Studio phone-test IPA" workflow
-   (studio-phone-test.yml): an artifact with a test switch in Settings › Developer,
-   version 1.0.0 (build 100+run), described in docs/STUDIO_TESTING.md. Ask me before
-   running it, since it is another metered run.
+4. Studio works in this release. There is no App Store account yet, so this sideloaded
+   build is the real one. On PR 7's branch, build.yml already builds the StudioPhoneTest
+   configuration, so the release has Settings › Developer › Studio Testing; Studio
+   unlocked there turns Studio on (it starts on Free). Keep that through the merges: the
+   combined build.yml must still say -configuration StudioPhoneTest and use
+   StudioPhoneTest-iphoneos paths, and keep its check that the switch is in the app.
+   Don't run the separate studio-phone-test.yml workflow; it isn't
+   needed. The App Store build (appstore.yml) still can't contain the switch.
+   docs/STUDIO.md, "Before the first App Store release", says what to change back later.
 
 5. Report back:
    - the branch and its commits;
@@ -55,4 +58,6 @@ build with ALL the unreleased work in it, which I (MB) can install and test on m
    - install steps: back up first in Settings › Your tapes › Back up to Files…, then update
      in SideStore from the source, or add the IPA in SideStore/LiveContainer from Files.
      It has the same bundle ID, com.micallb.spindle, so it replaces the installed app.
+     Then Settings › Developer › Studio Testing › Studio unlocked, and docs/STUDIO_TESTING.md
+     for what to try.
 ```

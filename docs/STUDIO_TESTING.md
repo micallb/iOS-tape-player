@@ -7,6 +7,11 @@ isolation").
 
 ## Getting the build
 
+Until Spindle is on the App Store, the regular sideloaded release (Build IPA, from the
+SideStore source) already has the switch, so it is all that's needed: install it and go
+to step 4 under "Installing it". The separate phone-test workflow below is only for
+testing a branch without publishing a release.
+
 1. GitHub › Actions › **Studio phone-test IPA** › Run workflow, on the branch to test.
    It runs on a metered Mac runner, so run it once per round of testing.
 2. When it finishes, download the **Spindle-Studio-PhoneTest** artifact (kept 14 days).

@@ -6,8 +6,9 @@
     flavour (appstore.yml) takes it away there too.
   * Every Swift file that mentions the test provider or the test switch is wholly inside
     `#if SPINDLE_STUDIO_PHONE_TEST`, apart from the guarded hooks listed below.
-  * The only workflow that builds StudioPhoneTest is studio-phone-test.yml, and the
-    production workflows never name that configuration.
+  * Only studio-phone-test.yml and the sideload build (build.yml, which ships with the
+    switch until Spindle is on the App Store) build StudioPhoneTest. The App Store
+    workflow never names that configuration.
 
 Run from the repository root: python3 scripts/check_studio_isolation.py
 """
@@ -65,11 +66,12 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, "App", "Sources")):
                     if not inside and any(sym in line for sym in TEST_SYMBOLS):
                         problems.append(f"{rel}:{n}: test-switch code outside #if {FLAG}")
 
-# Workflows: only the phone-test workflow builds that configuration.
+# Workflows: the App Store workflow never builds that configuration. The sideload build
+# (build.yml) does, until Spindle is on the App Store; see docs/STUDIO.md.
 wf = os.path.join(ROOT, ".github", "workflows")
 for name in os.listdir(wf):
     text = read(os.path.join(".github", "workflows", name))
-    if "StudioPhoneTest" in text and name != "studio-phone-test.yml":
+    if "StudioPhoneTest" in text and name not in ("studio-phone-test.yml", "build.yml"):
         problems.append(f".github/workflows/{name}: names the StudioPhoneTest configuration")
     if name in ("build.yml", "appstore.yml") and FLAG in text:
         problems.append(f".github/workflows/{name}: sets the phone-test flag")
