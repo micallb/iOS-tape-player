@@ -128,6 +128,9 @@ struct CatalogView: View {
     @State var liner: Tape?
     @State var imagining: Tape?
     @State var confirmDelete: Tape?
+    /// With the controls down the side, search opens its own row on demand.
+    @State var searching = false
+    @FocusState var searchFocused: Bool
 
     private var filtered: [Tape] {
         sort.sorted(matching, reversed: sortReversed)
@@ -143,9 +146,13 @@ struct CatalogView: View {
         }
     }
 
-    var body: some View {
+    private func browser(railed: Bool) -> some View {
         VStack(spacing: 12) {
-            toolbar
+            if !railed {
+                toolbar
+            } else if searching || !query.isEmpty {
+                searchRow
+            }
             // Beside the player the player's header shows it; over it, the sheet does.
             if !studio { OfflineIndicator() }
             if [BrowserMode.rack, .cases, .list].contains(mode) { shelfTabs }
@@ -202,6 +209,23 @@ struct CatalogView: View {
             }
         }
         .padding(.top, 14)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            // On the closed Duo the screen keeps a column down one side for its camera and
+            // status. The crate's controls move into it (unless Settings say along the top),
+            // so the crate gets the rows they took and the column isn't left empty.
+            let column = studio || settings.crateControls == .top ? nil : SideColumn(geo.safeAreaInsets)
+            HStack(spacing: 0) {
+                if let c = column, c.edge == .leading { rail(c, in: geo) }
+                browser(railed: column != nil)
+                    .padding(column?.edge == .leading ? .trailing : .leading, column?.other ?? 0)
+                if let c = column, c.edge == .trailing { rail(c, in: geo) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea(.container, edges: column == nil ? [] : .horizontal)
+        }
         .background { if !studio { CatalogBackground() } }
         .sheet(isPresented: $showNew) { NewTapeFlow() }
         .sheet(isPresented: $showPodcasts) { PodcastSearchView() }
@@ -350,21 +374,7 @@ struct CatalogView: View {
 
     private var toolbar: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.5))
-                TextField("Search tapes and songs", text: $query)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .foregroundStyle(.white)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.5)) }
-                }
-            }
-            .padding(.horizontal, 12)
-            .frame(minWidth: 96)
-            .frame(height: 38)
-            .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.1)))
+            searchField
             Picker("View", selection: $mode) {
                 ForEach(BrowserMode.offered) { m in
                     Image(systemName: m.symbol).tag(m).accessibilityLabel(m.name)
@@ -373,37 +383,147 @@ struct CatalogView: View {
             .pickerStyle(.segmented)
             .frame(maxWidth: 172)
             .layoutPriority(-1)
-            Menu {
-                Picker("Sort by", selection: $sort) {
-                    ForEach(TapeSort.allCases) { o in
-                        Label(o.name, systemImage: o.symbol).tag(o)
-                    }
-                }
-                Divider()
-                Toggle(isOn: $sortReversed) {
-                    Label("Reverse order", systemImage: "arrow.up.arrow.down")
-                }
-            } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 15, weight: .bold))
-                    .frame(width: 38, height: 38)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(sort == .shelf && !sortReversed ? 0.4 : 0.7)))
-                    .foregroundStyle(sort == .shelf && !sortReversed ? .white.opacity(0.9) : Color.orange)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .accessibilityLabel("Sort tapes: \(sort.name)")
-            Button { if shelf == .podcasts { showPodcasts = true } else { showNew = true } } label: {
-                Image(systemName: shelf == .podcasts ? "dot.radiowaves.up.forward" : "plus")
-                    .font(.system(size: 17, weight: .bold))
-                    .frame(width: 38, height: 38)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
-                    .foregroundStyle(.white.opacity(0.9))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(shelf == .podcasts ? "Record a podcast" : "Record a new tape")
+            sortMenu
+            newButton
         }
         .padding(.horizontal, 16)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.5))
+            TextField("Search tapes and songs", text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .foregroundStyle(.white)
+                .focused($searchFocused)
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.5)) }
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(minWidth: 96)
+        .frame(height: 38)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.1)))
+    }
+
+    /// Search, opened from the side column: the whole width, and Done puts it away.
+    private var searchRow: some View {
+        HStack(spacing: 10) {
+            searchField
+            Button("Done") {
+                query = ""
+                searchFocused = false
+                withAnimation(.easeOut(duration: 0.2)) { searching = false }
+            }
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.orange)
+        }
+        .padding(.horizontal, 16)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("Sort by", selection: $sort) {
+                ForEach(TapeSort.allCases) { o in
+                    Label(o.name, systemImage: o.symbol).tag(o)
+                }
+            }
+            Divider()
+            Toggle(isOn: $sortReversed) {
+                Label("Reverse order", systemImage: "arrow.up.arrow.down")
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.system(size: 15, weight: .bold))
+                .frame(width: 38, height: 38)
+                .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(sort == .shelf && !sortReversed ? 0.4 : 0.7)))
+                .foregroundStyle(sort == .shelf && !sortReversed ? .white.opacity(0.9) : Color.orange)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Sort tapes: \(sort.name)")
+    }
+
+    private var newButton: some View {
+        Button { if shelf == .podcasts { showPodcasts = true } else { showNew = true } } label: {
+            Image(systemName: shelf == .podcasts ? "dot.radiowaves.up.forward" : "plus")
+                .font(.system(size: 17, weight: .bold))
+                .frame(width: 38, height: 38)
+                .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.4)))
+                .foregroundStyle(.white.opacity(0.9))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(shelf == .podcasts ? "Record a podcast" : "Record a new tape")
+    }
+
+    /// The crate's controls stacked down the screen's side column, under its camera.
+    private func rail(_ column: SideColumn, in geo: GeometryProxy) -> some View {
+        // Start below whatever covers the top of the column (the cover screen's camera).
+        let top = geo.frame(in: .global).minY
+        let covered = KnownOcclusions.window()
+            .map { w in KnownOcclusions.regions(window: w.bounds.size).map(\.maxY).max() ?? 0 } ?? 0
+        let width = max(column.width, SideColumn.minWidth)
+        return ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 8) {
+                railButton(searching || !query.isEmpty, symbol: "magnifyingglass", label: "Search tapes and songs") {
+                    withAnimation(.easeOut(duration: 0.2)) { searching = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { searchFocused = true }
+                }
+                newButton
+                Capsule().fill(.white.opacity(0.12)).frame(width: 22, height: 1.5).padding(.vertical, 2)
+                ForEach(BrowserMode.offered) { m in
+                    railButton(mode == m, symbol: m.symbol, label: m.name) {
+                        deck.fx.play(.click)
+                        mode = m
+                    }
+                }
+                Capsule().fill(.white.opacity(0.12)).frame(width: 22, height: 1.5).padding(.vertical, 2)
+                sortMenu
+            }
+            .frame(width: width)
+            .padding(.top, max(14, covered + 8 - top))
+            .padding(.bottom, 14)
+        }
+        .frame(width: width)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Crate controls")
+    }
+
+    private func railButton(_ on: Bool, symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .bold))
+                .frame(width: 38, height: 38)
+                .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(on ? 0.7 : 0.4)))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Color.orange.opacity(0.7) : .clear, lineWidth: 1))
+                .foregroundStyle(on ? Color.orange : .white.opacity(0.9))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A column the screen keeps clear down one side only, such as the iPhone Duo cover
+/// screen's camera and status column. Phones in landscape keep both sides alike and
+/// have none.
+struct SideColumn {
+    var edge: HorizontalEdge
+    var width: CGFloat
+    /// The other side's inset, still kept.
+    var other: CGFloat
+    /// Narrower columns are widened to this, so the buttons in them fit.
+    static let minWidth: CGFloat = 54
+
+    init?(_ insets: EdgeInsets) {
+        let l = insets.leading, t = insets.trailing
+        guard abs(l - t) > 1, max(l, t) >= 16 else { return nil }
+        edge = t > l ? .trailing : .leading
+        width = max(l, t)
+        other = min(l, t)
     }
 }
 

@@ -16,10 +16,13 @@ struct SettingsView: View {
                     }
                     Toggle("Fold to play", isOn: $s.foldToPlay)
                     Toggle("Unfold to pause", isOn: $s.unfoldToPause)
+                    Picker("Crate buttons when closed", selection: $s.crateControls) {
+                        ForEach(CrateControls.allCases) { Text($0.name).tag($0) }
+                    }
                 } header: {
                     Text("iPhone Duo")
                 } footer: {
-                    Text("Open, Spindle is a studio deck with your shelf beside it and everything playable right there. Closed, the cover screen becomes a pocket player. \"Fold to play\" starts the tape when you shut the phone, if you like that ritual — it's never required.")
+                    Text("Open, Spindle is a studio deck with your shelf beside it and everything playable right there. Closed, the cover screen becomes a pocket player. \"Fold to play\" starts the tape when you shut the phone, if you like that ritual — it's never required. Closed, your tapes' buttons can sit down the side of the screen beside the camera, leaving the crate more room, or along the top.")
                 }
 
                 Section {
