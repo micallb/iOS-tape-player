@@ -27,6 +27,10 @@ struct EdgeDrawer<Content: View>: View {
     /// How far the player's own edge is from the screen's: the strip reaches out over it,
     /// so a thumb coming in from the very edge of the screen catches it.
     var edgeOutset: CGFloat = 0
+    /// Something that slides out beside the open panel on request (the now playing bar,
+    /// from its button in the side drawer), and whether it is out.
+    var accessory: AnyView? = nil
+    var accessoryOpen: Binding<Bool> = .constant(false)
     @ViewBuilder let content: () -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isOpen = false
@@ -41,16 +45,26 @@ struct EdgeDrawer<Content: View>: View {
     var body: some View {
         let progress = dragProgress ?? (isOpen ? 1 : 0)
         ZStack(alignment: side == .trailing ? .trailing : .bottom) {
-            // While the drawer is out, the rest of the player puts it away when touched.
+            // While the drawer is out, the rest of the player puts it away when touched. It
+            // isn't dimmed: a shade over only part of the screen looked like a mistake.
             if isOpen || progress > 0 {
-                Color.black.opacity(0.22 * progress)
+                Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture { settle(open: false) }
                     .gesture(closeDrag)
                     .allowsHitTesting(isOpen)
                     .accessibilityHidden(true)
             }
-            panel
+            HStack(alignment: .center, spacing: 10) {
+                if let accessory, isOpen, accessoryOpen.wrappedValue {
+                    accessory
+                        .shadow(color: .black.opacity(0.45), radius: 12, x: -3, y: 6)
+                        .gesture(accessoryDrag)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .accessibilityAction(.escape) { closeAccessory() }
+                }
+                panel
+            }
                 .offset(x: side == .trailing ? (1 - progress) * travel : 0,
                         y: side == .bottom ? (1 - progress) * travel : 0)
                 .opacity(progress > 0 ? 1 : 0)
@@ -139,6 +153,20 @@ struct EdgeDrawer<Content: View>: View {
             .onEnded { g in settle(open: outward(g.predictedEndTranslation) / travel < 0.5) }
     }
 
+    /// Slide the bar back toward the drawer to put just the bar away.
+    private var accessoryDrag: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onEnded { g in
+                if g.predictedEndTranslation.width > 60 { closeAccessory() }
+            }
+    }
+
+    private func closeAccessory() {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.86)) {
+            accessoryOpen.wrappedValue = false
+        }
+    }
+
     private func clamp(_ x: CGFloat) -> CGFloat { min(1, max(0, x)) }
 
     private func settle(open: Bool) {
@@ -146,6 +174,7 @@ struct EdgeDrawer<Content: View>: View {
         withAnimation(animation) {
             isOpen = open
             dragProgress = nil
+            if !open { accessoryOpen.wrappedValue = false }
         }
     }
 }

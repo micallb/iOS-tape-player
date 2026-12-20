@@ -62,12 +62,18 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Side keys in a drawer", isOn: $s.keysInDrawer)
-                    Toggle("Now playing bar in a drawer", isOn: $s.nowPlayingInDrawer)
+                    Toggle("Now playing in the side drawer", isOn: $s.nowPlayingInDrawer)
+                    if s.nowPlayingInDrawer {
+                        Picker("Now playing bar", selection: $s.nowPlayingRibbon) {
+                            ForEach(RibbonSize.allCases) { Text($0.name).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
                     Toggle("Drag the now playing bar to scrub", isOn: $s.scrubNowPlaying)
                 } header: {
                     Text("2D player")
                 } footer: {
-                    Text("Drawers give the machine the whole screen. Swipe in from the right edge for the keys and up from the bottom edge for the now playing bar; tap the machine to put them away. Turn a drawer off to keep that part in view beside or under the machine.")
+                    Text("Drawers give the machine the whole screen. Swipe in from the right edge, or tap the grip there, for the keys and the Now Playing button; the button slides the bar out beside them. Tap the machine, or slide the bar back, to put it away. Expanded gives the bar more room for the song and its time.")
                 }
 
                 MusicAccessSection()

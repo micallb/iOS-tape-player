@@ -187,6 +187,8 @@ enum KeyCaps {
 
 /// The whole face when the chosen player has a photographed plate.
 struct PhotoFace: View {
+    /// The now playing bar, slid out of the side drawer.
+    @State private var nowPlayingOut = false
     let assets: PlateAssets
     let fullBleed: Bool
     let showTapes: (() -> Void)?
@@ -256,25 +258,34 @@ struct PhotoFace: View {
             .padding(.bottom, fullBleed ? 10 : 4)
             .frame(width: geo.size.width, height: geo.size.height)
             .overlay {
-                if !spatial, stripDrawer {
-                    EdgeDrawer(side: .bottom, depth: FaceMetrics.strip + 26,
-                               label: "Now playing",
-                               hint: "Swipe up from the bottom edge, or double-tap, to show the song, the tape and radio switch and skip",
-                               edgeOutset: fullBleed ? 0 : FaceMetrics.studioInset) {
-                        SourceStrip(style: m.display, plate: true)
-                            .frame(width: min(inner.width - 20, 560), height: FaceMetrics.strip)
-                    }
-                }
-            }
-            .overlay {
-                if !spatial, plan.keysAside, keysDrawer, assets.keys != nil, let layout = assets.keyLayout {
+                // One drawer at the right edge: the side keys (where the machine has them),
+                // and the Now Playing button, which slides the bar out beside them.
+                let keysHere = plan.keysAside && keysDrawer && assets.keys != nil && assets.keyLayout != nil
+                if !spatial, keysHere || stripDrawer {
+                    let expanded = settings.nowPlayingRibbon == .expanded
+                    let barWidth = min(max(220, inner.width - FaceMetrics.column - 56), 560)
                     EdgeDrawer(side: .trailing, depth: FaceMetrics.column + 26,
-                               label: "Transport keys",
-                               hint: "Swipe in from the right edge, or double-tap, to show the play, stop and wind keys",
+                               label: keysHere ? "Transport keys" : "Now playing",
+                               hint: keysHere
+                                   ? "Swipe in from the right edge, or double-tap, to show the play, stop and wind keys"
+                                   : "Swipe in from the right edge, or double-tap, to show the Now Playing button",
                                topInset: FaceMetrics.header + (fullBleed ? 8 : 4),
-                               edgeOutset: fullBleed ? 0 : FaceMetrics.studioInset) {
-                        PhotoKeyColumn(assets: assets)
-                            .frame(width: FaceMetrics.column, height: min(inner.height, FaceMetrics.columnHeight(layout)))
+                               edgeOutset: fullBleed ? 0 : FaceMetrics.studioInset,
+                               accessory: stripDrawer
+                                   ? AnyView(SourceStrip(style: m.display, plate: true, expanded: expanded)
+                                       .frame(width: barWidth, height: FaceMetrics.stripHeight(expanded: expanded)))
+                                   : nil,
+                               accessoryOpen: $nowPlayingOut) {
+                        VStack(spacing: 10) {
+                            if keysHere, let layout = assets.keyLayout {
+                                PhotoKeyColumn(assets: assets)
+                                    .frame(width: FaceMetrics.column,
+                                           height: min(inner.height - (stripDrawer ? 70 : 0), FaceMetrics.columnHeight(layout)))
+                            }
+                            if stripDrawer {
+                                NowPlayingButton(open: $nowPlayingOut)
+                            }
+                        }
                     }
                 }
             }
@@ -321,6 +332,9 @@ enum FaceMetrics {
     static let header: CGFloat = 50
     static let gap: CGFloat = 10
     static let strip: CGFloat = 58
+    /// The now playing bar slid out of the side drawer: compact, or expanded with room
+    /// for the song, its artist and its time.
+    static func stripHeight(expanded: Bool) -> CGFloat { expanded ? 136 : strip }
     static let keyRow: CGFloat = 88
     static let column: CGFloat = 70
     /// The margin the opened Duo's layout leaves round the player.
@@ -742,5 +756,35 @@ private struct PlateButton: View {
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { down(); up() }
+    }
+}
+
+
+/// The button in the side drawer that slides the now playing bar out beside it.
+struct NowPlayingButton: View {
+    @Binding var open: Bool
+    @Environment(DeckController.self) var deck
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            deck.fx.play(.click, gain: 0.5)
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.86)) { open.toggle() }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: deck.radio.isOn ? "dot.radiowaves.left.and.right" : "music.note")
+                    .font(.system(size: 17, weight: .semibold))
+                Text(open ? "HIDE" : "NOW")
+                    .font(.system(size: 8, weight: .heavy))
+                    .tracking(1.2)
+            }
+            .foregroundStyle(open ? Color(red: 1, green: 0.55, blue: 0.2) : Color.white.opacity(0.9))
+            .frame(width: 58, height: 52)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(open ? 0.16 : 0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(open ? "Hide now playing" : "Now playing")
+        .accessibilityHint("The song, the tape and radio switch and skip")
     }
 }

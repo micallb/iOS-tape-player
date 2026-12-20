@@ -8,6 +8,9 @@ struct SourceStrip: View {
     /// Standing on its own under a photographed machine: give it a plate of the machine's
     /// own metal to sit in, so it reads as part of the player, not a label on the table.
     var plate = false
+    /// The expanded ribbon (Settings › 2D player): taller, with the song on two lines and
+    /// its time.
+    var expanded = false
     @Environment(DeckController.self) var deck
     @Environment(AppSettings.self) var settings
 
@@ -16,8 +19,8 @@ struct SourceStrip: View {
             if plate {
                 GeometryReader { geo in
                     row(counter: geo.size.width > 380)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, expanded ? 14 : 10)
+                        .padding(.vertical, expanded ? 14 : 4)
                         .frame(width: geo.size.width, height: geo.size.height)
                         .background(StripPlate())
                 }
@@ -42,7 +45,7 @@ struct SourceStrip: View {
                 TunerDial(style: style)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)), removal: .opacity))
             } else {
-                TrackStrip(style: style)
+                TrackStrip(style: style, expanded: expanded && plate)
                     .transition(.opacity)
             }
         }

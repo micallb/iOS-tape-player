@@ -527,6 +527,9 @@ struct EngravedButton: View {
 /// cassette, J-card and booklet in your hands.
 struct TrackStrip: View {
     var style: DisplayKind = .maskingTape
+    /// The expanded ribbon: the window fills the bar's height, with the song on its own
+    /// line, the artist under it and the time.
+    var expanded = false
     var onTap: (() -> Void)? = nil
     @Environment(DeckController.self) var deck
     @Environment(AppSettings.self) var settings
@@ -547,27 +550,36 @@ struct TrackStrip: View {
             return deck.isRunning ? "· · · blank tape · · ·" : "\(tape.title) · side \(deck.playingSide.letter)"
         }()
         let number = deck.currentTrack.map { "\($0 + 1)." } ?? ""
+        // The song alone, and what goes under it: its artist, or the tape and side.
+        let title: String = {
+            guard deck.tape != nil, let t = deck.currentTrackRef else { return text }
+            return t.title
+        }()
+        let detail: String = {
+            guard let tape = deck.tape, let t = deck.currentTrackRef else { return "" }
+            let who = t.artist.isEmpty ? tape.artist : t.artist
+            return [who, "\(tape.title) · side \(deck.playingSide.letter)"].filter { !$0.isEmpty }.joined(separator: "  ·  ")
+        }()
         HStack(spacing: 8) {
             ZStack(alignment: .leading) {
                 face
                 Group {
                     switch style {
                     case .maskingTape:
-                        Lettering(text: number.isEmpty ? text : "\(number) \(text)", style: ink, size: 14)
-                            .lineLimit(1).minimumScaleFactor(0.6)
+                        IndexCardLine(number: number, title: title, detail: detail, ink: ink, expanded: expanded)
                     case .vfd:
                         let glow = Color(red: 0.4, green: 1, blue: 0.88)
                         Text((number + " " + text).uppercased())
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                            .font(.system(size: expanded ? 17 : 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(glow)
                             .shadow(color: glow.opacity(0.8), radius: 4)
-                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .lineLimit(expanded ? 2 : 1).minimumScaleFactor(0.6)
                     case .lcd:
                         Text((number + " " + text).uppercased())
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .font(.system(size: expanded ? 17 : 12, weight: .semibold, design: .monospaced))
                             .foregroundStyle(Color.black.opacity(0.78))
                             .shadow(color: .black.opacity(0.15), radius: 0, x: 1, y: 1)
-                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .lineLimit(expanded ? 2 : 1).minimumScaleFactor(0.6)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -582,7 +594,11 @@ struct TrackStrip: View {
                         .allowsHitTesting(false)
                 }
             }
-            .frame(height: 30)
+            .frame(height: expanded ? nil : 30)
+            .frame(maxHeight: expanded ? CGFloat.infinity : nil)
+            .overlay(alignment: .bottomTrailing) {
+                if expanded, style == .maskingTape { TrackTime().padding(.trailing, 12).padding(.bottom, 10) }
+            }
             .background(GeometryReader { g in
                 Color.clear
                     .onAppear { windowWidth = max(1, g.size.width) }
@@ -786,5 +802,77 @@ struct TapeInHandSheet: View {
         }
         .presentationDetents([.large])
         .presentationBackground(.black)
+    }
+}
+
+
+/// The song on the window's index card, set in print: its number in red, the title, and
+/// the artist (or the tape and side) after it, or under it on the expanded ribbon. Pen
+/// lettering stays handwritten; nothing is set as strips of label-maker tape.
+private struct IndexCardLine: View {
+    let number: String
+    let title: String
+    let detail: String
+    let ink: InkStyle
+    let expanded: Bool
+
+    private var written: Bool { ink == .ballpoint || ink == .feltTip }
+    private let printInk = Color(hex: 0x23262D)
+    private let red = Color(hex: 0xC8452B)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: expanded ? 5 : 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if !number.isEmpty {
+                    Text(number)
+                        .font(.custom(LabelFont.printBold, size: expanded ? 18 : 14))
+                        .foregroundStyle(red)
+                }
+                titleText
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .layoutPriority(1)
+                if !expanded, !detail.isEmpty {
+                    Text(detail)
+                        .font(.custom(LabelFont.print, size: 13))
+                        .foregroundStyle(printInk.opacity(0.5))
+                        .lineLimit(1)
+                }
+            }
+            if expanded, !detail.isEmpty {
+                Text(detail)
+                    .font(.custom(LabelFont.print, size: 15))
+                    .foregroundStyle(printInk.opacity(0.6))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var titleText: some View {
+        if written {
+            Lettering(text: title, style: ink, size: expanded ? 24 : 17)
+        } else {
+            Text(title)
+                .font(.custom(LabelFont.printBold, size: expanded ? 24 : 17))
+                .tracking(0.3)
+                .foregroundStyle(printInk)
+        }
+    }
+}
+
+/// How far into the song, and how long it is, on the expanded ribbon.
+private struct TrackTime: View {
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        if let i = deck.currentTrack, i < deck.sideDurations.count {
+            let total = deck.sideDurations[i]
+            let done = total * (deck.trackProgress ?? 0)
+            Text("\(done.mmss) / \(total.mmss)")
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Color(hex: 0x23262D).opacity(0.55))
+        }
     }
 }

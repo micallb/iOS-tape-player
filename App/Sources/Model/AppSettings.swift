@@ -35,6 +35,14 @@ enum CrateStyle: String, CaseIterable, Identifiable {
 
 /// Where the tape crate's buttons sit on the closed Duo: down the cover screen's side
 /// column, which is otherwise left empty, or along the top as before.
+/// How tall the now playing bar is when it slides out of the side drawer, like a
+/// ribbon: compact (one line) or expanded (more room for the song and its time).
+enum RibbonSize: String, CaseIterable, Identifiable {
+    case compact, expanded
+    var id: String { rawValue }
+    var name: String { self == .compact ? "Compact" : "Expanded" }
+}
+
 enum CrateControls: String, CaseIterable, Identifiable {
     case side, top
     var id: String { rawValue }
@@ -114,6 +122,8 @@ final class AppSettings {
     var nowPlayingInDrawer = true
     /// Drag across the now playing bar to wind through the song.
     var scrubNowPlaying = true
+    /// How tall the now playing bar is when it slides out of the side drawer.
+    var nowPlayingRibbon: RibbonSize = .compact
 
     private let d = UserDefaults.standard
 
@@ -154,6 +164,7 @@ final class AppSettings {
         if d.object(forKey: "keysInDrawer") != nil { keysInDrawer = d.bool(forKey: "keysInDrawer") }
         if d.object(forKey: "nowPlayingInDrawer") != nil { nowPlayingInDrawer = d.bool(forKey: "nowPlayingInDrawer") }
         if d.object(forKey: "scrubNowPlaying") != nil { scrubNowPlaying = d.bool(forKey: "scrubNowPlaying") }
+        if let v = d.string(forKey: "nowPlayingRibbon").flatMap(RibbonSize.init(rawValue:)) { nowPlayingRibbon = v }
         // The Studio look (crate material, lighting) and personal rooms, from the same
         // defaults (so a restored backup brings them back).
         StudioLook.shared.reload()
@@ -195,5 +206,6 @@ final class AppSettings {
         d.set(keysInDrawer, forKey: "keysInDrawer")
         d.set(nowPlayingInDrawer, forKey: "nowPlayingInDrawer")
         d.set(scrubNowPlaying, forKey: "scrubNowPlaying")
+        d.set(nowPlayingRibbon.rawValue, forKey: "nowPlayingRibbon")
     }
 }
