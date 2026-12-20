@@ -41,6 +41,9 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos
 
+      - name: Studio test switch stays out of this build (source check)
+        run: python3 scripts/check_studio_isolation.py
+
       - name: Generate Xcode project
         run: |
           brew install xcodegen

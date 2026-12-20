@@ -81,6 +81,26 @@ enum Skin {
         return img
     }
 
+    /// A picture of the listener's own (a personal room), decoded the same way: at the size
+    /// it's drawn, upright whatever its EXIF orientation, off the main thread.
+    static func plate(at url: URL, maxPixels: Int) async -> UIImage? {
+        let key = "\(url.lastPathComponent)@\(maxPixels)" as NSString
+        if let hit = plates.object(forKey: key) { return hit }
+        let img = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            let opts: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            ]
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+            return UIImage(cgImage: cg)
+        }.value
+        if let img { plates.setObject(img, forKey: key) }
+        return img
+    }
+
     /// The layout file written next to a faceplate or key strip by scripts/import_skin.py.
     static func decode<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
         guard let url = Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "Skin"),

@@ -1,0 +1,98 @@
+{
+  "identifier" : "6C1E8B9A",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "19.99",
+      "familyShareable" : false,
+      "internalID" : "6739000001",
+      "localizations" : [
+        {
+          "description" : "Studio rooms, lighting, crates, cassettes, players, exports and the listening journal. Yours for good.",
+          "displayName" : "Spindle Studio",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.micallb.spindle.studio.lifetime",
+      "referenceName" : "Spindle Studio",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6739000002",
+      "localizations" : [
+        {
+          "description" : "A tip for Spindle's developer. Unlocks nothing; thank you!",
+          "displayName" : "A blank tape",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.micallb.spindle.tip.blank",
+      "referenceName" : "Tip: a blank tape",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "6739000003",
+      "localizations" : [
+        {
+          "description" : "A tip for Spindle's developer. Unlocks nothing; thank you!",
+          "displayName" : "A C90",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.micallb.spindle.tip.c90",
+      "referenceName" : "Tip: a C90",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : false,
+      "internalID" : "6739000004",
+      "localizations" : [
+        {
+          "description" : "A tip for Spindle's developer. Unlocks nothing; thank you!",
+          "displayName" : "A box of blanks",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.micallb.spindle.tip.box",
+      "referenceName" : "Tip: a box of blanks",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "24.99",
+      "familyShareable" : false,
+      "internalID" : "6739000005",
+      "localizations" : [
+        {
+          "description" : "A tip for Spindle's developer. Unlocks nothing; thank you!",
+          "displayName" : "The next deck",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.micallb.spindle.tip.deck",
+      "referenceName" : "Tip: the next deck",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

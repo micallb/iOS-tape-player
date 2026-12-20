@@ -87,6 +87,9 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
     }
 
     var isLight: Bool { [.clear, .white, .mint, .pink, .amber, .frostedBlue].contains(self) }
+
+    /// Spindle Studio shells. None yet: the Studio shells are listed in docs/STUDIO_HANDOFF.md.
+    var isStudio: Bool { false }
 }
 
 enum LabelStyle: String, Codable, CaseIterable, Identifiable {
@@ -98,6 +101,8 @@ enum LabelStyle: String, Codable, CaseIterable, Identifiable {
     var isPrinted: Bool { self == .original || self == .photo }
     /// The layout of a curated design, if this is one.
     var design: LabelDesign? { LabelDesign.forStyle(self) }
+    /// Spindle Studio label families. None yet: see docs/STUDIO_HANDOFF.md.
+    var isStudio: Bool { false }
     var name: String {
         switch self {
         case .original: "Pre-recorded (printed)"

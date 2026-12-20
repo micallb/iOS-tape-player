@@ -53,12 +53,12 @@ struct NewTapeFlow: View {
             }
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .imported: LooseTrackPicker { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.environment) }
+                case .imported: LooseTrackPicker { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment) }
                 case .library:
-                    MusicLibraryPicker(onPick: { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.environment) },
+                    MusicLibraryPicker(onPick: { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment) },
                                        onPickMany: recordAll)
-                case .appleMusic: AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.environment) }
-                case .mixtape: MixtapeBuilder { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.environment) }
+                case .appleMusic: AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment) }
+                case .mixtape: MixtapeBuilder { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment) }
                 case .podcast: PodcastBrowser()
                 }
             }
@@ -75,7 +75,7 @@ struct NewTapeFlow: View {
                 Task {
                     let src = await AudioImporter.importFiles(urls, into: library)
                     busy = false
-                    if !src.tracks.isEmpty { draft = NewTapeFlow.makeTape(src, library: library, look: settings.environment) }
+                    if !src.tracks.isEmpty { draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment) }
                 }
             }
             .overlay {
@@ -91,7 +91,7 @@ struct NewTapeFlow: View {
     /// Several albums or playlists at once: each becomes its own tape on the shelf.
     private func recordAll(_ sources: [TapeDraftSource]) {
         for src in sources where !src.tracks.isEmpty {
-            library.add(NewTapeFlow.makeTape(src, library: library, look: settings.environment))
+            library.add(NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment))
         }
         dismiss()
     }

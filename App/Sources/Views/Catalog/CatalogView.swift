@@ -790,14 +790,14 @@ enum SpineEdge {
 /// The same pine boards as the 3D crate, seen from straight above.
 /// The room's crate wood (Settings › Look), at the drawn pine's scale.
 @MainActor private enum CrateWood {
-    private static var made: [SpindleEnvironment: (across: UIImage, along: UIImage)] = [:]
+    private static var made: [String: (across: UIImage, along: UIImage)] = [:]
 
-    static func across(_ env: SpindleEnvironment) -> UIImage { boards(env).across }
-    static func along(_ env: SpindleEnvironment) -> UIImage { boards(env).along }
+    static func across(_ look: StageLook) -> UIImage { boards(look.crateTexture).across }
+    static func along(_ look: StageLook) -> UIImage { boards(look.crateTexture).along }
 
-    private static func boards(_ env: SpindleEnvironment) -> (across: UIImage, along: UIImage) {
-        if let b = made[env] { return b }
-        let src = Objects3D.crateWood(for: env)
+    private static func boards(_ name: String) -> (across: UIImage, along: UIImage) {
+        if let b = made[name] { return b }
+        let src = Objects3D.crateTexture(name)
         // A photograph is drawn down to the pine's 512 px, so a board shows the same
         // amount of grain whichever wood it is.
         let side: CGFloat = 512
@@ -809,7 +809,7 @@ enum SpineEdge {
             }
             : src
         let b = (across: across, along: Objects3D.rotatedClockwise(across) ?? across)
-        made[env] = b
+        made[name] = b
         return b
     }
 }
@@ -817,7 +817,7 @@ enum SpineEdge {
 /// Looking down into the crate: its side boards, and the shadowy floor between them that
 /// the cases stand on, spines up.
 private struct RackBody: View {
-    @Environment(\.spindleEnvironment) private var env
+    @Environment(\.stageLook) private var env
 
     var body: some View {
         ZStack {
@@ -850,7 +850,7 @@ private struct RackBody: View {
 
 /// An end board of the crate, from above: its top face, grain running across.
 private struct RackCap: View {
-    @Environment(\.spindleEnvironment) private var env
+    @Environment(\.stageLook) private var env
 
     var body: some View {
         Image(uiImage: CrateWood.across(env))
@@ -1200,7 +1200,7 @@ struct CatalogBackground: View {
 /// filled from the top (the back of the table high, the table to the bottom edge), decoded
 /// at the pixels it covers. Folding or unfolding crossfades to the other plate; the plate
 /// it is likely to need next is decoded ahead.
-private struct RoomPlateView: View {
+struct RoomPlateView: View {
     let plates: RoomPlates
     let surface: TableSurface
     @Environment(\.displayScale) private var scale
@@ -1210,17 +1210,28 @@ private struct RoomPlateView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let shape = RoomPlates.shape(for: geo.size)
-            let px = Self.pixels(shape, filling: geo.size, scale: scale)
-            ZStack(alignment: .top) {
+            let shape = plates.shape(for: geo.size)
+            let px = Self.pixels(plates.pixels(shape), filling: geo.size, scale: scale, zoom: plates.framing[shape]?.zoom ?? 1)
+            let framing = plates.file == nil ? nil : (plates.framing[shape] ?? .standard)
+            ZStack(alignment: .topLeading) {
                 surface.base
                 ForEach([previous, shown].compactMap { $0 }, id: \.self) { img in
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-                        .clipped()
-                        .transition(.opacity)
+                    if let framing {
+                        // A personal room: the listener's framing for this screen shape.
+                        let r = framing.rect(image: img.size, in: geo.size)
+                        Image(uiImage: img)
+                            .resizable()
+                            .frame(width: r.width, height: r.height)
+                            .offset(x: r.minX, y: r.minY)
+                            .transition(.opacity)
+                    } else {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                            .clipped()
+                            .transition(.opacity)
+                    }
                 }
                 if let wash = surface.topWash, surface.washStrength > 0 {
                     LinearGradient(stops: (0...6).map { i -> Gradient.Stop in
@@ -1231,25 +1242,32 @@ private struct RoomPlateView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
-            .task(id: "\(plates.file(shape))@\(px)") {
-                guard let img = await Skin.plate(plates.file(shape), maxPixels: px), img !== shown else { return }
+            .clipped()
+            .task(id: "\(plates.file?.lastPathComponent ?? plates.file(shape))@\(px)") {
+                guard let img = await load(shape, px), img !== shown else { return }
                 previous = shown
                 withAnimation(.easeInOut(duration: shown == nil ? 0.15 : 0.3)) { shown = img }
                 try? await Task.sleep(for: .milliseconds(350))
                 previous = nil
                 // The other screen's plate, ready for the fold.
-                _ = await Skin.plate(plates.file(shape.neighbour), maxPixels: px)
+                if plates.file == nil, let next = plates.neighbour(shape) {
+                    _ = await Skin.plate(plates.file(next), maxPixels: px)
+                }
             }
         }
         .allowsHitTesting(false)
     }
 
+    private func load(_ shape: RoomPlates.Shape, _ px: Int) async -> UIImage? {
+        if let url = plates.file { return await Skin.plate(at: url, maxPixels: px) }
+        return await Skin.plate(plates.file(shape), maxPixels: px)
+    }
+
     /// The longer side, in pixels, the plate needs to fill `size` at this display scale:
     /// rounded up to a step, so a sheet being dragged doesn't decode it again and again,
     /// and never more than the file has.
-    static func pixels(_ shape: RoomPlates.Shape, filling size: CGSize, scale: CGFloat) -> Int {
-        let p = shape.pixels
-        let fill = max(size.width / p.width, size.height / p.height) * max(1, scale)
+    static func pixels(_ p: CGSize, filling size: CGSize, scale: CGFloat, zoom: CGFloat = 1) -> Int {
+        let fill = max(size.width / p.width, size.height / p.height) * max(1, scale) * max(1, zoom)
         let need = fill * max(p.width, p.height)
         let step: CGFloat = 512
         let rounded = (need / step).rounded(.up) * step

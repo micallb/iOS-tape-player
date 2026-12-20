@@ -169,7 +169,7 @@ private struct CrateView: UIViewRepresentable {
     let dragging: Bool
     let unavailable: Set<UUID>
     @Environment(TapeLibrary.self) var library
-    @Environment(\.spindleEnvironment) var env
+    @Environment(\.stageLook) var env
 
     func makeCoordinator() -> CrateStage { stage }
 
@@ -240,9 +240,9 @@ final class CrateStage {
         buildCrate()
     }
 
-    /// The room's light and crate wood (only does anything when the room changed).
-    func setRoom(_ env: SpindleEnvironment) {
-        Objects3D.apply(env, to: scene)
+    /// The room's light and the crate's material (only does anything when they changed).
+    func setRoom(_ look: StageLook) {
+        Objects3D.apply(look, to: scene)
     }
 
     func attach(_ v: SCNView) {

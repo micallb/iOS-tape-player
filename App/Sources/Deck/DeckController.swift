@@ -765,6 +765,7 @@ final class DeckController {
     }
 
     private func persist() {
+        ListeningJournal.shared.flush()
         guard var t = tape.flatMap({ library.tape($0.id) }) else { return }
         t.wound = motion.x
         t.faceUp = faceUp
@@ -796,6 +797,8 @@ final class DeckController {
                 if positionInSide <= 0 { endCue() }
             } else if let b = backend, b.isPlaying {
                 setPositionInSide(b.position)
+                // Confirmed playback, for the listening journal (not cue/review, not runout).
+                if cue == 0, !runout, let tape { ListeningJournal.shared.note(dt, tape: tape) }
             } else {
                 setPositionInSide(positionInSide + dt * (cue == 1 ? 3 : 1))
             }

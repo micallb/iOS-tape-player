@@ -10,11 +10,21 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
     case analogStudio, midnightHiFi
     /// Photographed rooms: a real table seen from a chair, the room behind it.
     case sundayAfternoon, tokyoTapeWorkshop, bedroom96
+    /// Spindle Studio's curated rooms, photographed for portrait and landscape.
+    case japaneseElectronics, recordShop
+    /// Spindle Studio: a room made from the listener's own photograph (the one chosen in
+    /// Settings › Look; see PersonalRooms).
+    case personal
 
     /// A new install, and any stored value this version doesn't know.
     static let standard: SpindleEnvironment = .analogStudio
 
     var id: String { rawValue }
+
+    /// The rooms that come with Spindle, in the order Settings lists them (a personal room
+    /// is listed with the listener's own).
+    static let curated: [SpindleEnvironment] = [.analogStudio, .midnightHiFi, .sundayAfternoon, .tokyoTapeWorkshop,
+                                                .bedroom96, .japaneseElectronics, .recordShop]
 
     var name: String {
         switch self {
@@ -23,6 +33,9 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
         case .sundayAfternoon: "Sunday Afternoon"
         case .tokyoTapeWorkshop: "Tokyo Tape Workshop"
         case .bedroom96: "Bedroom ’96"
+        case .japaneseElectronics: "Japanese Electronics"
+        case .recordShop: "Record Shop"
+        case .personal: PersonalRooms.shared.active?.name ?? "Your room"
         }
     }
 
@@ -94,6 +107,38 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
                          inkFloor: 0.32, inkScale: 0.72,
                          plates: RoomPlates(name: "bedroom_96"),
                          topWash: Color(hex: 0xF6EEE2), washStrength: 0.6, washEnd: 0.32)
+        case .japaneseElectronics:
+            // A walnut desk in late daylight under a pale wall: ivory words, a soft dark
+            // wash at the top so the toolbar reads over the wall and the window.
+            TableSurface(texture: nil,
+                         base: Color(red: 0.36, green: 0.2, blue: 0.11),
+                         ink: Color(hex: 0xF6EFE3),
+                         isLight: false,
+                         chip: Color.black.opacity(0.32),
+                         chipEdge: Color(hex: 0xE2D3BF).opacity(0.22),
+                         row: Color.black.opacity(0.32),
+                         accent: Color(red: 0.86, green: 0.62, blue: 0.36),
+                         shadow: 0.48,
+                         inkFloor: 0.14, inkScale: 0.88,
+                         plates: RoomPlates(name: "japanese_electronics", sizes: RoomPlates.studioSizes),
+                         topWash: .black, washStrength: 0.55, washEnd: 0.3)
+        case .recordShop:
+            // A dark shop counter under tungsten lamps: warm ivory words; the room behind
+            // is already dark, so only a light wash.
+            TableSurface(texture: nil,
+                         base: Color(red: 0.24, green: 0.12, blue: 0.06),
+                         ink: Color(hex: 0xF7ECDB),
+                         isLight: false,
+                         chip: Color.black.opacity(0.36),
+                         chipEdge: Color(hex: 0xE6C9A2).opacity(0.22),
+                         row: Color.black.opacity(0.34),
+                         accent: Color(red: 0.95, green: 0.62, blue: 0.3),
+                         shadow: 0.55,
+                         inkFloor: 0.14, inkScale: 0.88,
+                         plates: RoomPlates(name: "record_shop", sizes: RoomPlates.studioSizes),
+                         topWash: .black, washStrength: 0.35, washEnd: 0.26)
+        case .personal:
+            PersonalRooms.shared.active?.surface ?? SpindleEnvironment.standard.surface
         }
     }
 
@@ -105,6 +150,9 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
         case .analogStudio: "crate_walnut"
         case .midnightHiFi, .tokyoTapeWorkshop: "crate_smoked_ash"
         case .sundayAfternoon, .bedroom96: "crate_walnut"
+        case .japaneseElectronics: "crate_pale_ash"
+        case .recordShop: "crate_dark_walnut"
+        case .personal: PersonalRooms.shared.active?.lightFrom.crateWood ?? SpindleEnvironment.standard.crateWood
         }
     }
 
@@ -152,6 +200,24 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
                           rim: 200, rimColor: UIColor(red: 0.97, green: 0.97, blue: 1, alpha: 1),
                           fill: 150, fillColor: UIColor(red: 1, green: 0.98, blue: 0.95, alpha: 1),
                           room: 0.92, clearPlastic: 0.88, keyFromRight: true)
+        // The Studio rooms (asset manifest): starting values to tune on the device.
+        case .japaneseElectronics:
+            // Neutral-warm daylight from the window on the left, a warm desk lamp as fill.
+            StageLighting(key: 810, keyColor: UIColor(red: 1, green: 0.95, blue: 0.88, alpha: 1),
+                          shadow: 0.42,
+                          rim: 210, rimColor: UIColor(red: 0.94, green: 0.95, blue: 1, alpha: 1),
+                          fill: 150, fillColor: UIColor(red: 1, green: 0.91, blue: 0.8, alpha: 1),
+                          room: 0.9)
+        case .recordShop:
+            // Tungsten lamps (about 3000 K) in a dark, soft room: a warm key from the lamp
+            // up to the left, a warm rim so dark machines keep their edges, a low fill.
+            StageLighting(key: 760, keyColor: UIColor(red: 1, green: 0.86, blue: 0.69, alpha: 1),
+                          shadow: 0.5,
+                          rim: 280, rimColor: UIColor(red: 1, green: 0.86, blue: 0.72, alpha: 1),
+                          fill: 115, fillColor: UIColor(red: 1, green: 0.88, blue: 0.75, alpha: 1),
+                          room: 0.84)
+        case .personal:
+            PersonalRooms.shared.active?.lightFrom.lighting ?? SpindleEnvironment.standard.lighting
         }
     }
 
@@ -161,8 +227,9 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
     /// lettering stays free to choose, and tapes already made are never changed.
     var newMixtapeShell: ShellStyle {
         switch self {
-        case .analogStudio, .sundayAfternoon, .bedroom96: return .clear
-        case .midnightHiFi, .tokyoTapeWorkshop: return .smoke
+        case .analogStudio, .sundayAfternoon, .bedroom96, .japaneseElectronics: return .clear
+        case .midnightHiFi, .tokyoTapeWorkshop, .recordShop: return .smoke
+        case .personal: return (PersonalRooms.shared.active?.lightFrom ?? .standard).newMixtapeShell
         }
     }
     var newMixtapeLabel: LabelStyle { .classic }
@@ -225,34 +292,97 @@ struct StageLighting {
     var keyFromRight = false
 }
 
-/// The three photographs of one room: the tall cover screen, an upright inner screen and
-/// a wide one (Skin, "<name>_cover", "_portrait", "_landscape"). The one whose shape is
-/// nearest the space it fills is used, aspect-filled from the top so the back edge of the
-/// table stays high and the table runs to the bottom.
+/// The photographs of one room, one per screen shape (Skin, "<name>_cover", "_portrait",
+/// "_landscape"), or one picture of the listener's own for every shape. The one whose
+/// shape is nearest the space it fills is used, aspect-filled from the top so the back
+/// edge of the table stays high and the table runs to the bottom.
 struct RoomPlates: Equatable {
     let name: String
+    /// The shapes photographed, with each picture's pixel size.
+    var sizes: [Shape: CGSize] = RoomPlates.standardSizes
+    /// A personal room's own picture (the same for every shape), and how it's framed.
+    var file: URL? = nil
+    var framing: [Shape: PlateFraming] = [:]
 
-    enum Shape: String, CaseIterable {
+    enum Shape: String, CaseIterable, Codable {
         case cover, portrait, landscape
-        /// The photograph's pixel size (asset-manifest.json).
-        var pixels: CGSize {
+
+        /// The proportions of the space each shape is for (cover screen, upright inner
+        /// screen, wide inner screen).
+        var aspect: CGSize {
             switch self {
             case .cover: CGSize(width: 1440, height: 3120)
             case .portrait: CGSize(width: 2100, height: 3000)
             case .landscape: CGSize(width: 3000, height: 2100)
             }
         }
-        /// The shape it is next to: what folding or unfolding is likely to need next.
-        var neighbour: Shape { self == .portrait ? .cover : .portrait }
+
+        var name: String {
+            switch self {
+            case .cover: "Closed (cover screen)"
+            case .portrait: "Open, upright"
+            case .landscape: "Open, wide"
+            }
+        }
     }
+
+    /// The free rooms' photographs (asset-manifest.json).
+    static let standardSizes: [Shape: CGSize] = [
+        .cover: CGSize(width: 1440, height: 3120),
+        .portrait: CGSize(width: 2100, height: 3000),
+        .landscape: CGSize(width: 3000, height: 2100),
+    ]
+    /// The Studio rooms: an upright and a wide plate (the cover screen uses the upright).
+    static let studioSizes: [Shape: CGSize] = [
+        .portrait: CGSize(width: 1024, height: 1536),
+        .landscape: CGSize(width: 1536, height: 1024),
+    ]
 
     func file(_ shape: Shape) -> String { "\(name)_\(shape.rawValue)" }
 
-    /// The plate nearest in shape to a space (by aspect ratio, compared as a ratio).
-    static func shape(for size: CGSize) -> Shape {
-        guard size.width > 0, size.height > 0 else { return .portrait }
+    func pixels(_ shape: Shape) -> CGSize { sizes[shape] ?? sizes.values.first ?? shape.aspect }
+
+    /// The plate nearest in shape to a space (by aspect ratio, compared as a ratio), from
+    /// the shapes this room has.
+    func shape(for size: CGSize) -> Shape {
+        let have = Shape.allCases.filter { sizes[$0] != nil }
+        guard size.width > 0, size.height > 0, !have.isEmpty else { return have.first ?? .portrait }
         let r = log(size.height / size.width)
-        return Shape.allCases.min { abs(log($0.pixels.height / $0.pixels.width) - r) < abs(log($1.pixels.height / $1.pixels.width) - r) } ?? .portrait
+        func d(_ s: Shape) -> CGFloat { abs(log(s.aspect.height / s.aspect.width) - r) }
+        return have.min { d($0) < d($1) } ?? .portrait
+    }
+
+    /// The shape it is next to: what folding or unfolding is likely to need next.
+    func neighbour(_ shape: Shape) -> Shape? {
+        let want: Shape = shape == .portrait ? .cover : .portrait
+        if sizes[want] != nil, want != shape { return want }
+        return Shape.allCases.first { $0 != shape && sizes[$0] != nil }
+    }
+}
+
+/// How a personal room's picture sits in one screen shape: how far it's zoomed in past
+/// filling the space, and which point of the picture is kept at the middle.
+struct PlateFraming: Codable, Equatable {
+    /// 1 fills the space exactly; up to 3.
+    var zoom: CGFloat = 1
+    /// The picture's point (fractions, top-left origin) aimed at the space's centre.
+    var focusX: CGFloat = 0.5
+    var focusY: CGFloat = 0.45
+
+    static let standard = PlateFraming()
+
+    /// Where to draw a picture of `image` size so it fills `space` at this framing: never
+    /// leaving a gap at any edge.
+    func rect(image: CGSize, in space: CGSize) -> CGRect {
+        guard image.width > 0, image.height > 0 else { return CGRect(origin: .zero, size: space) }
+        let z = min(3, max(1, zoom))
+        let k = max(space.width / image.width, space.height / image.height) * z
+        let w = image.width * k, h = image.height * k
+        var x = space.width / 2 - min(1, max(0, focusX)) * w
+        var y = space.height / 2 - min(1, max(0, focusY)) * h
+        x = min(0, max(space.width - w, x))
+        y = min(0, max(space.height - h, y))
+        return CGRect(x: x, y: y, width: w, height: h)
     }
 }
 
@@ -286,6 +416,7 @@ extension View {
     func onTable(_ env: SpindleEnvironment) -> some View {
         environment(\.spindleEnvironment, env)
             .environment(\.tableSurface, env.surface)
+            .environment(\.stageLook, StudioLook.shared.stage(for: env))
     }
 
     /// Back on the dark felt (for sheets over the table).
@@ -313,14 +444,9 @@ extension ShapeStyle where Self == TableInk {
 // MARK: - 3D
 
 extension Objects3D {
-    /// Cached crate wood per room (decoded once).
-    @MainActor private static var woods: [SpindleEnvironment: UIImage] = [:]
-
+    /// The room's own crate wood.
     @MainActor static func crateWood(for env: SpindleEnvironment) -> UIImage {
-        if let w = woods[env] { return w }
-        let w = Skin.image(env.crateWood) ?? woodImage
-        woods[env] = w
-        return w
+        crateTexture(env.crateWood)
     }
 
     static let woodMaterialName = "spindle.wood"
@@ -328,47 +454,8 @@ extension Objects3D {
     /// The room's level for clear plastic made from now on (set by apply).
     static var clearPlasticLevel: CGFloat = SpindleEnvironment.standard.lighting.clearPlastic
 
-    /// Light a stage built by baseScene for a room, and give its crate the room's wood.
-    /// Only does anything when the room changed, so it's free to call on every update.
+    /// Light a stage built by baseScene for a room as it comes (no Studio adjustments).
     @MainActor static func apply(_ env: SpindleEnvironment, to scene: SCNScene?) {
-        clearPlasticLevel = env.lighting.clearPlastic
-        guard let scene else { return }
-        let tag = "spindle.env." + env.rawValue
-        let root = scene.rootNode
-        guard root.name != tag else { return }
-        root.name = tag
-        let l = env.lighting
-        scene.lightingEnvironment.intensity = l.room
-        if let key = root.childNode(withName: "spindle.key", recursively: false)?.light {
-            key.intensity = l.key
-            key.color = l.keyColor
-            key.shadowColor = UIColor(white: 0, alpha: l.shadow)
-        }
-        if let rim = root.childNode(withName: "spindle.rim", recursively: false)?.light {
-            rim.intensity = l.rim
-            rim.color = l.rimColor
-        }
-        // Mirror the key (and the rim behind) for a room lit from the right.
-        let side: Float = l.keyFromRight ? -1 : 1
-        if let keyNode = root.childNode(withName: "spindle.key", recursively: false) {
-            keyNode.position = SCNVector3(-180 * side, 420, 260)
-            keyNode.look(at: SCNVector3Zero)
-        }
-        if let rimNode = root.childNode(withName: "spindle.rim", recursively: false) {
-            rimNode.position = SCNVector3(220 * side, 160, -260)
-            rimNode.look(at: SCNVector3Zero)
-        }
-        if let fill = root.childNode(withName: "spindle.fill", recursively: false)?.light {
-            fill.intensity = l.fill
-            fill.color = l.fillColor
-        }
-        let wood = crateWood(for: env)
-        let clear = UIColor(white: l.clearPlastic, alpha: 1)
-        root.enumerateHierarchy { node, _ in
-            for m in node.geometry?.materials ?? [] {
-                if m.name == woodMaterialName { m.diffuse.contents = wood }
-                if m.name == clearMaterialName { m.multiply.contents = clear }
-            }
-        }
+        apply(StageLook.plain(env), to: scene)
     }
 }

@@ -143,6 +143,30 @@ struct PlayerMechanics {
         "es88": PlayerMechanics(door: [0.102, 0.118, 0.32, 0.724], hinge: .bottom, angle: 35, carry: .door,
                                 keys: [.rewind, .play, .fastForward, .stop, .pause],
                                 eject: [0.022, 0.54, 0.076, 0.084], depth: 0.75, damped: true, backing: "bay_hifi"),
+
+        // Spindle Studio. Measured on the supplied plates (scripts/studio_assets.py), the
+        // keys being the ones printed on each face, in their printed order.
+        // S-85: the whole brushed upper panel is the holder, the tape standing upright in
+        // it; hung from its left edge (the latch side is the right). Keys stay on the base.
+        "s85": PlayerMechanics(door: [0.05509, 0.0027, 0.89605, 0.81431], hinge: .left, angle: 70, carry: .door,
+                               keys: [.play, .stop, .rewind, .fastForward],
+                               spots: [[0.06653, 0.87914, 0.22037, 0.08643], [0.29834, 0.87914, 0.21414, 0.08643],
+                                       [0.51871, 0.87914, 0.2183, 0.08643], [0.7422, 0.87914, 0.19751, 0.08643]],
+                               spotSide: .front, depth: 0.27),
+        // D-82: the hinge knuckles show along the holder's bottom edge; a damped
+        // front-loading holder. Keys left to right as printed: REW PLAY FF STOP.
+        "d82": PlayerMechanics(door: [0.12538, 0.0679, 0.43193, 0.59105], hinge: .bottom, angle: 33, carry: .door,
+                               keys: [.rewind, .play, .fastForward, .stop],
+                               spots: [[0.14278, 0.71759, 0.09877, 0.15895], [0.24411, 0.71759, 0.09621, 0.15895],
+                                       [0.34442, 0.71759, 0.09672, 0.15895], [0.44319, 0.71759, 0.09621, 0.15895]],
+                               spotSide: .front, depth: 0.6, damped: true, backing: "bay_hifi"),
+        // T-94: the clear inner lid tips forward from its bottom edge, opened by the latch
+        // at the top centre; the tape stays in its well. PLAY STOP REW FF on the base.
+        "t94": PlayerMechanics(door: [0.1355, 0.13355, 0.72839, 0.60375], hinge: .bottom, angle: 70, carry: .transport,
+                               keys: [.play, .stop, .rewind, .fastForward],
+                               spots: [[0.21398, 0.79801, 0.13121, 0.16004], [0.36726, 0.79801, 0.12324, 0.16004],
+                                       [0.5138, 0.79801, 0.12262, 0.16004], [0.6591, 0.79801, 0.12998, 0.16004]],
+                               spotSide: .front, eject: [0.44022, 0.0011, 0.11833, 0.04636], depth: 0.3),
     ]
 }
 

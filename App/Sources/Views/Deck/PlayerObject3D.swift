@@ -1426,7 +1426,7 @@ struct PlayerStage: UIViewRepresentable {
     /// The deck, whose reels turn the loaded tape's and whose counter and levels the
     /// face's instruments show.
     var deck: DeckController? = nil
-    @Environment(\.spindleEnvironment) private var env
+    @Environment(\.stageLook) private var env
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 

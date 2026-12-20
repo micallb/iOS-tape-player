@@ -75,12 +75,27 @@ final class AppSettings {
     /// While playing, never lock: dim to black instead, and wake to the player on a tap.
     var pocketMode = false
     var playerID: String = PlayerModel.defaultID
-    var player: PlayerModel { PlayerModel.find(playerID) }
+    /// The player as used: the saved one, or, if it's a Studio player and Studio is
+    /// definitely not unlocked, the last free one (the Studio choice stays saved).
+    var player: PlayerModel {
+        let m = PlayerModel.find(playerID)
+        if Studio.shared.keeps(m.studioItem) { return m }
+        return PlayerModel.find(d.string(forKey: "lastFreePlayerID") ?? PlayerModel.defaultID)
+    }
     var volume: Double = 0.85
     var crateStyle: CrateStyle = .topDown
     var playerStyle: PlayerStyle = .flat
     /// The room everything is set in (Settings › Look). Stored by its stable name.
     var environment: SpindleEnvironment = .standard
+    /// The room as drawn: the saved choice, unless it's a Studio room and Studio is
+    /// definitely not unlocked (or a personal room that's gone), when it's the standard
+    /// room. The saved choice is never overwritten by this.
+    var activeEnvironment: SpindleEnvironment {
+        let e = environment
+        guard Studio.shared.keeps(e.studioItem) else { return .standard }
+        if e == .personal, PersonalRooms.shared.active == nil { return .standard }
+        return e
+    }
     var versions: VersionPreference = .explicit
 
     private let d = UserDefaults.standard
@@ -118,6 +133,10 @@ final class AppSettings {
         // version doesn't know: the standard room.
         environment = d.string(forKey: "environment").flatMap(SpindleEnvironment.init(rawValue:)) ?? .standard
         if let v = d.string(forKey: "versions").flatMap(VersionPreference.init(rawValue:)) { versions = v }
+        // The Studio look (crate material, lighting) and personal rooms, from the same
+        // defaults (so a restored backup brings them back).
+        StudioLook.shared.reload()
+        PersonalRooms.shared.reload()
         // 1.2: hiss and wow & flutter became opt-in. Reset the old non-zero defaults once.
         if !d.bool(forKey: "cleanByDefault") {
             hiss = 0
@@ -134,6 +153,7 @@ final class AppSettings {
         d.set(layoutMode.rawValue, forKey: "layoutMode")
         d.set(autoReverse.rawValue, forKey: "autoReverse")
         d.set(playerID, forKey: "playerID")
+        if !PlayerModel.find(playerID).isStudio { d.set(playerID, forKey: "lastFreePlayerID") }
         d.set(foldToPlay, forKey: "foldToPlay")
         d.set(unfoldToPause, forKey: "unfoldToPause")
         d.set(hiss, forKey: "hiss")

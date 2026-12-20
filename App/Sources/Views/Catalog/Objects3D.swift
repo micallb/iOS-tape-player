@@ -69,7 +69,7 @@ struct ObjectStage: UIViewRepresentable {
     let deck: DeckController
     var mode: ExploreMode = .packed
     var onTap: (String) -> Void = { _ in }
-    @Environment(\.spindleEnvironment) private var env
+    @Environment(\.stageLook) private var env
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 

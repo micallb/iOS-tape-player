@@ -40,8 +40,10 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Environment", selection: $s.environment) {
-                        ForEach(SpindleEnvironment.allCases) { Text($0.name).tag($0) }
+                    NavigationLink {
+                        RoomPicker()
+                    } label: {
+                        LabeledContent("Room", value: settings.activeEnvironment.name)
                     }
                     Picker("Tape crate", selection: $s.crateStyle) {
                         ForEach(CrateStyle.allCases) { Text($0.name).tag($0) }
@@ -52,7 +54,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Look")
                 } footer: {
-                    Text("The environment is the table, light and crate wood around the player, and how a new mixtape is dressed; tapes you've made keep their look. Top-down looks into the crate from above, spines up, mostly flat. 3D gives solid cases to flick through and a solid machine to turn round, zoom into and press. Players without a photographed face are always 2D.")
+                    Text("The room is the table, light and crate wood around the player, and how a new mixtape is dressed; tapes you've made keep their look. Top-down looks into the crate from above, spines up, mostly flat. 3D gives solid cases to flick through and a solid machine to turn round, zoom into and press. Players without a photographed face are always 2D.")
                 }
 
                 Section {
@@ -105,9 +107,25 @@ struct SettingsView: View {
                     Text("Applied to imported audio files. Songs from the music library are played by iOS itself, so they sound clean.")
                 }
 
+                StudioSettingsSection()
+
                 BackupSection()
 
                 TipJarSection()
+
+                #if SPINDLE_STUDIO_PHONE_TEST
+                Section {
+                    NavigationLink {
+                        StudioTestingView()
+                    } label: {
+                        Label("Studio Testing", systemImage: "testtube.2")
+                    }
+                } header: {
+                    Text("Developer · test build")
+                } footer: {
+                    Text("Only in the Studio phone-test build: switch Studio access without a purchase.")
+                }
+                #endif
 
                 Section("About") {
                     LabeledContent("Version", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
@@ -203,35 +221,19 @@ struct PlayerPicker: View {
 
     var body: some View {
         List {
+            Section {
+                ForEach(PlayerModel.studio) { m in
+                    row(m)
+                }
+            } header: {
+                Text("Spindle Studio")
+            } footer: {
+                Text("Original designs with their own doors, keys and meters, working like every other deck.")
+            }
             ForEach(PlayerFamily.allCases, id: \.self) { family in
                 Section(family.name) {
-                    ForEach(PlayerModel.all.filter { $0.family == family }) { m in
-                        HStack(spacing: 10) {
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.3)) { settings.playerID = m.id }
-                                settings.save()
-                            } label: {
-                                HStack(spacing: 14) {
-                                    PlayerSwatch(model: m).frame(width: 72, height: 52)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text("\(m.name)  ·  \(String(m.year))").font(.body.weight(.semibold)).foregroundStyle(.primary)
-                                        Text(features(m)).font(.caption2).foregroundStyle(.tertiary)
-                                    }
-                                    Spacer()
-                                    if settings.playerID == m.id {
-                                        Image(systemName: "checkmark").foregroundStyle(.tint)
-                                    }
-                                }
-                                .padding(.vertical, 4)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.borderless)
-                            Button { looking = m } label: {
-                                Image(systemName: "rotate.3d").font(.title3)
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Look at the \(m.name) in 3D")
-                        }
+                    ForEach(PlayerModel.free.filter { $0.family == family }) { m in
+                        row(m)
                     }
                 }
             }
@@ -245,6 +247,38 @@ struct PlayerPicker: View {
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $looking) { m in
             PlayerObjectViewer(model: m)
+        }
+    }
+
+    private func row(_ m: PlayerModel) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                Studio.shared.gate(m.studioItem) {
+                    withAnimation(.easeInOut(duration: 0.3)) { settings.playerID = m.id }
+                    settings.save()
+                }
+            } label: {
+                HStack(spacing: 14) {
+                    PlayerSwatch(model: m).frame(width: 72, height: 52)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(m.name)  ·  \(String(m.year))").font(.body.weight(.semibold)).foregroundStyle(.primary)
+                        Text(features(m)).font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    Spacer()
+                    if !Studio.shared.allows(m.studioItem) { StudioMark() }
+                    if settings.player.id == m.id {
+                        Image(systemName: "checkmark").foregroundStyle(.tint)
+                    }
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            Button { looking = m } label: {
+                Image(systemName: "rotate.3d").font(.title3)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Look at the \(m.name) in 3D")
         }
     }
 
