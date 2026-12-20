@@ -84,8 +84,13 @@ final class SoundFX {
         return p
     }
 
+    /// Key clunks and clicks are for someone looking at the deck. In the background (a
+    /// headphone or Lock Screen press, AirPods taken out, the end of a side) they would
+    /// come out of nowhere, so they only sound while Spindle is on screen.
+    private var onScreen: Bool { UIApplication.shared.applicationState == .active }
+
     func play(_ e: Effect, gain: Float = 1) {
-        guard volume > 0, !muted.contains(e.rawValue), let pool = pools[e], !pool.isEmpty else { return }
+        guard onScreen, volume > 0, !muted.contains(e.rawValue), let pool = pools[e], !pool.isEmpty else { return }
         let i = (next[e] ?? 0) % pool.count
         next[e] = i + 1
         let p = pool[i]
@@ -111,7 +116,7 @@ final class SoundFX {
     }
 
     func startWind(speed: Float = 1) {
-        guard let wind, !muted.contains("wind_loop") else { return }
+        guard onScreen, let wind, !muted.contains("wind_loop") else { return }
         wind.rate = 0.9 + 0.2 * speed
         fade(wind, to: volume * 0.55, duration: 0.25)
     }
@@ -131,6 +136,18 @@ final class SoundFX {
     func stopMotor() {
         guard let motor else { return }
         fade(motor, to: 0, duration: 0.2)
+    }
+
+    /// Every sound stopped at once, no fades (fades need the run loop, which stops when
+    /// the app is suspended): before the audio session is handed back to other apps.
+    func silence() {
+        for t in fadeTimers.values { t.invalidate() }
+        fadeTimers = [:]
+        for p in [wind, motor, hissLoop].compactMap({ $0 }) {
+            p.volume = 0
+            if p.isPlaying { p.pause() }
+        }
+        for pool in pools.values { for p in pool where p.isPlaying { p.stop() } }
     }
 
     private func fade(_ p: AVAudioPlayer, to target: Float, duration: TimeInterval) {

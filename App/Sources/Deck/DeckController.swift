@@ -59,6 +59,8 @@ final class DeckController {
     @ObservationIgnored private var link: CADisplayLink?
     @ObservationIgnored private var proxy: DisplayLinkProxy?
     @ObservationIgnored private var bgTimer: Timer?
+    /// Paused by a call or another app taking the audio, to carry on when it's over.
+    @ObservationIgnored private var pausedBySystem = false
     @ObservationIgnored private var lastTick: CFTimeInterval = 0
     @ObservationIgnored private var clock: Double = 0
     @ObservationIgnored private var windSpeed: Double = 0
@@ -81,7 +83,8 @@ final class DeckController {
         self.library = library
         self.settings = settings
         applySettings()
-        setSession(exclusive: false)
+        // The category only: the session is made active when something plays, not at launch.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
         let proxy = DisplayLinkProxy { [weak self] link in self?.tick(link.targetTimestamp) }
         let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.step(_:)))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
@@ -112,6 +115,7 @@ final class DeckController {
         } else {
             radio.turnOff()
             updateNowPlaying()
+            settleInBackground()
         }
     }
 
@@ -245,12 +249,16 @@ final class DeckController {
         toggleDoor()
     }
 
-    func togglePause() {
+    /// `quietly`: paused by the system (a call, headphones pulled), not by a finger, so
+    /// no key sound or buzz.
+    func togglePause(quietly: Bool = false) {
         wake()
-        guard transport == .playing else { fx.play(.click); return }
+        guard transport == .playing else { if !quietly { fx.play(.click) }; return }
         isPaused.toggle()
-        fx.play(.pause)
-        haptics.tap()
+        if !quietly {
+            fx.play(.pause)
+            haptics.tap()
+        }
         if isPaused {
             backend?.pause()
             backend?.setHiss(0)
@@ -258,7 +266,9 @@ final class DeckController {
             persist()
             updateNowPlaying()
             updateIdleTimer()
+            settleInBackground()
         } else {
+            pausedBySystem = false
             startTape()
         }
     }
@@ -641,6 +651,7 @@ final class DeckController {
         fx.startMotor(level: Float(settings.hiss))
         updateNowPlaying()
         updateIdleTimer()
+        runBackgroundClock()
     }
 
     /// Stop every motor and release every key.
@@ -657,9 +668,11 @@ final class DeckController {
         windTarget = nil
         windSpeed = 0
         playAfterWind = false
+        pausedBySystem = false
         persist()
         updateNowPlaying()
         updateIdleTimer()
+        settleInBackground()
     }
 
     private func externalStop() {
@@ -690,6 +703,7 @@ final class DeckController {
         haptics.latch()
         haptics.startRumble(intensity: 0.22)
         updateNowPlaying()
+        runBackgroundClock()
     }
 
     private func endWind() {
@@ -995,32 +1009,78 @@ final class DeckController {
     private func observeSystem() {
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            guard let self,
-                  let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                  AVAudioSession.InterruptionType(rawValue: raw) == .began, self.isRunning else { return }
-            self.togglePause()
+            guard let self, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            switch type {
+            case .began:
+                // A call or another app took the audio: pause quietly, to carry on after.
+                guard self.isRunning else { return }
+                self.togglePause(quietly: true)
+                self.pausedBySystem = true
+            case .ended:
+                let opts = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt)
+                    .map(AVAudioSession.InterruptionOptions.init(rawValue:)) ?? []
+                if self.pausedBySystem, opts.contains(.shouldResume), self.transport == .playing, self.isPaused {
+                    self.togglePause(quietly: true)
+                }
+                self.pausedBySystem = false
+            @unknown default:
+                break
+            }
         })
         observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             guard let self,
                   let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
                   AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable, self.isRunning else { return }
-            self.togglePause() // headphones pulled: pause, like a real player's jack switch
+            // Headphones pulled: pause, like a real player's jack switch, without a key
+            // sound out of the speaker the music just left.
+            self.togglePause(quietly: true)
         })
         observers.append(nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             self.persist()
-            self.bgTimer?.invalidate()
-            let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
-                self?.tick(CACurrentMediaTime())
-            }
-            RunLoop.main.add(t, forMode: .common)
-            self.bgTimer = t
+            // Keys still held on screen can't be let go once the app is gone.
+            if self.cue != 0 { self.endCue() }
+            self.runBackgroundClock()
+            self.settleInBackground()
         })
         observers.append(nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             self?.bgTimer?.invalidate()
             self?.bgTimer = nil
             self?.wake()
         })
+    }
+
+    /// The deck's clock while the app is in the background (the display link stops
+    /// there): only while a tape is actually playing or winding, never while stopped
+    /// or paused.
+    private func runBackgroundClock() {
+        guard UIApplication.shared.applicationState == .background, bgTimer == nil,
+              isRunning || transport == .fastForward || transport == .rewind else { return }
+        let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.tick(CACurrentMediaTime())
+            if !self.isRunning, self.transport != .fastForward, self.transport != .rewind {
+                self.settleInBackground()
+            }
+        }
+        t.tolerance = 0.1
+        RunLoop.main.add(t, forMode: .common)
+        bgTimer = t
+    }
+
+    /// In the background with nothing playing: stop the clock and every sound, let the
+    /// audio hardware go, and hand the audio back to other apps, so a stopped or paused
+    /// Spindle does no work and makes no sound until it's played again.
+    private func settleInBackground() {
+        guard UIApplication.shared.applicationState == .background,
+              !isRunning, transport != .fastForward, transport != .rewind, !radio.isOn else { return }
+        bgTimer?.invalidate()
+        bgTimer = nil
+        haptics.stopRumble()
+        fx.silence()
+        backend?.sleep()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private func setupRemoteCommands() {

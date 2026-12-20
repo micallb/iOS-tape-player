@@ -236,6 +236,8 @@ actor Waveforms {
     func peaks(for url: URL) async -> [Float] {
         if let hit = cache[url.path] { return hit }
         let result = await Task.detached(priority: .utility) { Self.read(url) }.value
+        // A few hundred bytes a song; forget them all if a long session piles them up.
+        if cache.count > 300 { cache.removeAll() }
         cache[url.path] = result
         return result
     }

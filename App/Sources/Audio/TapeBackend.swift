@@ -28,4 +28,11 @@ protocol TapeBackend: AnyObject {
     /// Called every frame by the deck.
     func tick()
     func unload()
+    /// Nothing is meant to sound: let the audio hardware go now (in the background the
+    /// deck's frame clock stops, so the backend can't wait to notice by itself).
+    func sleep()
+}
+
+extension TapeBackend {
+    func sleep() {}
 }
