@@ -53,4 +53,6 @@ run_on() {
 
 DUO_TESTS="testCountsAnalogStudio testCountsMidnightHiFi testSwipeTapLoadAnalogStudio testSwipeTapLoadMidnightHiFi testRotationAndRelaunch testOffline testTwoDRackUnchanged"
 run_on iphone-duo "${ONLY:-$DUO_TESTS}" "Duo" "Fold"
+# A bigger portrait screen in the studio layout, about the opened Duo's inner screen.
+run_on ipad-mini "testCountsAnalogStudio testSwipeTapLoadMidnightHiFi testRotationAndRelaunch" "^iPad mini"
 run_on iphone-cover "testCoverSheetCrateUnchanged" "^iPhone 1[7-9] Pro Max$" "Pro Max"

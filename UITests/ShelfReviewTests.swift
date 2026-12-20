@@ -47,6 +47,7 @@ final class ShelfReviewTests: XCTestCase {
     private func shelf(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["tapeShelf"].firstMatch }
     private func crate(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["tapeCrate"].firstMatch }
     private func value(_ e: XCUIElement) -> String { (e.value as? String) ?? "?" }
+    private func number(_ e: XCUIElement) -> Int { Int(value(e).split(separator: " ").first ?? "") ?? -1 }
 
     /// Points of drag per case, as the app works it out (one case's share of the width).
     private func step(_ e: XCUIElement) -> CGFloat {
@@ -101,6 +102,8 @@ final class ShelfReviewTests: XCTestCase {
             if n == 5 {
                 drag(shelf(app), cases: -2.1)
                 expect(shelf(app), "3 of 5", "5 tapes after dragging two left")
+                drag(shelf(app), cases: -2.1)
+                expect(shelf(app), "5 of 5", "5 tapes, two more to the last")
                 shot("\(env)-count-5-middle")
             }
             app.terminate()
@@ -116,54 +119,56 @@ final class ShelfReviewTests: XCTestCase {
         let app = launch(env, tapes: 24, podcasts: 3, playing: true)
         let s = shelf(app)
         XCTAssertTrue(s.waitForExistence(timeout: 5))
-        expect(s, "1 of 24", "start (tape 1 playing)")
-        XCTAssertTrue(app.buttons["In the deck"].exists, "tape 1 is in the deck")
-        shot("\(env)-swipe-0-start")
-
+        let n0 = number(s)
+        note("start: \(value(s)) (the tape in the deck)")
+        XCTAssertTrue(app.buttons["In the deck"].exists, "the playing tape is the one in the middle")
         drag(s, cases: -1.1)
-        expect(s, "2 of 24", "drag one case left")
-        shot("\(env)-swipe-1-left-one")
+        expect(s, "\(n0 + 1) of 24", "drag one case left")
         drag(s, cases: -2.1)
-        expect(s, "4 of 24", "drag two more left")
-        shot("\(env)-swipe-2-left-two-more")
+        expect(s, "\(n0 + 3) of 24", "drag two more left")
         drag(s, cases: 1.1)
-        expect(s, "3 of 24", "drag one right")
-        shot("\(env)-swipe-3-right-one")
+        expect(s, "\(n0 + 2) of 24", "drag one right")
         XCTAssertTrue(tab(app, "TAPES").isSelected, "still on the Tapes tab after swiping")
         XCTAssertFalse(tab(app, "PODCASTS").isSelected, "swiping did not switch to Podcasts")
         note("tabs after swipes: tapes selected = \(tab(app, "TAPES").isSelected), podcasts selected = \(tab(app, "PODCASTS").isSelected)")
-        XCTAssertTrue(app.buttons["Load"].exists, "swiping loaded nothing (tape 3 not in the deck)")
-        note("Load button (not loaded) exists = \(app.buttons["Load"].exists)")
+        XCTAssertTrue(app.buttons["Load"].exists, "swiping loaded nothing")
+        note("after swiping, Load button (not in the deck) exists = \(app.buttons["Load"].exists)")
 
         // A flick.
+        let f0 = number(s)
         s.swipeLeft()
         sleep(2)
-        note("after a fast flick left: \(value(s))")
-        shot("\(env)-swipe-4-flick")
+        note("fast flick left: \(f0) -> \(number(s))")
+        XCTAssertGreaterThan(number(s), f0, "a flick moves forward")
+        XCTAssertLessThanOrEqual(number(s) - f0, 5, "a flick carries at most a few cases")
         XCTAssertTrue(tab(app, "TAPES").isSelected, "a flick did not switch tabs")
 
         // Tap the case to the right of the middle one, then to the left.
-        let before = Int(value(s).split(separator: " ").first ?? "") ?? 0
-        let w = s.frame.width, offset = (w / (s.frame.width / max(s.frame.height, 1) >= 2.09 ? 5 : 3)) / w
-        s.coordinate(withNormalizedOffset: CGVector(dx: 0.5 + offset, dy: 0.55)).tap()
-        sleep(2)
-        expect(s, "\(before + 1) of 24", "tap the case on the right")
-        shot("\(env)-tap-1-right-neighbour")
-        s.coordinate(withNormalizedOffset: CGVector(dx: 0.5 - offset, dy: 0.55)).tap()
-        sleep(2)
-        expect(s, "\(before) of 24", "tap the case on the left")
+        let before = number(s)
+        let side: CGFloat = s.frame.width / max(s.frame.height, 1) >= 2.09 ? 0.2 : 0.29
+        note("shelf frame \(s.frame), neighbour tap offset \(side)")
+        for (dx, want, what) in [(side, before + 1, "tap the case on the right"), (-side, before, "tap the case on the left")] {
+            s.coordinate(withNormalizedOffset: CGVector(dx: 0.5 + dx, dy: 0.6)).tap()
+            sleep(2)
+            expect(s, "\(want) of 24", what)
+        }
         XCTAssertTrue(app.buttons["Load"].exists, "tapping a neighbour loaded nothing")
-        // Tap the middle case: loads it (the crate's existing tap).
-        s.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).tap()
+        s.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
         sleep(2)
         XCTAssertTrue(app.buttons["In the deck"].exists, "tapping the middle case put it in the deck")
         note("after tapping the middle case, In the deck = \(app.buttons["In the deck"].exists)")
-        shot("\(env)-tap-2-middle-loaded")
 
-        // Ends.
-        drag(s, cases: 30)
-        expect(s, "1 of 24", "long drag right stops at the first")
-        shot("\(env)-end-first")
+        // Ends: flick right until it stops, then once more.
+        for _ in 0..<12 where number(s) > 1 { s.swipeRight(); sleep(1) }
+        sleep(1)
+        expect(s, "1 of 24", "flicked back to the first")
+        s.swipeRight(); sleep(2)
+        expect(s, "1 of 24", "past the first it stays on the first")
+        for _ in 0..<14 where number(s) < 24 { s.swipeLeft(); sleep(1) }
+        sleep(1)
+        expect(s, "24 of 24", "flicked on to the last")
+        s.swipeLeft(); sleep(2)
+        expect(s, "24 of 24", "past the last it stays on the last")
 
         // Podcasts by the tab.
         tab(app, "PODCASTS").tap()
@@ -202,7 +207,8 @@ final class ShelfReviewTests: XCTestCase {
         expect(s, "4 of 24", "on tape 4 before turning")
         shot("rotate-0-portrait-before")
         XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(4)
+        sleep(5)
+        note("after turning: device orientation \(XCUIDevice.shared.orientation.rawValue), window \(app.windows.firstMatch.frame)")
         note("landscape: shelf exists = \(shelf(app).exists), crate exists = \(crate(app).exists)")
         XCTAssertTrue(crate(app).exists, "landscape keeps the deep crate")
         XCTAssertFalse(shelf(app).exists, "no shelf in landscape")

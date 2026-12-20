@@ -145,9 +145,13 @@ struct TapeCrate: View {
                 if onShelf {
                     guard axis == .horizontal else { return }
                     dragging = false
-                    // Dragging left brings the cases on the right to the middle.
-                    let predicted = -v.predictedEndTranslation.width / step
-                    let target = min(max(i + Int(predicted.rounded()), 0), count - 1)
+                    // Dragging left brings the cases on the right to the middle. Let go
+                    // still, it lands on the case under your finger; flicked, it carries on
+                    // a little way (never more than a few cases).
+                    let moved = -v.translation.width / step
+                    let fling = abs(v.velocity.width) > 350
+                        ? max(-4, min(4, -(v.predictedEndTranslation.width - v.translation.width) / step * 0.6)) : 0
+                    let target = min(max(i + Int((moved + fling).rounded()), 0), count - 1)
                     land(on: target)
                     return
                 }
