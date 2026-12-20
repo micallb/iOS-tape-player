@@ -31,7 +31,23 @@ its assets and manifest are kept in
 | Studio players S-85, D-82, T-94 (`isStudio`), picker section with locks; mechanics entries (door, hinge, keys as printed, spots, T-94 latch = eject); `settings.player` falls back to the last free player | `PlayerModel.swift`, `PlayerMechanics.swift`, `SettingsView.swift` |
 | Listening journal (confirmed playback only, flushed every 30 s / on persist, 400-day cap, clear) + view | `ListeningJournal.swift`, hook in `DeckController.tick`/`persist` |
 
-## Remaining, in order
+## Update (December 20, 2026, second session)
+
+Branch `claude/project-thread-x3zhc6`, built on this one. Still **uncompiled** (no Mac or
+Swift toolchain in the session), but read through twice for build errors. Done since:
+
+- Step 1, as far as possible without a compiler: about 15 fixes (Slider init, a captured
+  var in a Sendable closure, an ImageIO import, personal-room framing offset, the stage
+  look in every sheet, a safe StoreKitError match, `LabelDesign.forStyle` exhaustive).
+- Step 2: the cassette families, in `Studio/StudioCassettes.swift` (+ Tape, CassetteView,
+  TapeEditor, CatalogView, JCardTracklist, Imagine).
+- Step 3: the exports, in `Studio/StudioExports.swift`, from a tape's menu › Export.
+- Step 4: `docs/STUDIO.md`, `docs/STUDIO_TESTING.md`, the privacy note in `APP_STORE.md`.
+
+What's left: the first real compile (it is the phone-test workflow, or Build IPA), fixing
+what it finds, then MB's phone test.
+
+## Remaining, in order (as written before the update)
 
 1. **Compile and fix.** Likely trouble spots: `Studio` (non-isolated class calling
    `@MainActor` provider), `StudioUpsellView` button styles, `RoomPlateView` ForEach
