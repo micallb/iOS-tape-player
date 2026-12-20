@@ -141,10 +141,11 @@ struct SettingsView: View {
                     } label: {
                         Label("Studio Testing", systemImage: "testtube.2")
                     }
+                    DemoTapesRow()
                 } header: {
                     Text("Developer · test build")
                 } footer: {
-                    Text("Only in the Studio phone-test build: switch Studio access without a purchase.")
+                    Text("Only in the Studio phone-test build: switch Studio access without a purchase, or swap your tapes for the demo tapes (19 mixtapes, no copyrighted songs).")
                 }
                 #endif
 

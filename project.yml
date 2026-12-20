@@ -42,6 +42,10 @@ targets:
       configs:
         StudioPhoneTest:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) SPINDLE_STUDIO_PHONE_TEST
+        # The demo tapes for Settings › Developer › Load demo tapes, which only the
+        # phone-test build has: keep the file out of Release (and so the App Store).
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: DemoTapes.zip
     preBuildScripts:
       - name: Studio test switch only in StudioPhoneTest
         basedOnDependencyAnalysis: false

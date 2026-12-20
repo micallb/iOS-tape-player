@@ -12,6 +12,7 @@ for older builds, scripts/zip_backup_to_aar.py rewrites it as an Apple Archive.
 No defaults.plist: restoring it leaves the listener's settings as they are.
 
 Usage: python3 scripts/make_demo_backup.py OUT.spindlebackup
+       python3 scripts/make_demo_backup.py --no-music App/Resources/DemoTapes.zip   (the copy built into the app)
 Needs Pillow for the cover art.
 """
 import datetime
@@ -186,7 +187,7 @@ def tape(m, now, i, files, cover):
     return t
 
 
-def main(out):
+def main(out, with_music=True):
     data = json.load(open(os.path.join(ROOT, "scripts", "demo_backup_mixtapes.json"), encoding="utf-8"))
     now = datetime.datetime(2026, 12, 20, 12, 0, tzinfo=datetime.timezone.utc)
     files = [f + ".m4a" for f, _ in DEMO]
@@ -213,7 +214,9 @@ def main(out):
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json", json.dumps(manifest))
         z.writestr("library.json", json.dumps({"tapes": tapes, "looseTracks": loose}, ensure_ascii=False))
-        for name, path in music.items():
+        # The app's own copy leaves the songs out: they are already in the app
+        # (App/Resources/Demo) and Settings › Developer › Load demo tapes adds them.
+        for name, path in (music.items() if with_music else []):
             z.write(path, "Music/" + name, compress_type=zipfile.ZIP_STORED)
         for name, blob in artwork.items():
             z.writestr("Artwork/" + name, blob, compress_type=zipfile.ZIP_STORED)
@@ -221,4 +224,5 @@ def main(out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "Spindle Demo Tapes.spindlebackup")
+    args = [a for a in sys.argv[1:] if a != "--no-music"]
+    main(args[0] if args else "Spindle Demo Tapes.spindlebackup", with_music="--no-music" not in sys.argv)

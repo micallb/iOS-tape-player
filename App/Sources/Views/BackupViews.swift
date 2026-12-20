@@ -183,3 +183,92 @@ struct OpenedBackupPrompt: ViewModifier {
             }
     }
 }
+
+#if SPINDLE_STUDIO_PHONE_TEST
+/// Settings › Developer (test build only): swap the shelf for the demo tapes, with no
+/// file to import. DemoTapes.zip is a backup made by scripts/make_demo_backup.py
+/// --no-music; the three songs come from the app's own demo tracks. Restores like a
+/// backup, so it asks first, and as the zip has no settings, settings stay as they are.
+struct DemoTapesRow: View {
+    @Environment(TapeLibrary.self) private var library
+    @Environment(AppSettings.self) private var settings
+    @Environment(DeckController.self) private var deck
+    @State private var busy = false
+    @State private var opened: (manifest: Backup.Manifest, folder: URL)?
+    @State private var message: String?
+
+    var body: some View {
+        Button { load() } label: {
+            HStack {
+                Label("Load demo tapes", systemImage: "square.stack.3d.down.right")
+                if busy {
+                    Spacer()
+                    ProgressView()
+                }
+            }
+        }
+        .disabled(busy)
+        .confirmationDialog(opened.map(Self.question) ?? "", isPresented: Binding(
+            get: { opened != nil },
+            set: { if !$0, let o = opened { try? FileManager.default.removeItem(at: o.folder); opened = nil } }
+        ), titleVisibility: .visible) {
+            Button("Replace with the demo tapes", role: .destructive) { replace() }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    static func question(_ o: (manifest: Backup.Manifest, folder: URL)) -> String {
+        "Replace the tapes on this iPhone with the \(o.manifest.tapes) demo tapes? Your settings stay as they are."
+    }
+
+    private func load() {
+        guard let zip = Bundle.main.url(forResource: "DemoTapes", withExtension: "zip") else {
+            message = "The demo tapes aren't in this build."
+            return
+        }
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                let (manifest, folder) = try await Backup.open(zip)
+                do {
+                    try Self.addSongs(to: folder)
+                } catch {
+                    try? FileManager.default.removeItem(at: folder)
+                    throw error
+                }
+                opened = (manifest, folder)
+            } catch {
+                message = error.localizedDescription
+            }
+        }
+    }
+
+    /// The demo tracks the app ships (App/Resources/Demo), under the names the tapes use.
+    private static func addSongs(to folder: URL) throws {
+        let fm = FileManager.default
+        let music = folder.appendingPathComponent("Music", isDirectory: true)
+        try fm.createDirectory(at: music, withIntermediateDirectories: true)
+        let songs = (Bundle.main.urls(forResourcesWithExtension: "m4a", subdirectory: nil) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix("demo_") }
+        for song in songs {
+            let to = music.appendingPathComponent(song.lastPathComponent)
+            if !fm.fileExists(atPath: to.path) { try fm.copyItem(at: song, to: to) }
+        }
+    }
+
+    private func replace() {
+        guard let o = opened else { return }
+        opened = nil
+        do {
+            try Backup.replace(with: o.folder, library: library, settings: settings, deck: deck)
+            message = "Loaded \(o.manifest.tapes) demo tapes."
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+}
+#endif
