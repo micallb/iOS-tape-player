@@ -203,12 +203,12 @@ private struct StudioLayout: View {
             if wide {
                 // A photographed machine gets the width its shape needs at full height.
                 let drawnW = family == .portable ? min(size.width * faceShare, size.height * 0.78) : size.width * faceShare
-                let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height), size.width * 0.36), size.width * 0.64) } ?? drawnW
+                let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height, keysInDrawer: settings.playerStyle != .threeD), size.width * 0.36), size.width * 0.64) } ?? drawnW
                 HStack(spacing: 0) {
                     CatalogView(studio: true)
                         .frame(width: size.width - faceW, height: size.height)
                     face
-                        .padding(12)
+                        .padding(FaceMetrics.studioInset)
                         .frame(width: faceW, height: size.height)
                 }
             } else {
@@ -218,7 +218,7 @@ private struct StudioLayout: View {
                     CatalogView(studio: true)
                         .frame(width: size.width, height: size.height - faceH)
                     face
-                        .padding(12)
+                        .padding(FaceMetrics.studioInset)
                         .frame(width: size.width, height: faceH)
                 }
             }

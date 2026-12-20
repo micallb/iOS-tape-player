@@ -118,14 +118,12 @@ struct PhotoFace: View {
                             SourceStrip(style: m.display, plate: true).frame(height: FaceMetrics.strip)
                         }
                         .transition(.opacity)
-                    } else if plan.keysBeside, let img = assets.keys, let layout = assets.keyLayout {
-                        HStack(alignment: .center, spacing: FaceMetrics.gap + 4) {
-                            VStack(spacing: FaceMetrics.gap) {
-                                plate(plan)
-                                SourceStrip(style: m.display, plate: true).frame(width: plan.plate.width, height: FaceMetrics.strip)
-                            }
-                            PhotoKeyColumn(image: img, layout: layout)
-                                .frame(width: FaceMetrics.column, height: min(inner.height, FaceMetrics.columnHeight(layout)))
+                    } else if plan.keysInDrawer {
+                        // The keys wait in the drawer at the right edge, so the machine
+                        // can have all of the width.
+                        VStack(spacing: FaceMetrics.gap) {
+                            plate(plan)
+                            SourceStrip(style: m.display, plate: true).frame(width: plan.plate.width, height: FaceMetrics.strip)
                         }
                     } else {
                         VStack(spacing: FaceMetrics.gap) {
@@ -149,6 +147,14 @@ struct PhotoFace: View {
             .padding(.top, fullBleed ? 8 : 4)
             .padding(.bottom, fullBleed ? 10 : 4)
             .frame(width: geo.size.width, height: geo.size.height)
+            .overlay {
+                if !spatial, plan.keysInDrawer, let img = assets.keys, let layout = assets.keyLayout {
+                    KeyDrawer(image: img, layout: layout,
+                              height: min(inner.height, FaceMetrics.columnHeight(layout)),
+                              topInset: FaceMetrics.header + (fullBleed ? 8 : 4),
+                              edgeOutset: fullBleed ? 0 : FaceMetrics.studioInset)
+                }
+            }
         }
         // On the cover screen the machine takes the whole width, edge to edge.
         .ignoresSafeArea(.container, edges: fullBleed ? .horizontal : [])
@@ -193,6 +199,8 @@ enum FaceMetrics {
     static let strip: CGFloat = 48
     static let keyRow: CGFloat = 88
     static let column: CGFloat = 70
+    /// The margin the opened Duo's layout leaves round the player.
+    static let studioInset: CGFloat = 12
     static func hPad(_ fullBleed: Bool) -> CGFloat { fullBleed ? 14 : 8 }
     static func vPad(_ fullBleed: Bool) -> CGFloat { fullBleed ? 18 : 8 }
 
@@ -206,54 +214,62 @@ enum FaceMetrics {
 }
 
 /// Where the plate and its keys go in a given space: the arrangement that shows the
-/// machine biggest wins. Keys go below on tall screens and beside on wide ones; a
-/// handheld player may lie on its side if that makes it much bigger (a boombox or a
-/// hi-fi deck always stays upright).
+/// machine biggest wins. Keys go below on tall screens; machines whose keys are on their
+/// edge can keep them in a drawer swiped in from the right edge instead, which leaves the
+/// whole width to the machine. A handheld player may lie on its side if that makes it
+/// much bigger (a boombox or a hi-fi deck always stays upright).
 struct FacePlan {
     var plate: CGSize
     var rotated: Bool
-    var keysBeside: Bool
+    /// The keys are in the drawer at the right edge, hidden until swiped in.
+    var keysInDrawer: Bool
     var keysBelow: Bool
 
     static func best(for assets: PlateAssets, portable: Bool, in space: CGSize) -> FacePlan {
         let keysOnPlate = assets.layout.keys != nil
-        let canBeside = !keysOnPlate && assets.keyLayout != nil
+        // The drawer holds the keys stacked in a column, so it needs room for the column.
+        let canDrawer = !keysOnPlate && assets.keyLayout != nil
             && space.height >= min(FaceMetrics.columnHeight(assets.keyLayout!), 300)
         var best: (score: CGFloat, plan: FacePlan)?
         for rotated in portable ? [false, true] : [false] {
-            for beside in canBeside ? [false, true] : [false] {
+            for drawer in canDrawer ? [false, true] : [false] {
                 let aspect = rotated ? 1 / assets.layout.aspect : assets.layout.aspect
-                let below = !keysOnPlate && !beside
-                let w = space.width - (beside ? FaceMetrics.column + FaceMetrics.gap + 4 : 0)
+                let below = !keysOnPlate && !drawer
+                let w = space.width
                 let h = space.height - FaceMetrics.strip - FaceMetrics.gap
                     - (below ? (assets.keyLayout != nil ? FaceMetrics.keyRow : 70) + FaceMetrics.gap : 0)
                 guard w > 40, h > 40 else { continue }
                 let pw = min(w, h * aspect)
                 let size = CGSize(width: pw, height: pw / aspect)
-                // Upright reads most naturally, so lying down must earn it; keys beside are
-                // as easy to press as keys below, so the bigger machine wins.
-                let score = size.width * size.height * (rotated ? 0.7 : 1) * (beside ? 0.98 : 1)
+                // Upright reads most naturally, so lying down must earn it. Keys in the
+                // drawer are a swipe away, so the drawer has to win a little room to be
+                // worth it; when keys below cost the machine nothing, they stay in view.
+                let score = size.width * size.height * (rotated ? 0.7 : 1) * (drawer ? 0.98 : 1)
                 if best == nil || score > best!.score {
-                    best = (score, FacePlan(plate: size, rotated: rotated, keysBeside: beside, keysBelow: below))
+                    best = (score, FacePlan(plate: size, rotated: rotated, keysInDrawer: drawer, keysBelow: below))
                 }
             }
         }
         return best?.plan ?? FacePlan(plate: CGSize(width: max(40, space.width), height: max(40, space.width) / assets.layout.aspect),
-                                      rotated: false, keysBeside: false, keysBelow: !keysOnPlate)
+                                      rotated: false, keysInDrawer: false, keysBelow: !keysOnPlate)
     }
 
     /// How much of a screen a studio layout should give the player so the plate fills it
-    /// (used to split the opened Duo between the tapes and the machine).
-    static func idealExtent(for assets: PlateAssets, wide: Bool, across: CGFloat) -> CGFloat {
+    /// (used to split the opened Duo between the tapes and the machine). In 2D a tall
+    /// machine's keys are in the drawer and take no width; the 3D machine keeps the old
+    /// split, with room for the column beside it.
+    static func idealExtent(for assets: PlateAssets, wide: Bool, across: CGFloat, keysInDrawer: Bool = true) -> CGFloat {
         let keysOnPlate = assets.layout.keys != nil
         let a = assets.layout.aspect
         let chrome = FaceMetrics.header + FaceMetrics.vPad(false) + FaceMetrics.strip + FaceMetrics.gap
         if wide {
-            // `across` is the height: the plate takes the height, keys go beside if tall.
-            let beside = !keysOnPlate && a < 1.2
-            let below = !keysOnPlate && !beside
+            // `across` is the height: the plate takes the height. A tall machine's keys go
+            // in the drawer (in 3D, in a column beside it).
+            let drawer = !keysOnPlate && a < 1.2
+            let below = !keysOnPlate && !drawer
             let plateH = across - chrome - (below ? FaceMetrics.keyRow + FaceMetrics.gap : 0)
-            return plateH * a + FaceMetrics.hPad(false) * 2 + (beside ? FaceMetrics.column + FaceMetrics.gap + 4 : 0) + 24
+            let column = drawer && !keysInDrawer ? FaceMetrics.column + FaceMetrics.gap + 4 : 0
+            return plateH * a + FaceMetrics.hPad(false) * 2 + column + 24
         } else {
             // `across` is the width: the plate takes the width, keys go below.
             let plateH = (across - FaceMetrics.hPad(false) * 2 - 24) / a
