@@ -325,9 +325,9 @@ enum StudioExports {
                 if cancelled() { fail(); throw CancellationError() }
             }
             let t = Double(i) / Double(frames)
-            // Clockwise as the deck plays: both reels turn the same way.
-            motion.leftAngle = 0.4 + turnL * t
-            motion.rightAngle = 1.3 + turnR * t
+            // Anticlockwise as the deck plays (DeckController.updateReels): both reels turn the same way.
+            motion.leftAngle = 0.4 - turnL * t
+            motion.rightAngle = 1.3 - turnR * t
 
             let frame = ZStack {
                 Color(red: 0.07, green: 0.07, blue: 0.08)

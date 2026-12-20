@@ -343,7 +343,7 @@ struct StudioSpine: View {
     var body: some View {
         let h = height
         HStack(spacing: h * 0.28) {
-            mark.frame(width: h * 0.9, height: h)
+            mark.frame(width: h * 0.9, height: h).clipped()
             StudioFamilyText(text: tape.title, family: family, ink: tape.ink, size: h * 0.34)
                 .lineLimit(1)
                 .layoutPriority(1)
@@ -408,7 +408,7 @@ struct StudioSpine: View {
         case .meridian:
             Rectangle().fill(family.accent).frame(width: max(0.6, height * 0.012), height: height * 0.62)
         case .vector:
-            DiagonalStripes(count: 2).fill(family.accent).frame(width: height * 0.7, height: height)
+            DiagonalStripes(count: 2).fill(family.accent).frame(width: height * 0.7, height: height).clipped()
         }
     }
 }
@@ -510,15 +510,16 @@ struct StudioJCardFront: View {
                 }
                 .padding(.leading, w * 0.09)
             case .meridian:
+                // A half-disc against the right edge, a gold quarter-disc in the corner, a grid.
                 Rectangle().stroke(family.accent, lineWidth: line).padding(w * 0.05)
                 Path { p in
-                    p.addArc(center: CGPoint(x: w * 0.6, y: w * 0.05), radius: w * 0.36,
-                             startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+                    p.addArc(center: CGPoint(x: w * 0.95, y: w * 0.42), radius: w * 0.36,
+                             startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
                 }
                 .fill(Color.black.opacity(0.12))
                 Path { p in
-                    p.addArc(center: CGPoint(x: w * 0.6, y: w * 0.05), radius: w * 0.36,
-                             startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+                    p.addArc(center: CGPoint(x: w * 0.95, y: w * 0.42), radius: w * 0.36,
+                             startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
                 }
                 .stroke(family.accent, lineWidth: line)
                 Path { p in
