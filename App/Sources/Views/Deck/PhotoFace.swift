@@ -25,9 +25,26 @@ struct PlateAssets {
     let layout: PlateLayout
     let keys: UIImage?
     let keyLayout: KeyStripLayout?
-    /// The cassette door (fractions of the plate, like the layout): the window and a
-    /// margin of the plate round it, which swings open on its hinge.
+    /// The cassette door (fractions of the plate, like the layout): the panel that
+    /// opens on the real machine, or failing that the window and a margin round it.
     let door: [Double]
+    /// How the door moves and where the keys are, shared with the solid machine.
+    let mechanics: PlayerMechanics
+    /// Each key's own cap cut out of the photographed strip, by `KeyFunction`.
+    let caps: [UIImage]
+
+    /// Which way the door hangs: the machine's own hinge, or the old rule (a tall door
+    /// swings like a book from its right edge, a wide one tips forward from its bottom).
+    var hinge: PlayerMechanics.Edge {
+        if let h = mechanics.hinge { return h }
+        let d = door
+        guard d.count == 4, layout.size.count == 2 else { return .bottom }
+        return d[3] * layout.size[1] > d[2] * layout.size[0] ? .right : .bottom
+    }
+
+    func cap(_ f: KeyFunction) -> UIImage? { caps.indices.contains(f.rawValue) ? caps[f.rawValue] : nil }
+
+    private static var capCache: [String: [UIImage]] = [:]
 
     static func find(_ m: PlayerModel) -> PlateAssets? {
         guard let img = Skin.image("face_\(m.id)"),
@@ -40,8 +57,19 @@ struct PlateAssets {
             keys = nil
             keyLayout = nil
         }
+        let mech = m.mechanics
+        var caps: [UIImage] = []
+        if let keys, let keyLayout {
+            if let cached = capCache[m.id] {
+                caps = cached
+            } else {
+                caps = KeyCaps.cut(keys, layout: keyLayout)
+                capCache[m.id] = caps
+            }
+        }
+        let door = mech.door.flatMap { $0.count == 4 ? $0 : nil } ?? doorRect(layout, plate: img)
         return PlateAssets(plate: img, layout: layout, keys: keys, keyLayout: keyLayout,
-                           door: doorRect(layout, plate: img))
+                           door: door, mechanics: mech, caps: caps)
     }
 
     /// As much of the plate round the window as makes a believable door: clear of the
@@ -91,6 +119,69 @@ private func frac(_ r: [Double], in size: CGSize) -> CGRect {
     return CGRect(x: r[0] * size.width, y: r[1] * size.height, width: r[2] * size.width, height: r[3] * size.height)
 }
 
+/// The photographed key strip cut into one cap per key function.
+enum KeyCaps {
+    /// Caps by `KeyFunction` raw value: the strip's five, and an EJECT made from the
+    /// stop cap with its mark swapped for an eject mark.
+    static func cut(_ strip: UIImage, layout: KeyStripLayout) -> [UIImage] {
+        guard let cg = strip.cgImage, layout.keys.count >= 5 else { return [] }
+        var caps: [UIImage] = []
+        for r in layout.keys.prefix(5) {
+            guard r.count == 4 else { return [] }
+            let px = CGRect(x: r[0] * Double(cg.width), y: r[1] * Double(cg.height),
+                            width: r[2] * Double(cg.width), height: r[3] * Double(cg.height)).integral
+            guard let crop = cg.cropping(to: px) else { return [] }
+            caps.append(UIImage(cgImage: crop))
+        }
+        caps.append(ejectCap(from: caps[0]))
+        return caps
+    }
+
+    /// The stop cap with its square covered in the cap's own colour and an eject mark
+    /// drawn in the square's colour.
+    private static func ejectCap(from stop: UIImage) -> UIImage {
+        guard let cg = stop.cgImage else { return stop }
+        let body = colour(cg, at: CGPoint(x: 0.2, y: 0.5))
+        let mark = colour(cg, at: CGPoint(x: 0.5, y: 0.5))
+        let size = CGSize(width: cg.width, height: cg.height)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIImage(cgImage: cg).draw(in: CGRect(origin: .zero, size: size))
+            let side = min(size.width, size.height)
+            let cover = CGRect(x: size.width / 2 - side * 0.24, y: size.height / 2 - side * 0.24, width: side * 0.48, height: side * 0.48)
+            body.setFill()
+            ctx.cgContext.fill(cover)
+            let w = side * 0.3, h = side * 0.16
+            let top = CGPoint(x: size.width / 2, y: size.height / 2 - h * 0.85)
+            let tri = UIBezierPath()
+            tri.move(to: top)
+            tri.addLine(to: CGPoint(x: top.x + w / 2, y: top.y + h))
+            tri.addLine(to: CGPoint(x: top.x - w / 2, y: top.y + h))
+            tri.close()
+            mark.setFill()
+            tri.fill()
+            UIBezierPath(rect: CGRect(x: top.x - w / 2, y: top.y + h * 1.3, width: w, height: h * 0.32)).fill()
+        }
+    }
+
+    /// The colour at a point given as fractions of the picture.
+    private static func colour(_ cg: CGImage, at p: CGPoint) -> UIColor {
+        let x = min(cg.width - 1, max(0, Int(p.x * CGFloat(cg.width))))
+        let y = min(cg.height - 1, max(0, Int(p.y * CGFloat(cg.height))))
+        guard let one = cg.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)) else { return .gray }
+        var px = [UInt8](repeating: 0, count: 4)
+        px.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            ctx.draw(one, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        let a = max(CGFloat(px[3]) / 255, 0.01)
+        return UIColor(red: CGFloat(px[0]) / 255 / a, green: CGFloat(px[1]) / 255 / a, blue: CGFloat(px[2]) / 255 / a, alpha: 1)
+    }
+}
+
 /// The whole face when the chosen player has a photographed plate.
 struct PhotoFace: View {
     let assets: PlateAssets
@@ -118,13 +209,13 @@ struct PhotoFace: View {
                             SourceStrip(style: m.display, plate: true).frame(height: FaceMetrics.strip)
                         }
                         .transition(.opacity)
-                    } else if plan.keysBeside, let img = assets.keys, let layout = assets.keyLayout {
+                    } else if plan.keysBeside, assets.keys != nil, let layout = assets.keyLayout {
                         HStack(alignment: .center, spacing: FaceMetrics.gap + 4) {
                             VStack(spacing: FaceMetrics.gap) {
                                 plate(plan)
                                 SourceStrip(style: m.display, plate: true).frame(width: plan.plate.width, height: FaceMetrics.strip)
                             }
-                            PhotoKeyColumn(image: img, layout: layout)
+                            PhotoKeyColumn(assets: assets)
                                 .frame(width: FaceMetrics.column, height: min(inner.height, FaceMetrics.columnHeight(layout)))
                         }
                     } else {
@@ -132,8 +223,8 @@ struct PhotoFace: View {
                             plate(plan)
                             SourceStrip(style: m.display, plate: true).frame(height: FaceMetrics.strip)
                             if plan.keysBelow {
-                                if let img = assets.keys, let layout = assets.keyLayout {
-                                    PhotoKeys(image: img, layout: layout)
+                                if assets.keys != nil, let layout = assets.keyLayout {
+                                    PhotoKeys(assets: assets)
                                         .aspectRatio(layout.aspect, contentMode: .fit)
                                         .frame(height: FaceMetrics.keyRow)
                                 } else {
@@ -280,33 +371,47 @@ private struct RoundIcon: View {
     }
 }
 
-/// The plate itself with the tape (and keys) behind its cut-outs.
+/// The plate itself with the tape (and keys) behind its cut-outs. The door is the
+/// panel that opens on the real machine, hung from its own hinge; the tape rides in it,
+/// or stays on the transport while only the lid lifts away.
 struct PhotoPlate: View {
     let assets: PlateAssets
     var onEmptyTap: () -> Void = {}
     @Environment(DeckController.self) private var deck
 
     var body: some View {
+        let mech = assets.mechanics
+        let hinge = assets.hinge
+        let carried = mech.carry == .door
+        let logic = KeyLogic(deck: deck, mechanics: mech)
         GeometryReader { geo in
             let s = geo.size
             // Grow the openings a little so the plate's bezel always overlaps their edges.
             let win = frac(assets.layout.window, in: s).insetBy(dx: -3, dy: -3)
             let door = frac(assets.door, in: s)
-            let upright = door.height > door.width
-            let hinge: (x: CGFloat, y: CGFloat, z: CGFloat) = upright ? (0, 1, 0) : (1, 0, 0)
             ZStack(alignment: .topLeading) {
-                // The compartment the door closes over, seen when it swings open.
-                LinearGradient(colors: [Color(white: 0.1), Color(white: 0.02)], startPoint: .top, endPoint: .bottom)
+                // The recessed bay the door closes over, seen when it opens.
+                Self.backing(mech)
                     .frame(width: door.width, height: door.height)
+                    .clipped()
                     .offset(x: door.minX, y: door.minY)
+                if !carried {
+                    // The tape sits on the spindles; the lid lifts off it.
+                    Color.black
+                        .frame(width: win.width, height: win.height)
+                        .offset(x: win.minX, y: win.minY)
+                    CassetteBay(onEmptyTap: onEmptyTap, bare: true)
+                        .frame(width: win.width, height: win.height)
+                        .offset(x: win.minX, y: win.minY)
+                }
                 if let k = assets.layout.keys {
                     let slot = frac(k, in: s).insetBy(dx: -3, dy: -3)
                     Color.black
                         .frame(width: slot.width, height: slot.height)
                         .offset(x: slot.minX, y: slot.minY)
                     Group {
-                        if let img = assets.keys, let layout = assets.keyLayout {
-                            PhotoKeys(image: img, layout: layout)
+                        if assets.keys != nil, assets.keyLayout != nil {
+                            PhotoKeys(assets: assets)
                         } else {
                             TransportKeys().padding(4)
                         }
@@ -326,15 +431,17 @@ struct PhotoPlate: View {
                         .fill(style: FillStyle(eoFill: true))
                     }
                     .allowsHitTesting(false)
-                // The door: its piece of the plate, holding the tape behind its window,
-                // tipping out on its hinge when the deck ejects.
+                // The door: its piece of the plate (and, on a holder, the tape behind
+                // its window), turning on its hinge when the deck ejects.
                 ZStack(alignment: .topLeading) {
-                    Color.black
-                        .frame(width: win.width, height: win.height)
-                        .offset(x: win.minX - door.minX, y: win.minY - door.minY)
-                    CassetteBay(onEmptyTap: onEmptyTap, bare: true)
-                        .frame(width: win.width, height: win.height)
-                        .offset(x: win.minX - door.minX, y: win.minY - door.minY)
+                    if carried {
+                        Color.black
+                            .frame(width: win.width, height: win.height)
+                            .offset(x: win.minX - door.minX, y: win.minY - door.minY)
+                        CassetteBay(onEmptyTap: onEmptyTap, bare: true)
+                            .frame(width: win.width, height: win.height)
+                            .offset(x: win.minX - door.minX, y: win.minY - door.minY)
+                    }
                     Image(uiImage: assets.plate)
                         .resizable()
                         .frame(width: s.width, height: s.height)
@@ -354,68 +461,38 @@ struct PhotoPlate: View {
                 }
                 .frame(width: door.width, height: door.height, alignment: .topLeading)
                 .clipped()
-                .rotation3DEffect(.degrees(deck.doorOpen ? (upright ? 26 : 22) : 0), axis: hinge,
-                                  anchor: upright ? .trailing : .bottom, perspective: 0.5)
+                .rotation3DEffect(.degrees(deck.doorOpen ? Self.swing(mech, hinge) : 0), axis: Self.axis(hinge),
+                                  anchor: Self.anchor(hinge), perspective: 0.5)
                 .shadow(color: .black.opacity(deck.doorOpen ? 0.55 : 0), radius: 8, y: 6)
+                .transaction { t in
+                    // A damped holder glides open instead of springing.
+                    if mech.damped, t.animation != nil { t.animation = .easeInOut(duration: 0.65) }
+                }
+                .allowsHitTesting(carried)
                 .offset(x: door.minX, y: door.minY)
-            }
-            .frame(width: s.width, height: s.height, alignment: .topLeading)
-        }
-    }
-}
-
-/// What each of the five photographed keys does, and whether the mechanism holds it down.
-private struct KeyLogic {
-    let deck: DeckController
-
-    func label(_ i: Int) -> String {
-        ["Stop / eject", "Rewind", "Play", "Fast forward", "Pause"][i]
-    }
-
-    func latched(_ i: Int) -> Bool {
-        switch i {
-        case 1: deck.transport == .rewind || deck.cue == -1
-        case 2: deck.transport == .playing
-        case 3: deck.transport == .fastForward || deck.cue == 1
-        case 4: deck.isPaused
-        default: false
-        }
-    }
-
-    func down(_ i: Int) {
-        switch i {
-        case 0: deck.pressStop()
-        case 1: deck.pressRewind(down: true)
-        case 2: deck.pressPlay()
-        case 3: deck.pressFastForward(down: true)
-        default: deck.togglePause()
-        }
-    }
-
-    func up(_ i: Int) {
-        if i == 1 { deck.pressRewind(down: false) }
-        if i == 3 { deck.pressFastForward(down: false) }
-    }
-}
-
-/// Photographed transport keys laid out as photographed (in a row, or stretched into a
-/// key slot cut in a plate). They go down when pressed and stay down when latched.
-struct PhotoKeys: View {
-    let image: UIImage
-    let layout: KeyStripLayout
-    @Environment(DeckController.self) var deck
-
-    var body: some View {
-        let logic = KeyLogic(deck: deck)
-        GeometryReader { geo in
-            let s = geo.size
-            let kx = s.width / CGFloat(layout.size[0]), ky = s.height / CGFloat(layout.size[1])
-            ZStack(alignment: .topLeading) {
-                ForEach(0..<5, id: \.self) { i in
-                    let r = frac(layout.keys[i], in: s)
-                    PhotoKey(image: image, norm: layout.keys[i], strip: layout.size, kx: kx, ky: ky,
-                             label: logic.label(i), latched: logic.latched(i),
-                             down: { logic.down(i) }, up: { logic.up(i) })
+                // Keys that are part of the plate's own artwork: printed on the face, or
+                // the bumps along an edge.
+                if let spots = mech.spots {
+                    ForEach(Array(zip(mech.fitted, spots).enumerated()), id: \.offset) { _, pair in
+                        let f: KeyFunction = pair.0
+                        let r = frac(pair.1, in: s)
+                        Group {
+                            if mech.spotSide == .front, let cap = assets.cap(f) {
+                                PhotoKey(cap: cap, label: logic.label(f), latched: logic.latched(f),
+                                         down: { logic.down(f) }, up: { logic.up(f) })
+                            } else {
+                                PlateButton(label: logic.label(f), latched: logic.latched(f),
+                                            down: { logic.down(f) }, up: { logic.up(f) })
+                            }
+                        }
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
+                    }
+                }
+                if let e = mech.eject {
+                    let r = frac(e, in: s)
+                    PlateButton(label: KeyFunction.eject.label, latched: false,
+                                down: { logic.down(.eject) }, up: {})
                         .frame(width: r.width, height: r.height)
                         .offset(x: r.minX, y: r.minY)
                 }
@@ -423,28 +500,133 @@ struct PhotoKeys: View {
             .frame(width: s.width, height: s.height, alignment: .topLeading)
         }
     }
+
+    /// How far the door turns on screen: the real opening, eased a little so a lid
+    /// that lifts right up still reads as a lid rather than vanishing edge-on.
+    static func swing(_ m: PlayerMechanics, _ hinge: PlayerMechanics.Edge) -> Double {
+        let base = m.angle.map { min($0 * 0.75, 60) } ?? (hinge == .right || hinge == .left ? 26 : 22)
+        return hinge == .left || hinge == .top ? -base : base
+    }
+
+    static func axis(_ hinge: PlayerMechanics.Edge) -> (x: CGFloat, y: CGFloat, z: CGFloat) {
+        hinge == .left || hinge == .right ? (0, 1, 0) : (1, 0, 0)
+    }
+
+    static func anchor(_ hinge: PlayerMechanics.Edge) -> UnitPoint {
+        switch hinge {
+        case .top: .top
+        case .bottom: .bottom
+        case .left: .leading
+        case .right: .trailing
+        }
+    }
+
+    /// The moulded or pressed floor of the bay.
+    @ViewBuilder static func backing(_ m: PlayerMechanics) -> some View {
+        if let img = Skin.image(m.backing) {
+            Image(uiImage: img)
+                .resizable()
+                .overlay(Color.black.opacity(0.2))
+        } else {
+            LinearGradient(colors: [Color(white: 0.1), Color(white: 0.02)], startPoint: .top, endPoint: .bottom)
+        }
+    }
+}
+
+/// What each key does, and whether the mechanism holds it down.
+private struct KeyLogic {
+    let deck: DeckController
+    let mechanics: PlayerMechanics
+
+    func label(_ f: KeyFunction) -> String {
+        f == .stop && !mechanics.stopEjects ? "Stop" : f.label
+    }
+
+    func latched(_ f: KeyFunction) -> Bool {
+        switch f {
+        case .rewind: deck.transport == .rewind || deck.cue == -1
+        case .play: deck.transport == .playing
+        case .fastForward: deck.transport == .fastForward || deck.cue == 1
+        case .pause: deck.isPaused
+        case .stop, .eject: false
+        }
+    }
+
+    func down(_ f: KeyFunction) {
+        switch f {
+        case .stop: deck.pressStop()
+        case .rewind: deck.pressRewind(down: true)
+        case .play: deck.pressPlay()
+        case .fastForward: deck.pressFastForward(down: true)
+        case .pause: deck.togglePause()
+        case .eject: deck.pressEject()
+        }
+    }
+
+    func up(_ f: KeyFunction) {
+        if f == .rewind { deck.pressRewind(down: false) }
+        if f == .fastForward { deck.pressFastForward(down: false) }
+    }
+}
+
+/// Photographed transport keys laid out in a row (stretched into a key slot cut in a
+/// plate), in the machine's own order. They go down when pressed and stay down when
+/// latched.
+struct PhotoKeys: View {
+    let assets: PlateAssets
+    @Environment(DeckController.self) var deck
+
+    var body: some View {
+        let logic = KeyLogic(deck: deck, mechanics: assets.mechanics)
+        GeometryReader { geo in
+            let s = geo.size
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(places.enumerated()), id: \.offset) { _, place in
+                    let r = frac(place.rect, in: s)
+                    if let f = place.key, let cap = assets.cap(f) {
+                        PhotoKey(cap: cap, label: logic.label(f), latched: logic.latched(f),
+                                 down: { logic.down(f) }, up: { logic.up(f) })
+                            .frame(width: r.width, height: r.height)
+                            .offset(x: r.minX, y: r.minY)
+                    }
+                }
+            }
+            .frame(width: s.width, height: s.height, alignment: .topLeading)
+        }
+    }
+
+    /// Each place along the strip (fractions of it) and the key fitted there: as
+    /// photographed, or evenly spaced in the machine's own order.
+    private var places: [(key: KeyFunction?, rect: [Double])] {
+        guard let layout = assets.keyLayout, layout.keys.count >= 5 else { return [] }
+        let mech = assets.mechanics
+        if mech.isStandardKeys {
+            return (0..<5).map { (KeyFunction(rawValue: $0), layout.keys[$0]) }
+        }
+        let n = max(1, mech.keys.count)
+        let first = layout.keys[0]
+        let gap = 0.012
+        let w = (1 - gap * Double(n + 1)) / Double(n)
+        return mech.keys.enumerated().map { i, k in (k, [gap + Double(i) * (w + gap), first[1], w, first[3]]) }
+    }
 }
 
 /// The same keys stacked in a column, for machines whose keys are on their edge.
 struct PhotoKeyColumn: View {
-    let image: UIImage
-    let layout: KeyStripLayout
+    let assets: PlateAssets
     @Environment(DeckController.self) var deck
 
     var body: some View {
-        let logic = KeyLogic(deck: deck)
+        let logic = KeyLogic(deck: deck, mechanics: assets.mechanics)
         GeometryReader { geo in
             let w = geo.size.width
-            // Scale so the widest key fills the column.
-            let widest = layout.keys.prefix(5).map { $0[2] * layout.size[0] }.max() ?? 1
-            let k = w / CGFloat(widest)
             VStack(spacing: 10) {
-                ForEach(0..<5, id: \.self) { i in
-                    let r = layout.keys[i]
-                    PhotoKey(image: image, norm: r, strip: layout.size, kx: k, ky: k,
-                             label: logic.label(i), latched: logic.latched(i),
-                             down: { logic.down(i) }, up: { logic.up(i) })
-                        .frame(width: CGFloat(r[2] * layout.size[0]) * k, height: CGFloat(r[3] * layout.size[1]) * k)
+                ForEach(assets.mechanics.fitted, id: \.self) { f in
+                    if let cap = assets.cap(f) {
+                        PhotoKey(cap: cap, label: logic.label(f), latched: logic.latched(f),
+                                 down: { logic.down(f) }, up: { logic.up(f) })
+                            .frame(width: w, height: w * cap.size.height / max(cap.size.width, 1))
+                    }
                 }
             }
             .frame(width: w, height: geo.size.height)
@@ -452,14 +634,9 @@ struct PhotoKeyColumn: View {
     }
 }
 
+/// One photographed key cap that goes down when pressed and stays down when latched.
 private struct PhotoKey: View {
-    let image: UIImage
-    /// The key's rectangle as fractions of the strip, and the strip's size in pixels.
-    let norm: [Double]
-    let strip: [Double]
-    /// Points per strip pixel, horizontally and vertically.
-    let kx: CGFloat
-    let ky: CGFloat
+    let cap: UIImage
     let label: String
     let latched: Bool
     let down: () -> Void
@@ -468,18 +645,12 @@ private struct PhotoKey: View {
 
     var body: some View {
         let isDown = pressed || latched
-        let sw = CGFloat(strip[0]) * kx, sh = CGFloat(strip[1]) * ky
-        let x = CGFloat(norm[0]) * sw, y = CGFloat(norm[1]) * sh
-        let w = CGFloat(norm[2]) * sw, h = CGFloat(norm[3]) * sh
-        Image(uiImage: image)
+        Image(uiImage: cap)
             .resizable()
-            .frame(width: sw, height: sh)
-            .offset(x: -x, y: -y)
-            .frame(width: w, height: h, alignment: .topLeading)
-            .clipped()
+            .scaledToFit()
             .brightness(isDown ? -0.09 : 0)
             .scaleEffect(isDown ? 0.975 : 1, anchor: .bottom)
-            .offset(y: isDown ? h * 0.06 : 0)
+            .offset(y: isDown ? 2 : 0)
             .shadow(color: .black.opacity(isDown ? 0.25 : 0.55), radius: isDown ? 1 : 3, y: isDown ? 1 : 3)
             .contentShape(Rectangle())
             .gesture(
@@ -488,6 +659,32 @@ private struct PhotoKey: View {
                     .onEnded { _ in pressed = false; up() }
             )
             .animation(.spring(response: 0.11, dampingFraction: 0.55), value: isDown)
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { down(); up() }
+    }
+}
+
+/// A key that is part of the plate's own picture (a bump on its edge, an eject button
+/// on a deck's face): it darkens under the finger, since the picture can't move.
+private struct PlateButton: View {
+    let label: String
+    let latched: Bool
+    let down: () -> Void
+    let up: () -> Void
+    @State private var pressed = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(Color.black.opacity(pressed || latched ? 0.3 : 0.001))
+            .contentShape(Rectangle().inset(by: -8))
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in if !pressed { pressed = true; down() } }
+                    .onEnded { _ in pressed = false; up() }
+            )
+            .animation(.easeOut(duration: 0.1), value: pressed || latched)
             .accessibilityElement()
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isButton)
