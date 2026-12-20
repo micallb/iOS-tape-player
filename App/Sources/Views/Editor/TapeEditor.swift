@@ -49,12 +49,51 @@ struct TapeEditor: View {
     private var labelBinding: Binding<LabelStyle> {
         Binding(get: { draft.label }, set: { new in
             let old = draft.label
-            draft.label = new
-            if new != old, let design = new.design {
-                draft.shell = design.shell
-                draft.ink = design.ink
+            guard new != old else { return }
+            if Studio.shared.allows(new.studioItem) {
+                applyLabel(new)
+            } else {
+                // A Studio label while Studio isn't unlocked: offer it, and make the choice
+                // once it is. The picker stays on the label the tape has meanwhile.
+                Task { @MainActor in Studio.shared.gate(new.studioItem) { applyLabel(new) } }
             }
         })
+    }
+
+    private func applyLabel(_ new: LabelStyle) {
+        draft.label = new
+        if let design = new.design {
+            draft.shell = design.shell
+            draft.ink = design.ink
+        } else if new.isStudio {
+            // A Studio family brings its lettering, never a shell: the shell stays yours.
+            draft.ink = StudioFamily.defaultInk
+        }
+    }
+
+    /// The J-card: the usual one, or a Studio family's.
+    private var jcardBinding: Binding<JCardStyle?> {
+        Binding(get: { draft.jcard }, set: { new in
+            guard new != draft.jcard else { return }
+            if new == nil || Studio.shared.allows(.jcards) {
+                draft.jcard = new
+            } else {
+                Task { @MainActor in Studio.shared.gate(.jcards) { draft.jcard = new } }
+            }
+        })
+    }
+
+    private func chooseShell(_ s: ShellStyle) {
+        if Studio.shared.allows(s.studioItem) {
+            draft.shell = s
+        } else {
+            Studio.shared.gate(s.studioItem) { draft.shell = s }
+        }
+    }
+
+    /// A label's name in the menu, marked while it's a locked Studio one.
+    private func labelName(_ style: LabelStyle) -> String {
+        style.isStudio && !Studio.shared.allows(style.studioItem) ? "\(style.name) · Studio" : style.name
     }
 
     var body: some View {
@@ -68,10 +107,16 @@ struct TapeEditor: View {
                 Picker("Label", selection: labelBinding) {
                     ForEach(LabelStyle.allCases) { style in
                         if let thumb = LabelThumbnail.image(style) {
-                            Label { Text(style.name) } icon: { Image(uiImage: thumb).renderingMode(.original) }.tag(style)
+                            Label { Text(labelName(style)) } icon: { Image(uiImage: thumb).renderingMode(.original) }.tag(style)
                         } else {
-                            Text(style.name).tag(style)
+                            Text(labelName(style)).tag(style)
                         }
+                    }
+                }
+                Picker("J-card", selection: jcardBinding) {
+                    Text("Standard").tag(JCardStyle?.none)
+                    ForEach(JCardStyle.allCases) { f in
+                        Text(Studio.shared.allows(.jcards) ? f.name : "\(f.name) · Studio").tag(JCardStyle?.some(f))
                     }
                 }
             }
@@ -121,7 +166,8 @@ struct TapeEditor: View {
                                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(draft.shell == s ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: draft.shell == s ? 3 : 1))
                                 Text(s.name).font(.caption2)
                             }
-                            .onTapGesture { draft.shell = s }
+                            .studioLocked(s.studioItem)
+                            .onTapGesture { chooseShell(s) }
                         }
                     }
                     .padding(.vertical, 4)
@@ -212,6 +258,7 @@ struct TapeEditor: View {
         draft.originalChecked = t.originalChecked
         draft.label = t.label
         draft.shell = t.shell
+        draft.jcard = nil
         draft.sideA = t.sideA
         draft.sideB = t.sideB
         fitLength()
@@ -286,6 +333,7 @@ enum LabelThumbnail {
     private static var cache: [LabelStyle: UIImage] = [:]
 
     static func image(_ style: LabelStyle) -> UIImage? {
+        if let family = style.studioFamily { return StudioLabelThumbnail.image(family) }
         guard let design = style.design else { return nil }
         if let hit = cache[style] { return hit }
         guard let art = Skin.image(design.asset) else { return nil }

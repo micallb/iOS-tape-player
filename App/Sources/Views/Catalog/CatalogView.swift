@@ -680,7 +680,10 @@ struct SpineCard: View {
     var body: some View {
         let h = height
         let pal = library.palette(for: tape)
-        if let scan = library.spineImage(for: tape) {
+        if let family = tape.jcard {
+            // A Studio J-card chosen for this tape: its spine, over any scan.
+            StudioSpine(tape: tape, family: family, height: h)
+        } else if let scan = library.spineImage(for: tape) {
             let vertical = scan.size.height > scan.size.width
             let long = vertical ? scan.size.height : scan.size.width
             let short = max(1, vertical ? scan.size.width : scan.size.height)
@@ -701,6 +704,9 @@ struct SpineCard: View {
             )
             .background(SpineEdge.color(scan))
             .clipped()
+        } else if let family = tape.label.studioFamily {
+            // A Studio label family: the spine printed to match the label.
+            StudioSpine(tape: tape, family: family, height: h)
         } else if tape.label.isPrinted || tape.podcast != nil {
             // Printed, like a shop-bought tape. A recorded podcast is printed too: the show's
             // artwork and name, and the episode, which matters most, gets the room.
@@ -945,7 +951,12 @@ struct TapeCaseView: View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             ZStack(alignment: .top) {
-                if let scan = library.originalImage(for: tape, "Front") {
+                if let family = tape.jcard {
+                    // A Studio J-card, printed for this tape.
+                    StudioJCardFront(tape: tape, family: family, artwork: library.artwork(for: tape))
+                        .frame(width: w, height: h)
+                        .allowsHitTesting(false)
+                } else if let scan = library.originalImage(for: tape, "Front") {
                     // The real J-card of this cassette edition.
                     Color.black
                     Image(uiImage: scan).resizable().scaledToFill()
@@ -1069,7 +1080,10 @@ struct JCardFrontPrint: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
-            if let scan = library.originalImage(for: tape, "Front") {
+            if let family = tape.jcard {
+                StudioJCardFront(tape: tape, family: family, artwork: library.artwork(for: tape))
+                    .frame(width: w, height: h)
+            } else if let scan = library.originalImage(for: tape, "Front") {
                 Image(uiImage: scan).resizable().scaledToFill()
                     .frame(width: w, height: h)
                     .clipped()
@@ -1125,6 +1139,16 @@ private struct JCardDesign: View {
                         Spacer().frame(height: 10)
                     }
                     .padding(.horizontal, 10)
+                }
+            case .archive, .index, .meridian, .vector:
+                // A Studio label family with the usual J-card: the family's accent along the foot.
+                if let family = tape.label.studioFamily {
+                    VStack(spacing: 0) {
+                        Spacer()
+                        family.accent.frame(height: 16)
+                        family.rule.frame(height: 4).padding(.top, 4)
+                        Spacer().frame(height: 26)
+                    }
                 }
             case .artwork, .minimal, .original, .photo:
                 EmptyView()

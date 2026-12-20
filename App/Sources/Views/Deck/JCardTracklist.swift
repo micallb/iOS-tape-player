@@ -36,10 +36,12 @@ private struct JCardInside: View {
     @Environment(DeckController.self) var deck
     @Environment(TapeLibrary.self) var library
 
-    private var printed: Bool { tape.label.isPrinted }
+    /// A Studio J-card prints the inside in its own paper and ink, like a shop-bought card.
+    private var family: StudioFamily? { tape.jcard }
+    private var printed: Bool { tape.label.isPrinted || family != nil }
 
     var body: some View {
-        let pal = library.palette(for: tape)
+        let pal = family.map { TapePalette(background: $0.paper, accent: $0.accent) } ?? library.palette(for: tape)
         let ink: Color = printed ? pal.ink : tape.ink.color
         VStack(alignment: .leading, spacing: 14) {
             header(pal)
@@ -193,7 +195,14 @@ private struct JCardInside: View {
     /// The board, with the crease where the flap folds and the light falling across it.
     @ViewBuilder private func card(_ pal: TapePalette) -> some View {
         ZStack {
-            if printed {
+            if let family {
+                // The family's paper, with its accent down the spine edge.
+                family.paper.grain(0.1)
+                HStack(spacing: 0) {
+                    family.accent.frame(width: 8)
+                    Spacer(minLength: 0)
+                }
+            } else if printed {
                 pal.background.grain(0.1)
             } else {
                 BlankCardStock()

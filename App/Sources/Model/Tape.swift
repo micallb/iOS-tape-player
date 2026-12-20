@@ -38,11 +38,31 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
     case smoke, black, clear, white, red, cobalt, amber, mint, pink
     /// The clear shell with a sea-glass tint laid over it (the Studio Take label's pairing).
     case frostedBlue = "frosted_blue"
+    /// Spindle Studio shells: an existing shell photograph with a native material over it.
+    case graphite, tealTint = "teal_tint", champagne, charcoalMatte = "charcoal_matte"
     var id: String { rawValue }
 
     /// The shell photograph it is drawn from, and the material tint laid over it, if any.
-    var skinName: String { self == .frostedBlue ? "shell_clear" : "shell_\(rawValue)" }
+    var skinName: String {
+        switch self {
+        case .frostedBlue, .tealTint: "shell_clear"
+        case .graphite: "shell_smoke"
+        case .champagne, .charcoalMatte: "shell_white"
+        default: "shell_\(rawValue)"
+        }
+    }
     var tintName: String? { self == .frostedBlue ? "shell_frosted_blue_tint" : nil }
+
+    /// A Studio shell's material, drawn over its photograph in code.
+    var material: ShellMaterial? {
+        switch self {
+        case .graphite: ShellMaterial(tint: Color(hex: 0x3E4A5C), strength: 0.5, finish: .gloss)
+        case .tealTint: ShellMaterial(tint: Color(hex: 0x1F7F7A), strength: 0.46, finish: .gloss)
+        case .champagne: ShellMaterial(tint: Color(hex: 0xC9B48A), strength: 0.62, finish: .satin)
+        case .charcoalMatte: ShellMaterial(tint: Color(hex: 0x2E2F31), strength: 0.9, finish: .matte)
+        default: nil
+        }
+    }
 
     var name: String {
         switch self {
@@ -56,6 +76,10 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
         case .mint: "Mint"
         case .pink: "Bubblegum"
         case .frostedBlue: "Frosted blue"
+        case .graphite: "Smoked graphite"
+        case .tealTint: "Teal tint"
+        case .champagne: "Satin champagne"
+        case .charcoalMatte: "Matte charcoal"
         }
     }
 
@@ -71,6 +95,10 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
         case .mint: Color(red: 0.55, green: 0.85, blue: 0.74)
         case .pink: Color(red: 0.95, green: 0.55, blue: 0.72)
         case .frostedBlue: Color(hex: 0x6F9FA8)
+        case .graphite: Color(hex: 0x3A4352)
+        case .tealTint: Color(hex: 0x2A8A84)
+        case .champagne: Color(hex: 0xD6C49E)
+        case .charcoalMatte: Color(hex: 0x323335)
         }
     }
 
@@ -83,26 +111,43 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
         case .red, .cobalt, .amber: 0.72
         case .mint, .pink: 0.82
         case .frostedBlue: 0.55
+        case .graphite: 0.62
+        case .tealTint: 0.5
+        case .champagne, .charcoalMatte: 1.0
         }
     }
 
-    var isLight: Bool { [.clear, .white, .mint, .pink, .amber, .frostedBlue].contains(self) }
+    var isLight: Bool { [.clear, .white, .mint, .pink, .amber, .frostedBlue, .tealTint, .champagne].contains(self) }
 
-    /// Spindle Studio shells. None yet: the Studio shells are listed in docs/STUDIO_HANDOFF.md.
-    var isStudio: Bool { false }
+    /// Spindle Studio shells (docs/STUDIO.md).
+    var isStudio: Bool { material != nil }
+    /// The shells anyone can choose.
+    static var free: [ShellStyle] { allCases.filter { !$0.isStudio } }
+}
+
+/// The material of a Studio shell: a colour laid over the photograph where the plastic is
+/// (its own transparency kept), and the surface it has.
+struct ShellMaterial {
+    enum Finish { case gloss, satin, matte }
+    var tint: Color
+    /// How much of the tint covers the photograph's own colour (0...1).
+    var strength: Double
+    var finish: Finish
 }
 
 enum LabelStyle: String, Codable, CaseIterable, Identifiable {
     case original, photo, classic, stripes, kraft, artwork, minimal
     /// The curated designs: finished artwork with the title, side and length set live.
     case hifi, personal, analog, studioTake = "studio_take"
+    /// Spindle Studio label families, drawn natively (StudioCassettes.swift).
+    case archive, index, meridian, vector
     var id: String { rawValue }
     /// Printed like a shop-bought album cassette rather than written by hand.
     var isPrinted: Bool { self == .original || self == .photo }
     /// The layout of a curated design, if this is one.
     var design: LabelDesign? { LabelDesign.forStyle(self) }
-    /// Spindle Studio label families. None yet: see docs/STUDIO_HANDOFF.md.
-    var isStudio: Bool { false }
+    /// Spindle Studio label families.
+    var isStudio: Bool { studioFamily != nil }
     var name: String {
         switch self {
         case .original: "Pre-recorded (printed)"
@@ -116,6 +161,10 @@ enum LabelStyle: String, Codable, CaseIterable, Identifiable {
         case .personal: "Personal"
         case .analog: "Analog"
         case .studioTake: "Studio Take"
+        case .archive: "Archive"
+        case .index: "Index"
+        case .meridian: "Meridian"
+        case .vector: "Vector"
         }
     }
 }
@@ -229,6 +278,9 @@ struct Tape: Codable, Identifiable, Hashable {
     var originalChecked: Bool?
     /// A podcast episode recorded off the air onto this tape.
     var podcast: PodcastInfo?
+    /// A Spindle Studio J-card (and spine) the tape is dressed in; nil for the usual card.
+    /// Optional, so libraries and backups from before it decode as they were.
+    var jcard: JCardStyle?
 
     // Physical state — a tape remembers where it was left, like the real thing.
     /// Seconds of tape wound onto the side-A take-up reel.
@@ -240,7 +292,7 @@ struct Tape: Codable, Identifiable, Hashable {
     /// Everything the printed shell, label, J-card and spine show: when it changes, pictures
     /// made of the tape are out of date.
     var lookKey: String {
-        "\(title)|\(artist)|\(label.rawValue)|\(shell.rawValue)|\(ink.rawValue)|\(tapeType.rawValue)|\(minutesPerSide)|\(artworkFile ?? "")"
+        "\(title)|\(artist)|\(label.rawValue)|\(shell.rawValue)|\(ink.rawValue)|\(tapeType.rawValue)|\(minutesPerSide)|\(artworkFile ?? "")|\(jcard?.rawValue ?? "")"
     }
     var lengthName: String { "C\(Int((minutesPerSide * 2).rounded()))" }
 

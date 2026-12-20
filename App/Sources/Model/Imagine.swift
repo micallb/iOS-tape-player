@@ -47,7 +47,8 @@ enum Imagine {
         t.originalChecked = true
         Originals.resplit(&t, sides: [sideA, sideB])
         t.label = .original
-        if let shell = str("shell").flatMap({ ShellStyle(rawValue: $0.lowercased()) }) { t.shell = shell }
+        // Only a free shell: a Studio one is chosen by the listener, never by an import.
+        if let shell = str("shell").flatMap({ ShellStyle(rawValue: $0.lowercased()) }), !shell.isStudio { t.shell = shell }
         return t
     }
 
@@ -64,7 +65,7 @@ enum Imagine {
 
     private static func dossierPrompt(_ tape: Tape, title: String, artist: String, facts: String?) -> String {
         let songs = tape.allTracks.enumerated().map { i, s in "\(i + 1). \(s.title) (\(s.duration.mmss))" }.joined(separator: "\n")
-        let shells = ShellStyle.allCases.map(\.rawValue).joined(separator: ", ")
+        let shells = ShellStyle.free.map(\.rawValue).joined(separator: ", ")
         return """
         You are a record-collecting historian and a cassette-packaging designer. Describe the ORIGINAL \
         cassette edition of this album as it was (or, if none was made, would most plausibly have been) \

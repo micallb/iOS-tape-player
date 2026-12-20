@@ -314,6 +314,9 @@ struct CassetteShell: View {
                     t.blendMode = .sourceAtop
                     t.draw(Image(uiImage: shellTint), in: CGRect(origin: .zero, size: size))
                 }
+                if let material = shell.material {
+                    drawMaterial(ctx, material, size: size)
+                }
             } else {
                 drawBody(c, shell: shell)
             }
@@ -321,6 +324,35 @@ struct CassetteShell: View {
             if shellSkin == nil {
                 drawScrews(c, shell: shell)
             }
+        }
+    }
+
+    /// A Studio shell's material over its photograph: the tint only where the plastic is
+    /// (sourceAtop keeps the photograph's own transparency, so the window stays clear), then
+    /// its surface: a soft satin sheen, or a fine matte grain.
+    private func drawMaterial(_ ctx: GraphicsContext, _ m: ShellMaterial, size: CGSize) {
+        let all = Path(CGRect(origin: .zero, size: size))
+        var t = ctx
+        t.blendMode = .sourceAtop
+        t.opacity = m.strength
+        t.fill(all, with: .color(m.tint))
+        switch m.finish {
+        case .gloss:
+            break
+        case .satin:
+            var sheen = ctx
+            sheen.blendMode = .sourceAtop
+            sheen.fill(all, with: .linearGradient(Gradient(stops: [
+                .init(color: .white.opacity(0), location: 0.15),
+                .init(color: .white.opacity(0.22), location: 0.42),
+                .init(color: .white.opacity(0.04), location: 0.6),
+                .init(color: .white.opacity(0), location: 0.85),
+            ]), startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
+        case .matte:
+            var grain = ctx
+            grain.blendMode = .sourceAtop
+            grain.opacity = 0.16
+            grain.draw(Image(uiImage: Texture.noise()), in: CGRect(origin: .zero, size: size))
         }
     }
 
@@ -469,6 +501,14 @@ struct CassetteShell: View {
             drawDesignedLabel(ctx, s: s, design: design, art: skin)
             return
         }
+        if let family = style.studioFamily {
+            // A Studio family: its paper and pattern in code, then the live lettering laid
+            // out like a curated design's, with the artist under the title.
+            ctx.drawStudioLabelArt(family, s: s)
+            drawDesignedLabel(ctx, s: s, design: family.labelDesign, art: nil, paperDrawn: true)
+            ctx.drawStudioArtist(family, artist: tape?.artist ?? "", ink: tape?.ink ?? StudioFamily.defaultInk, s: s)
+            return
+        }
         let lr = CassettePaths.labelRect()
         let labelPath = Path(roundedRect: lr, cornerRadius: 2.2).subtracting(CassettePaths.window())
         let ink = tape?.ink ?? .typewriter
@@ -477,7 +517,8 @@ struct CassetteShell: View {
         case .classic, .stripes: paper = Color(red: 0.95, green: 0.92, blue: 0.84)
         case .kraft: paper = Color(red: 0.74, green: 0.6, blue: 0.43)
         case .artwork: paper = Color(white: 0.12)
-        case .minimal, .original, .photo, .hifi, .personal, .analog, .studioTake: paper = Color(white: 0.97)
+        case .minimal, .original, .photo, .hifi, .personal, .analog, .studioTake,
+             .archive, .index, .meridian, .vector: paper = Color(white: 0.97)
         }
 
         if let skin {
@@ -526,7 +567,7 @@ struct CassetteShell: View {
                                                     startPoint: CGPoint(x: lr.minX, y: 19), endPoint: CGPoint(x: lr.maxX, y: 46)))
                     deco.fill(Path(CGRect(x: lr.minX, y: lr.minY, width: lr.width, height: 15)), with: .color(Color(white: 0.97)))
                 }
-            case .original, .photo, .hifi, .personal, .analog, .studioTake:
+            case .original, .photo, .hifi, .personal, .analog, .studioTake, .archive, .index, .meridian, .vector:
                 break
             case .minimal:
                 deco.stroke(Path { p in p.move(to: CGPoint(x: lr.minX, y: 37)); p.addLine(to: CGPoint(x: lr.maxX, y: 37)) },
@@ -573,14 +614,14 @@ extension CassetteShell {
     /// A curated design: its finished artwork at the label area exactly (transparent where it
     /// is, the window cut out), then the live title, side and length in its own type. The 2D
     /// cassette and the 3D shell (Objects3D.shellImage) both draw through here.
-    fileprivate func drawDesignedLabel(_ ctx: GraphicsContext, s: CGFloat, design: LabelDesign, art: UIImage?) {
+    fileprivate func drawDesignedLabel(_ ctx: GraphicsContext, s: CGFloat, design: LabelDesign, art: UIImage?, paperDrawn: Bool = false) {
         let lr = CassettePaths.labelRect()
         let clip = Path(roundedRect: lr, cornerRadius: 1.6).subtracting(CassettePaths.window())
         if let art {
             var a = ctx
             a.clip(to: clip.applying(CGAffineTransform(scaleX: s, y: s)))
             a.draw(Image(uiImage: art), in: CGRect(x: lr.minX * s, y: lr.minY * s, width: lr.width * s, height: lr.height * s))
-        } else {
+        } else if !paperDrawn {
             // The artwork is missing from the bundle: plain paper, so the lettering still reads.
             ctx.fill(clip.applying(CGAffineTransform(scaleX: s, y: s)), with: .color(Color(red: 0.95, green: 0.92, blue: 0.84)))
         }
