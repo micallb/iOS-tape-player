@@ -16,6 +16,7 @@ enum StudioItem: String, CaseIterable, Identifiable {
     case labelFamilies = "cassette.label_families"
     case jcards = "cassette.jcards"
     case coverDesigns = "cassette.cover_designs"
+    case tapeDetails = "cassette.details"
     case players = "player.collection"
     case jcardPrint = "export.jcard_pdf"
     case artworkExport = "export.artwork_png"
@@ -36,6 +37,7 @@ enum StudioItem: String, CaseIterable, Identifiable {
         case .labelFamilies: "Studio labels and spines"
         case .jcards: "Studio J-cards"
         case .coverDesigns: "Studio cover designs"
+        case .tapeDetails: "Hub colours and liner notes"
         case .players: "Studio players"
         case .jcardPrint: "Print-ready J-cards"
         case .artworkExport: "Artwork export"
@@ -54,6 +56,7 @@ enum StudioItem: String, CaseIterable, Identifiable {
         case .labelFamilies: "tag"
         case .jcards: "doc.richtext"
         case .coverDesigns: "paintpalette"
+        case .tapeDetails: "circle.dotted.circle"
         case .players: "hifispeaker"
         case .jcardPrint: "printer"
         case .artworkExport: "photo"
@@ -85,7 +88,7 @@ enum StudioFeatureGroup: CaseIterable, Identifiable {
         case .rooms: "Japanese Electronics and Record Shop, plus rooms made from your own photos, framed for every screen."
         case .light: "Intensity, warmth, fill and direction for the 3D stage, with presets that stay readable."
         case .crates: "Dark walnut, pale ash, black-stained ash and brushed aluminium for the shelf and crate."
-        case .cassettes: "Four shells, four label and spine families (Archive, Index, Meridian, Vector), four J-cards and eight cover designs."
+        case .cassettes: "Four shells, four label and spine families (Archive, Index, Meridian, Vector), four J-cards, eight cover designs, coloured hubs and liner notes of your own."
         case .players: "S-85 Silver, D-82 Component and T-94 Smoked Teal, working like every other deck."
         case .exports: "Print-ready J-card PDFs, high-resolution artwork and short silent reel loops."
         case .journal: "Time listened and most-played tapes, kept on this iPhone only."
@@ -109,7 +112,7 @@ enum StudioFeatureGroup: CaseIterable, Identifiable {
         case .rooms: [.japaneseElectronics, .recordShop, .personalEnvironment]
         case .light: [.advancedLighting]
         case .crates: [.crateMaterials]
-        case .cassettes: [.shells, .labelFamilies, .jcards, .coverDesigns]
+        case .cassettes: [.shells, .labelFamilies, .jcards, .coverDesigns, .tapeDetails]
         case .players: [.players]
         case .exports: [.jcardPrint, .artworkExport, .loopVideo]
         case .journal: [.journal]

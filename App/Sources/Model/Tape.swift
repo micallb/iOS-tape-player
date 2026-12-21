@@ -169,6 +169,46 @@ enum LabelStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// The hubs inside the shell (Studio): white as most cassettes had, or moulded in a colour.
+enum HubColor: String, Codable, CaseIterable, Identifiable {
+    case white, black, smoke, red, cobalt, gold
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .white: "White"
+        case .black: "Black"
+        case .smoke: "Smoke"
+        case .red: "Red"
+        case .cobalt: "Cobalt"
+        case .gold: "Gold"
+        }
+    }
+
+    /// Multiplied over the white hub, so its moulding and teeth still show.
+    var tint: Color {
+        switch self {
+        case .white: .white
+        case .black: Color(white: 0.22)
+        case .smoke: Color(red: 0.55, green: 0.55, blue: 0.6)
+        case .red: Color(red: 0.86, green: 0.2, blue: 0.18)
+        case .cobalt: Color(red: 0.2, green: 0.36, blue: 0.82)
+        case .gold: Color(red: 0.9, green: 0.72, blue: 0.32)
+        }
+    }
+
+    var uiColor: UIColor {
+        switch self {
+        case .white: UIColor(white: 0.93, alpha: 1)
+        case .black: UIColor(white: 0.16, alpha: 1)
+        case .smoke: UIColor(red: 0.46, green: 0.46, blue: 0.5, alpha: 1)
+        case .red: UIColor(red: 0.78, green: 0.16, blue: 0.14, alpha: 1)
+        case .cobalt: UIColor(red: 0.16, green: 0.3, blue: 0.74, alpha: 1)
+        case .gold: UIColor(red: 0.85, green: 0.66, blue: 0.27, alpha: 1)
+        }
+    }
+}
+
 enum TapeType: String, Codable, CaseIterable, Identifiable {
     case normal, chrome, metal
     var id: String { rawValue }
@@ -281,6 +321,10 @@ struct Tape: Codable, Identifiable, Hashable {
     /// A Spindle Studio J-card (and spine) the tape is dressed in; nil for the usual card.
     /// Optional, so libraries and backups from before it decode as they were.
     var jcard: JCardStyle?
+    /// Studio: the colour of the hubs the tape winds on; nil for the usual white.
+    var hubs: HubColor?
+    /// Studio: notes of your own, printed as a page of the tape's booklet.
+    var linerNotes: String?
 
     // Physical state — a tape remembers where it was left, like the real thing.
     /// Seconds of tape wound onto the side-A take-up reel.
@@ -292,7 +336,7 @@ struct Tape: Codable, Identifiable, Hashable {
     /// Everything the printed shell, label, J-card and spine show: when it changes, pictures
     /// made of the tape are out of date.
     var lookKey: String {
-        "\(title)|\(artist)|\(label.rawValue)|\(shell.rawValue)|\(ink.rawValue)|\(tapeType.rawValue)|\(minutesPerSide)|\(artworkFile ?? "")|\(jcard?.rawValue ?? "")"
+        "\(title)|\(artist)|\(label.rawValue)|\(shell.rawValue)|\(ink.rawValue)|\(tapeType.rawValue)|\(minutesPerSide)|\(artworkFile ?? "")|\(jcard?.rawValue ?? "")|\(hubs?.rawValue ?? "")"
     }
     var lengthName: String { "C\(Int((minutesPerSide * 2).rounded()))" }
 

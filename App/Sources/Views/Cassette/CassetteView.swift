@@ -122,7 +122,7 @@ private struct CassetteInternals: View {
                         .equatable()
                         .frame(width: r * 2 * s, height: r * 2 * s)
                         .position(x: center.x * s, y: center.y * s)
-                    HubLayer(blur: blur, spindle: onSpindles)
+                    HubLayer(blur: blur, spindle: onSpindles, hubs: tape?.hubs ?? .white)
                         .equatable()
                         .frame(width: G.hubRadius * 2 * s, height: G.hubRadius * 2 * s)
                         .rotationEffect(.radians(i == 0 ? aL : aR))
@@ -215,14 +215,19 @@ private struct PackLayer: View, Equatable {
 private struct HubLayer: View, Equatable {
     let blur: Double
     let spindle: Bool
+    /// The hubs' moulding colour (Studio), multiplied over the white hub.
+    var hubs: HubColor = .white
 
     var body: some View {
         ZStack {
-            if let skin = Skin.image("hub") {
-                Image(uiImage: skin).resizable()
-            } else {
-                HubDrawing(detail: 1 - blur * 0.85)
+            Group {
+                if let skin = Skin.image("hub") {
+                    Image(uiImage: skin).resizable()
+                } else {
+                    HubDrawing(detail: 1 - blur * 0.85)
+                }
             }
+            .colorMultiply(hubs.tint)
             if blur > 0 {
                 Circle().stroke(Color(white: 0.7).opacity(0.55 * blur), lineWidth: 3).padding(5)
             }

@@ -388,7 +388,7 @@ final class CassetteRig {
             packNode.position = Objects3D.point(c)
             root.addChildNode(packNode)
             hub.position = Objects3D.point(c)
-            hub.addChildNode(Objects3D.hub())
+            hub.addChildNode(Objects3D.hub(tape.hubs?.uiColor ?? UIColor(white: 0.93, alpha: 1)))
             root.addChildNode(hub)
         }
 
@@ -983,7 +983,7 @@ enum Objects3D {
     }
 
     /// A white hub with the six drive teeth in its hole.
-    static func hub() -> SCNNode {
+    static func hub(_ color: UIColor = UIColor(white: 0.93, alpha: 1)) -> SCNNode {
         let outer = UIBezierPath(ovalIn: CGRect(x: -G.hubRadius, y: -G.hubRadius, width: G.hubRadius * 2, height: G.hubRadius * 2))
         let hole = UIBezierPath()
         let r = G.spindleHoleRadius, tooth: CGFloat = 1.25, depth: CGFloat = 1.1
@@ -1001,8 +1001,8 @@ enum Objects3D {
         outer.usesEvenOddFillRule = true
         let shape = SCNShape(path: outer, extrusionDepth: CassetteRig.tapeWidth + 1.6)
         shape.chamferRadius = 0.25
-        let white = moulded(UIColor(white: 0.93, alpha: 1), roughness: 0.5)
-        shape.materials = [white, white, white, white]
+        let moulding = moulded(color, roughness: 0.5)
+        shape.materials = [moulding, moulding, moulding, moulding]
         // Clips that hold the tape's leader, two small dark slots in the hub's rim.
         let node = SCNNode(geometry: shape)
         for a in [CGFloat.pi * 0.25, CGFloat.pi * 1.25] {

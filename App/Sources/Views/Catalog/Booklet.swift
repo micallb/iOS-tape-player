@@ -10,6 +10,8 @@ enum BookletPage: Hashable {
     case song(Side, Int, TrackRef)
     case credits(String)
     case card(ReleaseCard)
+    /// Notes of your own, written in the tape editor (Studio).
+    case notes(String)
 
     /// The band, the recording, the studio, the tracklist, a page for each song with
     /// something to read, credits, the notes, then inserts, the label and anything else.
@@ -31,6 +33,9 @@ enum BookletPage: Hashable {
         if let r = o?.recording { out.append(.recording(r)) }
         add(["Studio"])
         out.append(.tracklist)
+        if let n = tape.linerNotes?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty {
+            out.append(.notes(n))
+        }
         for side in [Side.a, .b] {
             for (i, t) in tape.tracks(side).enumerated() where o?.note(for: t.title) != nil || lyrics.contains(t.id) {
                 out.append(.song(side, i + 1, t))
@@ -150,6 +155,12 @@ struct BookletPageView: View {
             TextPage(kicker: "CREDITS", title: tape.artist, pal: pal) {
                 Text(text)
                     .font(.system(size: 14, design: .serif))
+                    .lineSpacing(5)
+            }
+        case .notes(let text):
+            TextPage(kicker: "LINER NOTES", title: tape.title, pal: pal) {
+                Text(text)
+                    .font(.system(size: 16, design: .serif))
                     .lineSpacing(5)
             }
         case .card(let c):

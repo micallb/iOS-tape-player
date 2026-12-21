@@ -124,6 +124,7 @@ struct TapeEditor: View {
             }
 
             coverSection
+            detailsSection
 
             Section {
                 if let o = draft.original {
@@ -316,6 +317,54 @@ struct TapeEditor: View {
                 }
                 coverPick = nil
             }
+        }
+    }
+
+    /// Studio details: the hubs' colour and liner notes of your own for the booklet.
+    private var detailsSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Hubs").font(.subheadline)
+                HStack(spacing: 12) {
+                    ForEach(HubColor.allCases) { h in
+                        let on = (draft.hubs ?? .white) == h
+                        Button {
+                            Studio.shared.gate(h == .white ? nil : .tapeDetails) {
+                                draft.hubs = h == .white ? nil : h
+                            }
+                        } label: {
+                            Circle()
+                                .fill(h.tint)
+                                .overlay(Circle().fill(Color.black.opacity(0.85)).padding(9))
+                                .overlay(Circle().strokeBorder(on ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: on ? 3 : 1))
+                                .frame(width: 34, height: 34)
+                        }
+                        .buttonStyle(.plain)
+                        .studioLocked(h == .white ? nil : .tapeDetails)
+                        .accessibilityLabel("\(h.name) hubs")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+            if Studio.shared.allows(.tapeDetails) {
+                TextField("Liner notes: why you made it, who it's for, where it was recorded…",
+                          text: Binding(get: { draft.linerNotes ?? "" },
+                                        set: { draft.linerNotes = $0.isEmpty ? nil : $0 }),
+                          axis: .vertical)
+                    .lineLimit(3...10)
+            } else {
+                Button {
+                    Studio.shared.gate(.tapeDetails) {}
+                } label: {
+                    Label("Write liner notes", systemImage: "text.book.closed")
+                }
+                .studioLocked(.tapeDetails, alignment: .trailing)
+            }
+        } header: {
+            Text("Details")
+        } footer: {
+            Text("The hubs show through the window, in 2D and 3D. Liner notes get a page of their own in the tape's booklet, after the songs.")
         }
     }
 
