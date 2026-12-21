@@ -52,7 +52,18 @@ final class TapeLibrary {
             installDemoTape()
             UserDefaults.standard.set(true, forKey: "demoInstalled")
         }
+        #if SPINDLE_MARKETING_CAPTURE
+        MarketingCapture.install(into: self)
+        #endif
     }
+
+    #if SPINDLE_MARKETING_CAPTURE
+    /// Marketing capture: the whole collection at once.
+    func replaceAll(_ newTapes: [Tape]) {
+        tapes = newTapes
+        save()
+    }
+    #endif
 
     // MARK: persistence
 

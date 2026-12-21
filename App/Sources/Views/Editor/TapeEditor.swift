@@ -256,6 +256,21 @@ struct TapeEditor: View {
             }
             // The sounds heard while choosing were this tape's: back to the loaded tape's.
             .onDisappear { deck.fx.character = deck.soundCharacter(for: deck.tape) }
+            #if SPINDLE_MARKETING_CAPTURE
+            .onAppear {
+                let d = UserDefaults.standard
+                if let p = d.string(forKey: "capturePart"), let part = LookPart(rawValue: p) { previewPart = part }
+                if d.string(forKey: "captureSide") == "b" { previewSide = .b }
+            }
+            .task {
+                // The clip's timed run of real edits: shell, hubs, label.
+                guard UserDefaults.standard.string(forKey: "captureScript") == "editor" else { return }
+                try? await Task.sleep(for: .seconds(2.5)); draft.shell = .graphite
+                try? await Task.sleep(for: .seconds(2.2)); draft.hubs = .gold
+                try? await Task.sleep(for: .seconds(2.2)); draft.shell = .champagne
+                try? await Task.sleep(for: .seconds(2.2)); draft.label = .meridian
+            }
+            #endif
     }
 
     /// The form under its preview, following each change.

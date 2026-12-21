@@ -16,6 +16,11 @@ struct RootView: View {
     @State var shelfDetent: PresentationDetent = .large
     /// ChatGPT's zip for an imagined original that doesn't say which tape it's for.
     @State var unclaimedPackage: UnclaimedPackage?
+    #if SPINDLE_MARKETING_CAPTURE
+    /// Marketing capture (see MarketingCapture): screens opened from launch arguments.
+    @State var capPlayers = false
+    @State var capEditor: Tape?
+    #endif
 
     var body: some View {
         GeometryReader { geo in
@@ -99,6 +104,9 @@ struct RootView: View {
                     deck.pressPlay()
                 }
             }
+            #if SPINDLE_MARKETING_CAPTURE
+            captureSetup()
+            #endif
         }
         // Opening or closing a screen takes the keyboard with it.
         .onChange(of: showShelf) { _, _ in Keyboard.dismiss() }
@@ -150,7 +158,49 @@ struct RootView: View {
                 if let tape, let t = Imagine.dress(tape, with: package.files, library: library, deck: deck) { dressed(t) }
             }
         }
+        #if SPINDLE_MARKETING_CAPTURE
+        .sheet(isPresented: $capPlayers) { NavigationStack { PlayerPicker().navigationTitle("Player") }.onTable(settings.activeEnvironment) }
+        .sheet(item: $capEditor) { tape in NavigationStack { TapeEditor(draft: tape, isNew: false) }.environment(hand).onTable(settings.activeEnvironment) }
+        #endif
     }
+
+    #if SPINDLE_MARKETING_CAPTURE
+    /// Launch arguments for the marketing capture; see MarketingCapture.
+    private func captureSetup() {
+        let d = UserDefaults.standard
+        guard MarketingCapture.isOn else { return }
+        let index = d.object(forKey: "captureTape") != nil ? d.integer(forKey: "captureTape") : 0
+        let tape = library.tapes.indices.contains(index) ? library.tapes[index] : library.tapes.first
+        if d.bool(forKey: "captureLoad") {
+            // The clip that shows the mechanics: the tape goes in with the door, then plays.
+            if let tape {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { deck.insert(tape, silent: false) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5.5) { deck.pressPlay() }
+            }
+        } else if let tape, deck.tape?.id != tape.id { deck.insert(tape, silent: true) }
+        if d.bool(forKey: "captureLandscape"),
+           let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
+        }
+        let screen = d.string(forKey: "captureScreen") ?? ""
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            switch screen {
+            case "shelf": shelfDetent = .large; showShelf = true
+            case "settings": showSettings = true
+            case "players": capPlayers = true
+            case "editor": capEditor = tape
+            default: break
+            }
+        }
+        // A timed run of real changes, for the clips: the room changes every few seconds.
+        if d.string(forKey: "captureScript") == "environments" {
+            let rooms: [SpindleEnvironment] = [.analogStudio, .japaneseElectronics, .recordShop, .midnightHiFi]
+            for (k, room) in rooms.enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3 + Double(k) * 2.8) { settings.environment = room }
+            }
+        }
+    }
+    #endif
 
     /// An imagined original arrived from ChatGPT: say so, and show its liner notes.
     private func dressed(_ t: Tape) {

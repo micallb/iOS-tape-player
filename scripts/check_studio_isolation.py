@@ -71,7 +71,7 @@ for dirpath, _, files in os.walk(os.path.join(ROOT, "App", "Sources")):
 wf = os.path.join(ROOT, ".github", "workflows")
 for name in os.listdir(wf):
     text = read(os.path.join(".github", "workflows", name))
-    if "StudioPhoneTest" in text and name not in ("studio-phone-test.yml", "build.yml"):
+    if "StudioPhoneTest" in text and name not in ("studio-phone-test.yml", "build.yml", "marketing-capture.yml"):
         problems.append(f".github/workflows/{name}: names the StudioPhoneTest configuration")
     if name in ("build.yml", "appstore.yml") and FLAG in text:
         problems.append(f".github/workflows/{name}: sets the phone-test flag")

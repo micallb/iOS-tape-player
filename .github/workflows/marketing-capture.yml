@@ -1,0 +1,81 @@
+name: Marketing capture
+
+# One economical capture run: builds Spindle ONCE for the iOS Simulator (the StudioPhoneTest
+# configuration plus the capture-only flag SPINDLE_MARKETING_CAPTURE, which no other build
+# contains), takes the registered stills and clips from that build, validates and packages them,
+# and uploads them as a workflow artifact. Nothing is committed, released or uploaded to Apple.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/amazing-einstein-37xarh"]
+    paths:
+      - ".github/workflows/marketing-capture.yml"
+      - "scripts/marketing_capture.sh"
+      - "scripts/marketing_package.py"
+      - "App/Sources/Studio/MarketingCapture.swift"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketing-capture
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode 27
+        run: |
+          XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build once for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration StudioPhoneTest \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) SPINDLE_STUDIO_PHONE_TEST SPINDLE_MARKETING_CAPTURE' \
+            build 2>&1 | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          if ! grep -q "BUILD SUCCEEDED" build.log; then
+            MSG=$(grep -E "error:" build.log | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Build failed::$MSG"
+            exit 1
+          fi
+
+      - name: Capture stills and clips
+        run: bash scripts/marketing_capture.sh build/Build/Products/StudioPhoneTest-iphonesimulator/Spindle.app capture 2>&1 | tee capture.log
+
+      - name: Validate and package
+        if: always()
+        run: |
+          brew install ffmpeg >/dev/null 2>&1 || true
+          pip3 install --quiet pillow || python3 -m pip install --quiet --break-system-packages pillow
+          SDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" build/Build/Products/StudioPhoneTest-iphonesimulator/Spindle.app/Info.plist 2>/dev/null || echo unknown)
+          VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" build/Build/Products/StudioPhoneTest-iphonesimulator/Spindle.app/Info.plist 2>/dev/null || echo unknown)
+          python3 scripts/marketing_package.py capture "$GITHUB_SHA" "$VER" "$SDK" | tee package.json
+          cp capture.log capture/ || true
+          cp capture/devicetypes.txt capture/runtimes.txt . 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Spindle-marketing-capture
+          path: |
+            capture/*.zip
+            capture/Spindle_Marketing_Capture/**
+            capture/devicetypes.txt
+            capture/runtimes.txt
+            capture/capture.log
+            package.json
+          retention-days: 14
