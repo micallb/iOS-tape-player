@@ -78,6 +78,16 @@ boot() { # label type_line -> sets UDID
   echo "== $label: $tname / iOS $rtv ($UDID)"
 }
 
+# The Duo has two displays: switch on the one a scene is for (outer = display 1, inner = display 3) and the other off,
+# as the hardware does, so the app lays itself out for that screen. Sets DISP for the screenshot.
+duo_screen() {
+  [ "$DEVTAG" = "duo" ] || { DISP=""; return; }
+  if [ "$1" = "inner" ]; then DISP=3; OTHER=1; else DISP=1; OTHER=3; fi
+  xcrun simctl io "$UDID" screenConfig --display=$DISP power on >/dev/null 2>&1 || echo "  (power on display $DISP failed)"
+  xcrun simctl io "$UDID" screenConfig --display=$OTHER power off >/dev/null 2>&1 || echo "  (power off display $OTHER failed)"
+  sleep 3
+}
+
 grant_privacy() {
   # The Apple Music / photos permission sheets would otherwise cover every picture.
   for svc in media-library photos photos-add all; do xcrun simctl privacy "$UDID" grant "$svc" "$BUNDLE" >/dev/null 2>&1 || true; done
@@ -97,6 +107,16 @@ launch_scene() { # orientation args...
 shot() { # id class dir-kind
   local id="$1" cls="$2" kind="$3" dir="$OUT/stills/$3"
   local base="$dir/${id}__${DEVTAG}"
+  if [ -n "${DISP:-}" ]; then
+    local which=outer; [ "$DISP" = 3 ] && which=inner
+    local f="${base}-${which}.png"
+    if xcrun simctl io "$UDID" screenshot --type=png --display="$DISP" "$f" >/dev/null 2>"$OUT/err.txt"; then
+      echo -e "$id\t$cls\t$kind\t$DEVNAME ($which display)\t$DEVRT\t$(basename "$f")" >> "$REG"; echo "  $id -> $(basename "$f")"
+    else
+      echo "  $id: screenshot failed on display $DISP: $(tr '\n' ' ' < "$OUT/err.txt" | cut -c1-200)"
+    fi
+    return
+  fi
   if xcrun simctl io "$UDID" screenshot --type=png "$base.png" >/dev/null 2>"$OUT/err.txt"; then
     echo -e "$id\t$cls\t$kind\t$DEVNAME\t$DEVRT\t$(basename "$base.png")" >> "$REG"; echo "  $id -> $(basename "$base.png")"
   else
@@ -122,6 +142,7 @@ run_stills() { # class-filter  device-label  type_line  kind  tag
     [ "$cls" = "$want" ] || [ "$want" = "all" ] || continue
     local layout=(-layoutMode studio); [ "$cls" = "outer" ] && layout=(-layoutMode portable)
     [ "$want" = "all" ] && [ "$DEVTAG" = "duo" ] && layout=(-layoutMode auto)
+    duo_screen "$cls"
     # shellcheck disable=SC2086
     launch_scene "$orient" "${layout[@]}" $args || { echo "  $id: launch failed"; continue; }
     sleep "$WAIT"; shot "$id" "$cls" "$kind"
@@ -136,7 +157,8 @@ run_clips_for() {
     IFS='|' read -r id cls orient secs args <<<"$e"
     [ "$cls" = "$want" ] || [ "$want" = "all" ] || continue
     local layout=(-layoutMode studio); [ "$cls" = "outer" ] && layout=(-layoutMode portable)
-    [ "$want" = "all" ] && [ "$DEVTAG" = "duo" ] && layout=(-layoutMode auto)
+    [ "$DEVTAG" = "duo" ] && layout=(-layoutMode auto)
+    duo_screen "$cls"; REC_DISPLAY="$DISP"
     local f="$OUT/clips/source/${id}__${DEVTAG}.mov"
     xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
     xcrun simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
@@ -154,7 +176,6 @@ run_clips_for() {
 }
 
 if [ -n "$DUO" ]; then
-  REC_DISPLAY=1; export REC_DISPLAY
   run_stills all duo "$DUO" native duo
 else
   [ -n "$IPHONE" ] && run_stills outer iphone "$IPHONE" native iphone
