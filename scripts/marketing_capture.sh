@@ -78,11 +78,17 @@ boot() { # label type_line -> sets UDID
   echo "== $label: $tname / iOS $rtv ($UDID)"
 }
 
+grant_privacy() {
+  # The Apple Music / photos permission sheets would otherwise cover every picture.
+  for svc in media-library photos photos-add all; do xcrun simctl privacy "$UDID" grant "$svc" "$BUNDLE" >/dev/null 2>&1 || true; done
+}
+
 launch_scene() { # orientation args...
   local orient="$1"; shift
   xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   xcrun simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
   xcrun simctl install "$UDID" "$APP" || return 1
+  grant_privacy
   local extra=(); [ "$orient" = "l" ] && extra=(-captureLandscape YES)
   # shellcheck disable=SC2068
   xcrun simctl launch "$UDID" "$BUNDLE" "${COMMON[@]}" ${extra[@]+"${extra[@]}"} "$@" >/dev/null
@@ -110,6 +116,7 @@ run_stills() { # class-filter  device-label  type_line  kind  tag
   boot "$label" "$type" || { echo "boot failed for $label"; return; }
   # A warm-up launch, so the first scene isn't the first the simulator has seen.
   launch_scene p -captureTape 0 >/dev/null 2>&1; sleep 25
+  echo "REC_DISPLAY=${REC_DISPLAY:-unset}"
   for e in "${STILLS[@]}"; do
     IFS='|' read -r id cls orient args <<<"$e"
     [ "$cls" = "$want" ] || [ "$want" = "all" ] || continue
@@ -134,7 +141,8 @@ run_clips_for() {
     xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
     xcrun simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
     xcrun simctl install "$UDID" "$APP" || continue
-    xcrun simctl io "$UDID" recordVideo --codec h264 --force "$f" >/dev/null 2>"$OUT/rec.txt" &
+    grant_privacy
+    xcrun simctl io "$UDID" recordVideo --codec h264 --force ${REC_DISPLAY:+--display=$REC_DISPLAY} "$f" >/dev/null 2>"$OUT/rec.txt" &
     local rec=$!; sleep 2
     local extra=(); [ "$orient" = "l" ] && extra=(-captureLandscape YES)
     # shellcheck disable=SC2086
@@ -146,6 +154,7 @@ run_clips_for() {
 }
 
 if [ -n "$DUO" ]; then
+  REC_DISPLAY=1; export REC_DISPLAY
   run_stills all duo "$DUO" native duo
 else
   [ -n "$IPHONE" ] && run_stills outer iphone "$IPHONE" native iphone
