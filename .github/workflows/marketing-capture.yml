@@ -15,7 +15,7 @@ on:
       - "App/Sources/Studio/MarketingCapture.swift"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: marketing-capture
@@ -79,3 +79,15 @@ jobs:
             capture/capture.log
             package.json
           retention-days: 14
+
+      - name: Attach the packages to a private draft release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A draft release is visible only to people with write access: nothing public.
+          TAG="marketing-capture-${{ github.run_number }}"
+          cp capture.log capture/capture.log 2>/dev/null || true
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Marketing capture run ${{ github.run_number }} (draft)" \
+            --notes "Private capture packages from ${GITHUB_SHA}. Delete after downloading." \
+            capture/*.zip capture/capture.log capture/devicetypes.txt capture/runtimes.txt package.json
