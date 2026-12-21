@@ -31,6 +31,9 @@ rs.sort(key=lambda r: tuple(int(x) for x in r["version"].split(".")))
 print((rs[-1]["identifier"]+"\t"+rs[-1]["version"]) if rs else "")' "$1"
 }
 
+# A command that hangs must not hold the whole run: every simulator call below that can stall goes through t().
+t() { perl -e 'alarm shift; exec @ARGV' -- "$@" </dev/null; }
+
 COMMON=(-marketingSeed YES -studioTest.mode unlocked -motionLighting NO -haptics NO -mechanicalSounds 0 -browserMode rack -tapeSort shelf)
 
 # id | class (outer = folded/pocket, inner = unfolded/studio) | orientation | launch arguments
@@ -75,7 +78,7 @@ boot() { # label type_line -> sets UDID
   xcrun simctl ui "$UDID" appearance dark || true
   xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 --dataNetwork wifi || true
   xcrun simctl install "$UDID" "$APP" || return 1
-  echo "== $label: $tname / iOS $rtv ($UDID)"
+  echo "== $label: $tname / iOS $rtv ($UDID)"; date
 }
 
 # The Duo has two displays: switch on the one a scene is for (outer = display 1, inner = display 3) and the other off,
@@ -83,8 +86,8 @@ boot() { # label type_line -> sets UDID
 duo_screen() {
   [ "$DEVTAG" = "duo" ] || { DISP=""; return; }
   if [ "$1" = "inner" ]; then DISP=3; OTHER=1; else DISP=1; OTHER=3; fi
-  xcrun simctl io "$UDID" screenConfig --display=$DISP power on >/dev/null 2>&1 || echo "  (power on display $DISP failed)"
-  xcrun simctl io "$UDID" screenConfig --display=$OTHER power off >/dev/null 2>&1 || echo "  (power off display $OTHER failed)"
+  t 30 xcrun simctl io "$UDID" screenConfig --display=$DISP power on >/dev/null 2>&1 || echo "  (power on display $DISP failed)"
+  t 30 xcrun simctl io "$UDID" screenConfig --display=$OTHER power off >/dev/null 2>&1 || echo "  (power off display $OTHER failed)"
   sleep 3
 }
 
@@ -110,14 +113,14 @@ shot() { # id class dir-kind
   if [ -n "${DISP:-}" ]; then
     local which=outer; [ "$DISP" = 3 ] && which=inner
     local f="${base}-${which}.png"
-    if xcrun simctl io "$UDID" screenshot --type=png --display="$DISP" "$f" >/dev/null 2>"$OUT/err.txt"; then
+    if t 60 xcrun simctl io "$UDID" screenshot --type=png --display="$DISP" "$f" >/dev/null 2>"$OUT/err.txt"; then
       echo -e "$id\t$cls\t$kind\t$DEVNAME ($which display)\t$DEVRT\t$(basename "$f")" >> "$REG"; echo "  $id -> $(basename "$f")"
     else
       echo "  $id: screenshot failed on display $DISP: $(tr '\n' ' ' < "$OUT/err.txt" | cut -c1-200)"
     fi
     return
   fi
-  if xcrun simctl io "$UDID" screenshot --type=png "$base.png" >/dev/null 2>"$OUT/err.txt"; then
+  if t 60 xcrun simctl io "$UDID" screenshot --type=png "$base.png" >/dev/null 2>"$OUT/err.txt"; then
     echo -e "$id\t$cls\t$kind\t$DEVNAME\t$DEVRT\t$(basename "$base.png")" >> "$REG"; echo "  $id -> $(basename "$base.png")"
   else
     local got=""
@@ -145,7 +148,7 @@ run_stills() { # class-filter  device-label  type_line  kind  tag
     duo_screen "$cls"
     # shellcheck disable=SC2086
     launch_scene "$orient" "${layout[@]}" $args || { echo "  $id: launch failed"; continue; }
-    sleep "$WAIT"; shot "$id" "$cls" "$kind"
+    sleep "$WAIT"; shot "$id" "$cls" "$kind"; date
   done
   run_clips_for "$want"
   xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID" >/dev/null 2>&1 || true

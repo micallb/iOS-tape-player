@@ -54,6 +54,8 @@ jobs:
           fi
 
       - name: Capture stills and clips
+        timeout-minutes: 45
+        continue-on-error: true
         run: bash scripts/marketing_capture.sh build/Build/Products/StudioPhoneTest-iphonesimulator/Spindle.app capture 2>&1 | tee capture.log
 
       - name: Validate and package
