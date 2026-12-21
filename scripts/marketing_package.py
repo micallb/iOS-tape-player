@@ -98,7 +98,10 @@ with open(os.path.join(ROOT, "SHOT_MANIFEST.csv"), "w", newline="") as fh:
     for id_, f, kind, (pw, ph), alpha, dg in rows:
         info = INFO.get(id_, ("", "", "", ""))
         native = kind.endswith("native")
-        dev = "iPhone simulator" if "iphone" in f else ("Duo simulator" if "duo" in f else "iPad Pro 13 simulator (inner-screen stand-in)")
+        dev = ("Duo simulator, inner display (2007x2853 native)" if "duo-inner" in f else
+               "Duo simulator, OUTER display with the studio layout forced (stand-in, not the real inner screen)" if "forced" in f else
+               "Duo simulator, outer display (1398x2034 native)" if "duo-outer" in f else
+               "iPhone simulator" if "iphone" in f else "iPad Pro 13 simulator (inner-screen stand-in)")
         short = []
         if not native: short.append("VIEWPORT ONLY: iPad simulator standing in for the unfolded Duo; not a native Duo capture")
         if alpha: short.append("has alpha channel")
@@ -106,7 +109,7 @@ with open(os.path.join(ROOT, "SHOT_MANIFEST.csv"), "w", newline="") as fh:
                     "native simulator" if native else "viewport", info[2], "; ".join(short), info[3]])
     for id_, f, (cw, ch, dur, frames, fps, codec), dg in clips:
         info = INFO.get(id_, ("", "", "", ""))
-        w.writerow([id_, f"clips/source/{f}", info[0], info[1], "simulator screen recording", "landscape" if cw > ch else "portrait",
+        w.writerow([id_, f"clips/source/{f}", info[0], info[1], "Duo simulator, outer display" + (", studio layout forced" if id_ in ("V05_NATIVE_STUDIO_CUSTOMIZE", "V06_NATIVE_ENVIRONMENT") else ""), "landscape" if cw > ch else "portrait",
                     cw, ch, SHA, "native simulator", f"{dur:.1f}s, {frames} frames, {fps}fps, {codec}", "", info[3]])
 
 done = {r[0] for r in rows} | {c[0] for c in clips}

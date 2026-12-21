@@ -81,14 +81,17 @@ boot() { # label type_line -> sets UDID
   echo "== $label: $tname / iOS $rtv ($UDID)"; date
 }
 
-# The Duo has two displays: switch on the one a scene is for (outer = display 1, inner = display 3) and the other off,
-# as the hardware does, so the app lays itself out for that screen. Sets DISP for the screenshot.
+# The Duo has two displays (outer = display 1, inner = display 3). Powering the outer one off crashed the system shell in an
+# earlier run, so it stays on; for inner scenes the inner display is only switched on, and shot() falls back honestly
+# if it still comes out blank.
 duo_screen() {
-  [ "$DEVTAG" = "duo" ] || { DISP=""; return; }
-  if [ "$1" = "inner" ]; then DISP=3; OTHER=1; else DISP=1; OTHER=3; fi
-  t 30 xcrun simctl io "$UDID" screenConfig --display=$DISP power on >/dev/null 2>&1 || echo "  (power on display $DISP failed)"
-  t 30 xcrun simctl io "$UDID" screenConfig --display=$OTHER power off >/dev/null 2>&1 || echo "  (power off display $OTHER failed)"
-  sleep 3
+  DISP=""
+  [ "$DEVTAG" = "duo" ] || return
+  DISP=1
+  if [ "$1" = "inner" ]; then
+    t 30 xcrun simctl io "$UDID" screenConfig --display=3 power on >/dev/null 2>&1 || echo "  (power on display 3 failed)"
+    sleep 3
+  fi
 }
 
 grant_privacy() {
@@ -104,20 +107,29 @@ launch_scene() { # orientation args...
   grant_privacy
   local extra=(); [ "$orient" = "l" ] && extra=(-captureLandscape YES)
   # shellcheck disable=SC2068
-  xcrun simctl launch "$UDID" "$BUNDLE" "${COMMON[@]}" ${extra[@]+"${extra[@]}"} "$@" >/dev/null
+  t 90 xcrun simctl launch "$UDID" "$BUNDLE" "${COMMON[@]}" ${extra[@]+"${extra[@]}"} "$@" >/dev/null
 }
 
 shot() { # id class dir-kind
   local id="$1" cls="$2" kind="$3" dir="$OUT/stills/$3"
   local base="$dir/${id}__${DEVTAG}"
   if [ -n "${DISP:-}" ]; then
-    local which=outer; [ "$DISP" = 3 ] && which=inner
-    local f="${base}-${which}.png"
-    if t 60 xcrun simctl io "$UDID" screenshot --type=png --display="$DISP" "$f" >/dev/null 2>"$OUT/err.txt"; then
-      echo -e "$id\t$cls\t$kind\t$DEVNAME ($which display)\t$DEVRT\t$(basename "$f")" >> "$REG"; echo "  $id -> $(basename "$f")"
-    else
-      echo "  $id: screenshot failed on display $DISP: $(tr '\n' ' ' < "$OUT/err.txt" | cut -c1-200)"
+    if [ "$cls" = "inner" ]; then
+      local f3="$OUT/stills/native/${id}__duo-inner.png"
+      if t 60 xcrun simctl io "$UDID" screenshot --type=png --display=3 "$f3" >/dev/null 2>"$OUT/err.txt" && [ "$(wc -c < "$f3")" -gt 200000 ]; then
+        echo -e "$id\t$cls\tnative\t$DEVNAME (inner display)\t$DEVRT\t$(basename "$f3")" >> "$REG"; echo "  $id -> $(basename "$f3") (native inner)"; return
+      fi
+      rm -f "$f3"; echo "  $id: inner display blank, using the outer display in the studio layout (viewport only)"
+      local ff="$OUT/stills/viewport_web_only/${id}__duo-outer-forced-studio-layout.png"
+      if t 60 xcrun simctl io "$UDID" screenshot --type=png --display=1 "$ff" >/dev/null 2>"$OUT/err.txt"; then
+        echo -e "$id\t$cls\tviewport_web_only\t$DEVNAME (outer display, studio layout forced)\t$DEVRT\t$(basename "$ff")" >> "$REG"; echo "  $id -> $(basename "$ff")"
+      else echo "  $id: screenshot failed: $(tr '\n' ' ' < "$OUT/err.txt" | cut -c1-200)"; fi
+      return
     fi
+    local fo="$OUT/stills/native/${id}__duo-outer.png"
+    if t 60 xcrun simctl io "$UDID" screenshot --type=png --display=1 "$fo" >/dev/null 2>"$OUT/err.txt"; then
+      echo -e "$id\t$cls\t$kind\t$DEVNAME (outer display)\t$DEVRT\t$(basename "$fo")" >> "$REG"; echo "  $id -> $(basename "$fo")"
+    else echo "  $id: screenshot failed: $(tr '\n' ' ' < "$OUT/err.txt" | cut -c1-200)"; fi
     return
   fi
   if t 60 xcrun simctl io "$UDID" screenshot --type=png "$base.png" >/dev/null 2>"$OUT/err.txt"; then
@@ -144,7 +156,6 @@ run_stills() { # class-filter  device-label  type_line  kind  tag
     IFS='|' read -r id cls orient args <<<"$e"
     [ "$cls" = "$want" ] || [ "$want" = "all" ] || continue
     local layout=(-layoutMode studio); [ "$cls" = "outer" ] && layout=(-layoutMode portable)
-    [ "$want" = "all" ] && [ "$DEVTAG" = "duo" ] && layout=(-layoutMode auto)
     duo_screen "$cls"
     # shellcheck disable=SC2086
     launch_scene "$orient" "${layout[@]}" $args || { echo "  $id: launch failed"; continue; }
@@ -160,7 +171,6 @@ run_clips_for() {
     IFS='|' read -r id cls orient secs args <<<"$e"
     [ "$cls" = "$want" ] || [ "$want" = "all" ] || continue
     local layout=(-layoutMode studio); [ "$cls" = "outer" ] && layout=(-layoutMode portable)
-    [ "$DEVTAG" = "duo" ] && layout=(-layoutMode auto)
     duo_screen "$cls"; REC_DISPLAY="$DISP"
     local f="$OUT/clips/source/${id}__${DEVTAG}.mov"
     xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
@@ -171,7 +181,7 @@ run_clips_for() {
     local rec=$!; sleep 2
     local extra=(); [ "$orient" = "l" ] && extra=(-captureLandscape YES)
     # shellcheck disable=SC2086
-    xcrun simctl launch "$UDID" "$BUNDLE" "${COMMON[@]}" ${extra[@]+"${extra[@]}"} "${layout[@]}" $args >/dev/null
+    t 90 xcrun simctl launch "$UDID" "$BUNDLE" "${COMMON[@]}" ${extra[@]+"${extra[@]}"} "${layout[@]}" $args >/dev/null
     sleep "$secs"
     kill -INT "$rec" 2>/dev/null; wait "$rec" 2>/dev/null
     if [ -s "$f" ]; then echo -e "$id\t$cls\tclip\t$DEVNAME\t$DEVRT\t$(basename "$f")" >> "$REG"; echo "  $id -> $(basename "$f")"; else echo "  $id: recording failed: $(head -c 300 "$OUT/rec.txt")"; fi
