@@ -53,6 +53,7 @@ enum Backup {
     static func make(library: TapeLibrary, settings: AppSettings) async throws -> URL {
         settings.save()
         library.save()
+        library.waitForSaves()
         let manifest = Manifest(format: format, created: Date(), appVersion: appVersion, tapes: library.tapes.count)
         let defaults = UserDefaults.standard.persistentDomain(forName: bundleID) ?? [:]
         let data = library.dataURL, music = library.musicDir, artwork = library.artworkDir
@@ -195,6 +196,8 @@ enum Backup {
         defer { try? fm.removeItem(at: folder) }
         deck.radio.turnOff()
         deck.removeTape()
+        // Nothing of the old collection may land on top of the restored one.
+        library.waitForSaves()
 
         let aside = fm.temporaryDirectory.appendingPathComponent("SpindleBefore-\(UUID().uuidString)", isDirectory: true)
         try? fm.createDirectory(at: aside, withIntermediateDirectories: true)

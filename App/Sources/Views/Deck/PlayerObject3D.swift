@@ -1550,6 +1550,8 @@ struct PlayerStage: UIViewRepresentable {
             guard let deck, link == nil else { return }
             self.deck = deck
             let l = CADisplayLink(target: ReelLinkProxy(self), selector: #selector(ReelLinkProxy.step))
+            // The reels follow the deck's own clock, which runs at 60 at most.
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
             l.add(to: .main, forMode: .common)
             link = l
         }

@@ -1106,6 +1106,8 @@ final class DeckController {
         observers.append(nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             self.persist()
+            // On disk before the app may be suspended.
+            self.library.waitForSaves()
             // Keys still held on screen can't be let go once the app is gone.
             if self.cue != 0 { self.endCue() }
             self.runBackgroundClock()

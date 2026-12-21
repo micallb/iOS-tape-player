@@ -53,6 +53,12 @@ struct TapeObjectViewer: View {
         .animation(.easeInOut(duration: 0.25), value: reading)
         // Rebuilt when the tape is relabelled too, so the case shows its new look.
         .task(id: "\(tape.id)|\(tape.lookKey)") {
+            // In the editor the look changes at every step of a colour drag: build the
+            // scene once it settles, not for every step (each is a new set of prints).
+            if bare, stage != nil {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+            }
             reading = nil
             mode = .packed
             stage = await Objects3D.caseStage(tape, library: library)

@@ -368,6 +368,7 @@ final class CrateStage {
             }
         }
         let l = CADisplayLink(target: proxy, selector: #selector(StageLinkProxy.step))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         l.add(to: .main, forMode: .common)
         link = l
         lastTime = CACurrentMediaTime()

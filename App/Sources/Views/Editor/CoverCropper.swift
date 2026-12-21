@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UIKit
 
@@ -100,6 +101,22 @@ struct CoverCropper: View {
     private func clamp(_ o: CGSize, shown: CGSize, side: CGFloat) -> CGSize {
         let mx = max(0, (shown.width - side) / 2), my = max(0, (shown.height - side) / 2)
         return CGSize(width: min(mx, max(-mx, o.width)), height: min(my, max(-my, o.height)))
+    }
+
+    /// A photo at most `maxPixels` on its long side, the right way up, decoded away from
+    /// the main thread: a 48-megapixel photo never sits whole in memory.
+    static func downsampled(_ data: Data, maxPixels: Int = 2400) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let src = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            ]
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary) else { return nil }
+            return UIImage(cgImage: cg)
+        }.value
     }
 
     /// The square as it is framed, at up to 1200 pixels.

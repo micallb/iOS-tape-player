@@ -284,11 +284,18 @@ struct TapeEditor: View {
             show(hit)
         }
         // Whether the lettering reads on this side, a moment after the label settles.
-        .task(id: "\(previewSide.rawValue)|\(draft.dressed(for: previewSide).lookKey)") {
+        // Only while the label settings are open and can be changed: no drawing otherwise.
+        .task(id: readabilityKey) {
+            guard readabilityKey != nil else { return }
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
             readability = await LabelReadability.check(draft, side: previewSide, library: library)
         }
+    }
+
+    private var readabilityKey: String? {
+        guard lookAllowed, isOpen(.label) else { return nil }
+        return "\(previewSide.rawValue)|\(draft.dressed(for: previewSide).lookKey)"
     }
 
     /// The editor with its questions: which label to keep, naming a look, and the crop.
@@ -901,7 +908,7 @@ struct TapeEditor: View {
         .onChange(of: coverPick) { _, item in
             guard let item else { return }
             Task { @MainActor in
-                if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data) {
+                if let data = try? await item.loadTransferable(type: Data.self), let img = await CoverCropper.downsampled(data) {
                     cropping = CoverCropJob(image: img, sourceName: nil)
                 }
                 coverPick = nil

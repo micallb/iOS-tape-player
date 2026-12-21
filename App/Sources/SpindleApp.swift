@@ -32,6 +32,11 @@ struct SpindleApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     Task { @MainActor in await Studio.shared.refresh() }
                 }
+                // Short of memory: let go of pictures that can be drawn or read again.
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                    Objects3D.purgePrints()
+                    library.relieveMemory()
+                }
                 .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in Keyboard.install() }
                 .onReceive(NotificationCenter.default.publisher(for: UIWindow.didBecomeKeyNotification)) { _ in Keyboard.install() }
         }

@@ -132,6 +132,8 @@ struct ObjectStage: UIViewRepresentable {
             guard link == nil else { return }
             let proxy = StageLinkProxy { [weak self] in self?.frame() }
             let l = CADisplayLink(target: proxy, selector: #selector(StageLinkProxy.step))
+            // The scene only follows the deck: 60 a second at most, never ProMotion's 120.
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
             l.add(to: .main, forMode: .common)
             link = l
         }
@@ -452,9 +454,15 @@ final class CassetteRig {
 
     /// Draw the half facing away first, so the near one (and its window) lies over it.
     func facing(front isFront: Bool) {
+        // Called every frame: change the scene only when the facing changes, so SceneKit
+        // isn't asked to draw again while nothing moves.
+        guard isFront != shownFront else { return }
+        shownFront = isFront
         front.renderingOrder = isFront ? 21 : 20
         back.renderingOrder = isFront ? 20 : 21
     }
+    private var shownFront: Bool?
+    private var shownAngles: [Float] = []
 
     /// Size the packs for how far the tape is wound, and turn the hubs.
     func wind(x: Double, faceUp: Side, leftAngle: Double, rightAngle: Double) {
@@ -474,13 +482,11 @@ final class CassetteRig {
         }
         guard leftAngle.isFinite, rightAngle.isFinite else { return }
         // Angles are as seen on the face-up side; SceneKit turns anticlockwise for positive z.
-        if faceUp == .a {
-            leftHub.eulerAngles.z = Float(-leftAngle)
-            rightHub.eulerAngles.z = Float(-rightAngle)
-        } else {
-            leftHub.eulerAngles.z = Float(rightAngle)
-            rightHub.eulerAngles.z = Float(leftAngle)
-        }
+        let angles: [Float] = faceUp == .a ? [Float(-leftAngle), Float(-rightAngle)] : [Float(rightAngle), Float(leftAngle)]
+        guard angles != shownAngles else { return }
+        shownAngles = angles
+        leftHub.eulerAngles.z = angles[0]
+        rightHub.eulerAngles.z = angles[1]
     }
 }
 
@@ -1073,7 +1079,22 @@ enum Objects3D {
     // MARK: textures
 
     /// Printed pictures already made, by tape and what's printed on it.
-    private static let prints = NSCache<NSString, UIImage>()
+    /// Capped by count and by bytes: a colour dragged in the editor makes a new print at
+    /// every step, and only the latest few are worth keeping. Emptied on a memory warning.
+    private static let prints: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 60
+        c.totalCostLimit = 96 << 20
+        return c
+    }()
+
+    private static func keep(_ img: UIImage, _ key: NSString) {
+        let cost = Int(img.size.width * img.scale * img.size.height * img.scale * 4)
+        prints.setObject(img, forKey: key, cost: cost)
+    }
+
+    /// Let every print go (memory warning); they're drawn again when next needed.
+    static func purgePrints() { prints.removeAllObjects() }
 
     static func printKey(_ tape: Tape, _ what: String) -> NSString {
         "\(what)|\(tape.id)|\(tape.lookKey)|\(tape.original?.mbid ?? "")" as NSString
@@ -1091,7 +1112,7 @@ enum Objects3D {
         r.scale = 1
         r.isOpaque = true
         let img = r.uiImage
-        if let img { prints.setObject(img, forKey: key) }
+        if let img { keep(img, key) }
         return img
     }
 
@@ -1104,13 +1125,17 @@ enum Objects3D {
         r.scale = 1
         r.isOpaque = true
         let img = r.uiImage
-        if let img { prints.setObject(img, forKey: key) }
+        if let img { keep(img, key) }
         return img
     }
 
     /// One face of the shell exactly as the 2D cassette draws it (window left clear).
     @MainActor
     static func shellImage(_ tape: Tape, side: Side, library: TapeLibrary) -> UIImage? {
+        // Kept, so folding the Duo (which builds the 3D views afresh) doesn't draw the
+        // same shell again.
+        let key = printKey(tape, "shell\(side.rawValue)")
+        if let img = prints.object(forKey: key) { return img }
         let shown = tape.dressed(for: side).label
         let view = CassetteShell(tape: tape, side: side, artwork: library.artwork(for: tape),
                                  photo: shown == .photo ? library.originalImage(for: tape, "Medium") : nil,
@@ -1120,7 +1145,9 @@ enum Objects3D {
         let r = ImageRenderer(content: view)
         r.scale = 2
         r.isOpaque = false
-        return r.uiImage
+        let img = r.uiImage
+        if let img { keep(img, key) }
+        return img
     }
 
     @MainActor
@@ -1138,7 +1165,7 @@ enum Objects3D {
             r.scale = 2
             img = r.uiImage
         }
-        if let img { prints.setObject(img, forKey: key) }
+        if let img { keep(img, key) }
         return img
     }
 
