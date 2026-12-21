@@ -48,7 +48,18 @@ final class SoundFX {
     private var hissLoop: AVAudioPlayer?
     private var fadeTimers: [ObjectIdentifier: Timer] = [:]
 
-    init() {
+    init() { load() }
+
+    /// Every sound made again (after iOS resets its audio, the old players are dead).
+    func reload() {
+        for t in fadeTimers.values { t.invalidate() }
+        fadeTimers = [:]
+        pools = [:]
+        next = [:]
+        load()
+    }
+
+    private func load() {
         for e in Effect.allCases {
             guard let url = Bundle.main.url(forResource: e.rawValue, withExtension: "wav") else { continue }
             pools[e] = (0..<3).compactMap { _ in

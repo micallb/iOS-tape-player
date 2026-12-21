@@ -123,9 +123,12 @@ final class DeckController {
     func remote(_ action: String) {
         switch action {
         case "toggle":
-            if transport == .playing { togglePause() } else { pressPlay(fromSystem: true) }
-        case "next": skip(1)
-        case "prev": skip(-1)
+            // On the radio, the key pauses it (switches back to the tape), as the Lock
+            // Screen's play/pause does.
+            if radio.isOn { setFunction(radio: false) }
+            else if transport == .playing { togglePause() } else { pressPlay(fromSystem: true) }
+        case "next": if !radio.isOn { skip(1) }
+        case "prev": if !radio.isOn { skip(-1) }
         case "flip": flip()
         case "stop": if transport != .stopped { pressStop() }
         default: break
@@ -392,6 +395,8 @@ final class DeckController {
             doorOpen = false
             return
         }
+        // The Lock Screen shows the new tape, not the last one's song.
+        updateNowPlaying()
         // As by hand: eject if the door is shut, take the old tape out, push the new one
         // in, shut the door.
         var at = 0.0
@@ -511,6 +516,7 @@ final class DeckController {
             self.flipCount += 1
             self.loadSide()
             self.persist()
+            self.updateNowPlaying()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 if wasClosed || wasPlaying { self.closeDoor() }
                 self.flipping = false
@@ -526,6 +532,7 @@ final class DeckController {
         guard var current = tape, current.id == t.id else { return }
         let tracksChanged = current.sideA != t.sideA || current.sideB != t.sideB || current.minutesPerSide != t.minutesPerSide
         current = t
+        fx.character = t.look?.sounds ?? .standard
         current.wound = motion.x
         current.faceUp = faceUp
         current.reversed = direction == .reverse
@@ -546,7 +553,20 @@ final class DeckController {
 
     func skip(_ delta: Int) {
         wake()
-        guard tape != nil, !doorOpen, !sideDurations.isEmpty else { bounce(); return }
+        guard let tape, !doorOpen, !sideDurations.isEmpty else { bounce(); return }
+        // Next, with the songs on this side over: on to the other side's first song, the
+        // way PLAY at the end of a side goes on, rather than winding back to the last gap.
+        if delta > 0, positionInSide >= musicLength - 0.25, !tape.tracks(playingSide.flipped).isEmpty {
+            let wasRunning = isRunning
+            if transport != .stopped { halt() }
+            direction = direction == .forward ? .reverse : .forward
+            fx.play(.reverse)
+            loadSide()
+            setPositionInSide(0)
+            currentTrack = trackIndex(at: positionInSide)
+            if wasRunning { pressPlay() } else { updateNowPlaying() }
+            return
+        }
         let p = positionInSide
         let starts = trackStarts
         let idx = trackIndex(at: p)
@@ -558,7 +578,8 @@ final class DeckController {
             if let idx, p - starts[idx] > 3 { target = starts[idx] }
             else { target = starts[max(0, (idx ?? sideDurations.count) - 1)] }
         }
-        seek(to: target, play: isRunning || transport == .playing)
+        // Paused stays paused: only a tape that's playing plays on after the jump.
+        seek(to: target, play: isRunning)
     }
 
     /// How far into the song playing the tape is, 0 to 1 (nil between songs or with no tape).
@@ -573,7 +594,7 @@ final class DeckController {
         wake()
         guard tape != nil, !doorOpen, let i = currentTrack, i < sideDurations.count else { bounce(); return }
         let into = min(max(0, fraction), 1) * max(0, sideDurations[i] - 0.5)
-        seek(to: trackStarts[i] + into, play: isRunning || transport == .playing)
+        seek(to: trackStarts[i] + into, play: isRunning)
     }
 
     /// Jump to a song on either side (from the tracklist).
@@ -1061,6 +1082,11 @@ final class DeckController {
                 break
             }
         })
+        observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            // iOS restarted its audio: every player made before is dead. Build them again,
+            // with the tape where it was, playing on if it was playing.
+            self?.rebuildAudio()
+        })
         observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             guard let self,
                   let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
@@ -1082,6 +1108,30 @@ final class DeckController {
             self?.bgTimer = nil
             self?.wake()
         })
+    }
+
+    /// After iOS resets its audio services: new players for the tape and the sounds.
+    private func rebuildAudio() {
+        let wasRunning = isRunning
+        let wasPaused = transport == .playing && isPaused
+        halt()
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        fx.reload()
+        if let t = tape {
+            backend?.unload()
+            let b: TapeBackend = t.source == .files ? FileTapeBackend(library: library) : SystemMusicBackend()
+            b.onMusicFinished = { [weak self] in self?.updateNowPlaying() }
+            b.onExternalPause = { [weak self] in self?.externalStop() }
+            backend = b
+            backendSide = nil
+            applySettings()
+            loadSide()
+        }
+        if wasRunning || wasPaused, tape != nil {
+            pressPlay()
+            if wasPaused { togglePause(quietly: true) }
+        }
+        updateNowPlaying()
     }
 
     /// The deck's clock while the app is in the background (the display link stops
@@ -1119,6 +1169,8 @@ final class DeckController {
     private func setupRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
         c.playCommand.addTarget { [weak self] _ in
+            // The radio is already playing: PLAY there isn't a reason to switch to the tape.
+            if let self, self.radio.isOn { return .success }
             guard let self, self.tape != nil else { return .noActionableNowPlayingItem }
             if self.isPaused { self.togglePause() } else if !self.isRunning { self.pressPlay(fromSystem: true) }
             return .success
@@ -1135,17 +1187,20 @@ final class DeckController {
             if self.transport == .playing { self.togglePause() } else { self.pressPlay(fromSystem: true) }
             return .success
         }
+        // On the radio there are no songs to skip: the tape stays where it is.
         c.nextTrackCommand.addTarget { [weak self] _ in
-            self?.skip(1)
+            guard let self, !self.radio.isOn else { return .commandFailed }
+            self.skip(1)
             return .success
         }
         c.previousTrackCommand.addTarget { [weak self] _ in
-            self?.skip(-1)
+            guard let self, !self.radio.isOn else { return .commandFailed }
+            self.skip(-1)
             return .success
         }
         // Dragging the Lock Screen scrubber winds the tape to that point in the song.
         c.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let self, let e = event as? MPChangePlaybackPositionCommandEvent,
+            guard let self, !self.radio.isOn, let e = event as? MPChangePlaybackPositionCommandEvent,
                   let i = self.currentTrack, i < self.sideDurations.count else { return .commandFailed }
             let target = self.trackStarts[i] + min(max(0, e.positionTime), self.sideDurations[i] - 0.5)
             self.seek(to: target, play: self.isRunning)
