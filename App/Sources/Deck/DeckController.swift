@@ -123,7 +123,7 @@ final class DeckController {
     func remote(_ action: String) {
         switch action {
         case "toggle":
-            if transport == .playing { togglePause() } else { pressPlay() }
+            if transport == .playing { togglePause() } else { pressPlay(fromSystem: true) }
         case "next": skip(1)
         case "prev": skip(-1)
         case "flip": flip()
@@ -199,7 +199,9 @@ final class DeckController {
 
     // MARK: keys
 
-    func pressPlay() {
+    /// PLAY. `fromSystem`: pressed on the Lock Screen, in the Dynamic Island or on
+    /// headphones, where whoever pressed it wants music, not blank tape.
+    func pressPlay(fromSystem: Bool = false) {
         wake()
         guard tape != nil else { bounce(); return }
         // Like a radio-cassette with auto function: PLAY takes it back to the tape.
@@ -215,12 +217,42 @@ final class DeckController {
         if transport == .fastForward || transport == .rewind { endWind() }
         // PLAY overrides the automatic wind through blank tape after the music.
         runout = false
+        playFromEndIfNeeded(fromSystem: fromSystem)
         fx.play(.keyDown)
         haptics.latch()
         transport = .playing
         isPaused = false
         cue = 0
         startTape()
+    }
+
+    /// At the end of a side there's nothing left to play, and PLAY used to stop again at
+    /// once, so the deck looked dead (and fell out of step with the system's controls,
+    /// which showed it playing). Now PLAY there plays on into the other side from its
+    /// start, as an auto-reverse deck does; with no songs on that side, this side again
+    /// from its start. From the system's controls the same goes for the blank tape after
+    /// the songs, since whoever pressed it wants music.
+    private func playFromEndIfNeeded(fromSystem: Bool) {
+        guard let tape else { return }
+        if backend != nil, backendSide != playingSide { loadSide() }
+        let atEnd = positionInSide >= sideLength - 0.5
+        let pastSongs = !sideDurations.isEmpty && positionInSide >= musicLength - 0.25
+        guard atEnd || (fromSystem && pastSongs) else { return }
+        if atEnd, !tape.tracks(playingSide.flipped).isEmpty {
+            // The head turns round onto the other side, which starts where this one ends.
+            direction = direction == .forward ? .reverse : .forward
+            fx.play(.reverse)
+            if backend != nil { loadSide() }
+        } else if !tape.tracks(playingSide.flipped).isEmpty, positionInSide >= musicLength - 0.25, fromSystem {
+            // Blank tape after the songs, from the system's controls: on to the other side.
+            direction = direction == .forward ? .reverse : .forward
+            fx.play(.reverse)
+            if backend != nil { loadSide() }
+            setPositionInSide(0)
+        } else {
+            setPositionInSide(0)
+        }
+        currentTrack = trackIndex(at: positionInSide)
     }
 
     /// STOP when running; EJECT (open/close the door) when already stopped, on a
@@ -1088,7 +1120,7 @@ final class DeckController {
         let c = MPRemoteCommandCenter.shared()
         c.playCommand.addTarget { [weak self] _ in
             guard let self, self.tape != nil else { return .noActionableNowPlayingItem }
-            if self.isPaused { self.togglePause() } else if !self.isRunning { self.pressPlay() }
+            if self.isPaused { self.togglePause() } else if !self.isRunning { self.pressPlay(fromSystem: true) }
             return .success
         }
         c.pauseCommand.addTarget { [weak self] _ in
@@ -1100,7 +1132,7 @@ final class DeckController {
         c.togglePlayPauseCommand.addTarget { [weak self] _ in
             if let self, self.radio.isOn { self.setFunction(radio: false); return .success }
             guard let self, self.tape != nil else { return .noActionableNowPlayingItem }
-            if self.transport == .playing { self.togglePause() } else { self.pressPlay() }
+            if self.transport == .playing { self.togglePause() } else { self.pressPlay(fromSystem: true) }
             return .success
         }
         c.nextTrackCommand.addTarget { [weak self] _ in
