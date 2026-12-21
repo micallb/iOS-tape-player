@@ -109,9 +109,12 @@ enum MarketingCapture {
         let files = library.looseTracks.compactMap(\.fileName)
         guard !files.isEmpty else { return }
         var n = 0
+        // The demo songs' real lengths, so playback and the tape's position stay inside real audio.
+        let real = library.looseTracks.filter { $0.fileName != nil }
         func ref(_ t: (String, Int), artist: String) -> TrackRef {
             defer { n += 1 }
-            return TrackRef(title: t.0, artist: artist, duration: Double(t.1), fileName: files[n % files.count])
+            let r = real[n % real.count]
+            return TrackRef(title: t.0, artist: artist, duration: r.duration, fileName: files[n % files.count])
         }
         var tapes: [Tape] = []
         let now = Date()
@@ -128,7 +131,7 @@ enum MarketingCapture {
             tape.look = look.isEmpty ? nil : look
             tape.hubs = m.hubs
             tape.created = now.addingTimeInterval(-Double(i) * 86_400 * 3)
-            tape.wound = m.minutes * 60 * m.wound
+            tape.wound = tape.musicLength(.a) * m.wound
             tape.originalChecked = true
             tapes.append(tape)
         }
