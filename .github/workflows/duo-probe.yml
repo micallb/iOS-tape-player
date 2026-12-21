@@ -17,25 +17,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Probe
+        continue-on-error: true
         run: |
+          t() { perl -e 'alarm 20; exec @ARGV' -- "$@" </dev/null 2>&1; }
           XC=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1); sudo xcode-select -s "$XC"
           { xcodebuild -version
-            echo "=== simctl help"; xcrun simctl help 2>&1
-            for s in ui io privacy status_bar boot create list; do echo "=== simctl help $s"; xcrun simctl help $s 2>&1; done
-            echo "=== help io recordVideo"; xcrun simctl help io 2>&1 | head -60
+            echo "=== simctl help"; t xcrun simctl help
+            for s in ui io privacy status_bar boot create list; do echo "=== simctl help $s"; t xcrun simctl help $s; done
+            echo "=== help io recordVideo"; t xcrun simctl help io | head -60
             echo "=== Duo devicetype"; xcrun simctl list devicetypes -j | python3 -c 'import json,sys;[print(json.dumps(t,indent=1)) for t in json.load(sys.stdin)["devicetypes"] if "Duo" in t["name"]]'
             RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and "iOS" in r["identifier"]];print(sorted(rs,key=lambda r:[int(x) for x in r["version"].split(".")])[-1]["identifier"])')
             U=$(xcrun simctl create probe com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$RT"); xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null
-            echo "=== ui (no args)"; xcrun simctl ui "$U" 2>&1
+            echo "=== ui (no args)"; t xcrun simctl ui "$U"
             echo "=== try ui subcommands"
-            for c in fold unfold "posture" "fold open" "foldState" "display" "hinge"; do echo "--- ui $c"; xcrun simctl ui "$U" $c 2>&1 | head -8; done
-            echo "=== io enumerate"; xcrun simctl io "$U" enumerate 2>&1 | head -60
+            for c in fold unfold "posture" "fold open" "foldState" "display" "hinge"; do echo "--- ui $c"; t xcrun simctl ui "$U" $c | head -8; done
+            echo "=== io enumerate"; t xcrun simctl io "$U" enumerate | head -60
             echo "=== device plist"; find ~/Library/Developer/CoreSimulator/Devices/$U -maxdepth 2 -name '*.plist' | head; cat ~/Library/Developer/CoreSimulator/Devices/$U/device.plist 2>/dev/null | head -60
             echo "=== Simulator.app strings (fold/posture)"; strings -a "$(dirname $XC)/$(basename $XC)/Contents/Developer/Applications/Simulator.app/Contents/MacOS/Simulator" 2>/dev/null | grep -iE 'fold|posture|hinge' | sort -u | head -60
             xcrun simctl delete "$U"
           } > probe.txt 2>&1
-          cat probe.txt | head -c 200 >/dev/null
       - name: Attach
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "duo-probe-${{ github.run_number }}" --draft --target "$GITHUB_SHA" --title "Duo probe" --notes "temporary" probe.txt
