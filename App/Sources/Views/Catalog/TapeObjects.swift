@@ -6,6 +6,8 @@ import SwiftUI
 /// it out and read it, and open its booklet from there.
 struct TapeObjectViewer: View {
     let tape: Tape
+    /// Just the case to look at and turn, with no hint or buttons (the tape editor's preview).
+    var bare = false
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
     @State private var stage: ObjectStage.Model?
@@ -31,16 +33,18 @@ struct TapeObjectViewer: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            VStack(spacing: 8) {
-                Spacer()
-                Text(hint)
-                    .font(.caption)
-                    .foregroundStyle(.tableInk(0.55))
-                    .multilineTextAlignment(.center)
-                    .allowsHitTesting(false)
-                controls
+            if !bare {
+                VStack(spacing: 8) {
+                    Spacer()
+                    Text(hint)
+                        .font(.caption)
+                        .foregroundStyle(.tableInk(0.55))
+                        .multilineTextAlignment(.center)
+                        .allowsHitTesting(false)
+                    controls
+                }
+                .padding(.bottom, 6)
             }
-            .padding(.bottom, 6)
             if let reading {
                 inspector(reading)
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))

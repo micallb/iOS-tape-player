@@ -150,14 +150,18 @@ struct LookPreview: View {
                 .aspectRatio(0.64, contentMode: .fit)
                 .allowsHitTesting(false)
         case .inside:
+            // The inside at its own size, scrolled within its own length: no scaling,
+            // which left the scroll the card's full height and the card drawn short.
             ScrollView {
                 JCardInside(tape: tape, twoColumns: false)
-                    .frame(width: 360)
-                    .scaleEffect(0.62, anchor: .top)
-                    .frame(width: 360 * 0.62)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity)
                     .allowsHitTesting(false)
             }
             .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
         case .spine:
             SpineCard(tape: tape, width: 320, height: 40)
                 .frame(width: 320, height: 40)
@@ -165,7 +169,7 @@ struct LookPreview: View {
                 .shadow(color: .black.opacity(0.5), radius: 6, y: 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .caseTray:
-            TapeObjectViewer(tape: tape)
+            TapeObjectViewer(tape: tape, bare: true)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }

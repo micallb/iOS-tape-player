@@ -207,6 +207,13 @@ struct TapeEditor: View {
         }
         // Whatever you change, the preview turns to that part and names it for a moment.
         .onChange(of: draft) { old, new in
+            // A new sound character: hear it at once (it changes no picture, so it comes
+            // before looking for the part to show).
+            if old.look?.sounds != new.look?.sounds {
+                deck.fx.character = new.look?.sounds ?? .standard
+                deck.fx.play(.keyDown)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { deck.fx.play(.keyUp) }
+            }
             guard let hit = LookPart.changed(from: old, to: new) else { return }
             previewPart = hit.0
             justChanged = hit.1
@@ -214,10 +221,6 @@ struct TapeEditor: View {
             let token = changeToken
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
                 if changeToken == token { justChanged = nil }
-            }
-            if old.look?.sounds != new.look?.sounds {
-                deck.fx.character = new.look?.sounds ?? .standard
-                deck.fx.play(.keyDown)
             }
         }
         // The sounds heard while choosing were this tape's: back to the loaded tape's.
