@@ -379,7 +379,7 @@ final class CassetteRig {
         }
 
         // Tape packs on their hubs: satin oxide edges.
-        let tapeMat = Objects3D.moulded(UIColor(red: 0.16, green: 0.1, blue: 0.07, alpha: 1), roughness: 0.48)
+        let tapeMat = Objects3D.moulded(tape.look?.ribbon?.uiColor ?? UIColor(red: 0.16, green: 0.1, blue: 0.07, alpha: 1), roughness: 0.48)
         for (pack, hub, c) in [(leftPack, leftHub, G.leftHub), (rightPack, rightHub, G.rightHub)] {
             pack.radialSegmentCount = 72
             pack.materials = [tapeMat]
@@ -553,12 +553,29 @@ final class CaseRig {
         }
 
         // Tray: back, the lip on the open side, the back part of each end, and the posts.
-        inTray(slab(W, H, wall, plate), SCNVector3(0, 0, Float(-D / 2 + wall / 2)))
+        // Clear as usual, or moulded in smoke, black or a colour (Studio).
+        let (trayPlate, trayEdge): (SCNMaterial, SCNMaterial) = {
+            switch tape.look?.tray ?? .clear {
+            case .clear:
+                return (plate, edge)
+            case .smoke:
+                let smoke = Objects3D.clearPlastic(0.55, roughness: 0.12, tint: UIColor(white: 0.18, alpha: 1))
+                return (smoke, smoke)
+            case .black:
+                let black = Objects3D.plastic(UIColor(white: 0.06, alpha: 1), roughness: 0.35)
+                return (black, black)
+            case .colour:
+                let c = UIColor(Color(hexString: tape.look?.trayColor) ?? Color(red: 0.85, green: 0.25, blue: 0.2))
+                let m = Objects3D.plastic(c, roughness: 0.35)
+                return (m, m)
+            }
+        }()
+        inTray(slab(W, H, wall, trayPlate), SCNVector3(0, 0, Float(-D / 2 + wall / 2)))
         let trayDepth = D - lidEnd
-        inTray(slab(wall, H - 2 * wall, trayDepth, edge),
+        inTray(slab(wall, H - 2 * wall, trayDepth, trayEdge),
                SCNVector3(Float(W / 2 - wall / 2), 0, Float(-D / 2 + trayDepth / 2)))
         for y in [H / 2 - wall / 2, -(H / 2 - wall / 2)] {
-            inTray(slab(W - wall, wall, trayDepth, edge), SCNVector3(Float(wall / 2), Float(y), Float(-D / 2 + trayDepth / 2)))
+            inTray(slab(W - wall, wall, trayDepth, trayEdge), SCNVector3(Float(wall / 2), Float(y), Float(-D / 2 + trayDepth / 2)))
         }
 
         // The J-card: its front under the lid, the spine against the spine wall, the flap

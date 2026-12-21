@@ -44,7 +44,7 @@ values below are stable IDs used in the phone-test checklist.
 | `cassette.label_families` | Archive, Index, Meridian and Vector labels (with matching spines) |
 | `cassette.jcards` | Archive, Index, Meridian and Vector J-cards (`Tape.jcard`) |
 | `cassette.cover_designs` | Eight cover designs drawn on the phone for a tape's art (`CoverDesign`, Tape editor › Cover) |
-| `cassette.details` | Hub colours (`Tape.hubs`) and liner notes of your own, printed in the booklet (`Tape.linerNotes`) |
+| `cassette.details` | Every part of a tape: hub colours (`Tape.hubs`), liner notes in the booklet (`Tape.linerNotes`), and `Tape.look` (`TapeLook`): label paper, lettering and J-card accent colours, case tray, spine text and colour, J-card inside layout and dedication, tape colour, window frame, screws, the formulation's printed name and the deck's sound character. The Tape editor's preview turns to whichever part you change (`LookPreview`). |
 | `player.collection` | S-85 Silver, D-82 Component, T-94 Smoked Teal |
 | `export.jcard_pdf` | Print-ready J-card PDF at real size |
 | `export.artwork_png` | High-resolution PNG of the cassette, spine or J-card front |

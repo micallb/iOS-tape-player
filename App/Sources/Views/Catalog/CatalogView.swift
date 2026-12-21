@@ -891,6 +891,17 @@ struct SpineCard: View {
     @Environment(TapeLibrary.self) var library
 
     var body: some View {
+        Group {
+            if let look = tape.look, (look.spineText?.isEmpty == false) || look.spineColor != nil {
+                OwnSpine(tape: tape, look: look, height: height)
+            } else {
+                spine
+            }
+        }
+        .environment(\.letteringColour, Color(hexString: tape.look?.lettering))
+    }
+
+    @ViewBuilder private var spine: some View {
         let h = height
         let pal = library.palette(for: tape)
         if let family = tape.jcard {
@@ -1228,10 +1239,43 @@ struct TapeCaseView: View {
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .environment(\.letteringColour, Color(hexString: tape.look?.lettering))
         .shadow(color: .black.opacity(0.6), radius: 12, y: 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(tape.title) by \(tape.artist)\(loaded ? ", in the deck" : "")\(unavailable ? ", needs a connection" : "")")
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// A spine the tape's owner wrote and coloured (Studio): their words in the tape's
+/// lettering on their colour, the length at the end.
+private struct OwnSpine: View {
+    let tape: Tape
+    let look: TapeLook
+    let height: CGFloat
+    @Environment(TapeLibrary.self) var library
+
+    var body: some View {
+        let h = height
+        let bg = Color(hexString: look.spineColor) ?? library.palette(for: tape).background
+        let words = look.spineText.flatMap { $0.isEmpty ? nil : $0 } ?? tape.title
+        let ink = Color(hexString: look.lettering) ?? (bg.luminance < 0.5 ? Color.white : Color(hex: 0x23262D))
+        HStack(spacing: 10) {
+            InkStyle.withLettering(ink) {
+                Lettering(text: words, style: tape.ink, size: h * 0.34)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+            .environment(\.letteringColour, ink)
+            Spacer(minLength: 4)
+            Text(tape.lengthName)
+                .font(.system(size: h * 0.18, weight: .bold))
+                .foregroundStyle(ink.opacity(0.65))
+                .fixedSize()
+        }
+        .padding(.horizontal, h * 0.3)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(bg)
     }
 }
 
@@ -1263,7 +1307,7 @@ private struct CaseCardText: View {
             }
             Spacer(minLength: 0)
             HStack {
-                Text("\(tape.lengthName) · TYPE IV")
+                Text("\(tape.lengthName) · \(tape.typeLabel)")
                 Spacer()
                 Text(tape.original?.label?.uppercased() ?? "")
                     .lineLimit(1)

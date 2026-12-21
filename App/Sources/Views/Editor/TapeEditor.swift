@@ -12,6 +12,10 @@ struct TapeEditor: View {
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
     @State var previewSide: Side = .a
+    /// The part of the tape the preview shows, and what just changed (for a moment).
+    @State private var previewPart: LookPart = .cassette
+    @State private var justChanged: String?
+    @State private var changeToken = 0
     @State private var sending = false
     @State private var sentToChatGPT = false
     @AppStorage("imagineInsert") private var withInsert = false
@@ -198,7 +202,26 @@ struct TapeEditor: View {
             trackSection(.b)
         }
         // The tape stays in view while everything below it scrolls.
-        .safeAreaInset(edge: .top, spacing: 0) { preview }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            LookPreview(tape: draft, part: $previewPart, changed: justChanged)
+        }
+        // Whatever you change, the preview turns to that part and names it for a moment.
+        .onChange(of: draft) { old, new in
+            guard let hit = LookPart.changed(from: old, to: new) else { return }
+            previewPart = hit.0
+            justChanged = hit.1
+            changeToken += 1
+            let token = changeToken
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                if changeToken == token { justChanged = nil }
+            }
+            if old.look?.sounds != new.look?.sounds {
+                deck.fx.character = new.look?.sounds ?? .standard
+                deck.fx.play(.keyDown)
+            }
+        }
+        // The sounds heard while choosing were this tape's: back to the loaded tape's.
+        .onDisappear { deck.fx.character = deck.tape?.look?.sounds ?? .standard }
         .navigationTitle(isNew ? "Label your tape" : "Edit tape")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -228,149 +251,6 @@ struct TapeEditor: View {
             } else {
                 zipNote = "Nothing Spindle can use in there: it needs details.json or the pictures."
             }
-        }
-    }
-
-    /// The cassette as it's being labelled, pinned above the settings. Tap to turn it over.
-    private var preview: some View {
-        VStack(spacing: 4) {
-            CassetteView(tape: draft, side: previewSide)
-                .aspectRatio(CassetteGeometry.width / CassetteGeometry.height, contentMode: .fit)
-                .shadow(color: .black.opacity(0.5), radius: 10, y: 6)
-                .frame(maxHeight: 180)
-                .contentShape(Rectangle())
-                .onTapGesture { withAnimation { previewSide = previewSide.flipped } }
-                .accessibilityLabel("Cassette preview: \(draft.title.isEmpty ? "untitled" : draft.title), side \(previewSide.letter)")
-                .accessibilityHint("Double-tap to see side \(previewSide.flipped.letter).")
-            Text("Side \(previewSide.letter) · tap to see side \(previewSide.flipped.letter)")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .frame(maxWidth: .infinity)
-        .background {
-            Color(white: 0.1)
-                .overlay(alignment: .bottom) { Divider() }
-                .ignoresSafeArea(edges: .top)
-        }
-    }
-
-    /// The tape's cover art: one of the Studio designs drawn here, or any photo.
-    private var coverSection: some View {
-        Section {
-            HStack(spacing: 12) {
-                Group {
-                    if let art = library.artwork(for: draft) {
-                        Image(uiImage: art).resizable().scaledToFill()
-                    } else {
-                        ZStack {
-                            Color.secondary.opacity(0.15)
-                            Image(systemName: "photo").foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(draft.artworkFile == nil ? "No cover" : "Cover").font(.subheadline.weight(.semibold))
-                    Text("On the case, the J-card and an Artwork label").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(CoverDesign.allCases) { d in
-                        Button { chooseDesign(d) } label: {
-                            VStack(spacing: 4) {
-                                Image(uiImage: CoverDesignThumbnail.image(d))
-                                    .resizable()
-                                    .frame(width: 56, height: 56)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                Text(d.name).font(.caption2).lineLimit(1)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .studioLocked(.coverDesigns)
-                        .accessibilityLabel("\(d.name) cover")
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-            PhotosPicker(selection: $coverPick, matching: .images) {
-                Label("Choose a photo", systemImage: "photo.on.rectangle")
-            }
-            if draft.artworkFile != nil {
-                Button("Remove the cover", role: .destructive) { draft.artworkFile = nil }
-            }
-        } header: {
-            Text("Cover")
-        } footer: {
-            Text("A Studio design drawn for this tape, or a photo of your own. Pick the Artwork label to show it on the cassette as well.")
-        }
-        .onChange(of: coverPick) { _, item in
-            guard let item else { return }
-            Task { @MainActor in
-                if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data),
-                   let name = library.saveArtwork(img) {
-                    draft.artworkFile = name
-                }
-                coverPick = nil
-            }
-        }
-    }
-
-    /// Studio details: the hubs' colour and liner notes of your own for the booklet.
-    private var detailsSection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Hubs").font(.subheadline)
-                HStack(spacing: 12) {
-                    ForEach(HubColor.allCases) { h in
-                        let on = (draft.hubs ?? .white) == h
-                        Button {
-                            Studio.shared.gate(h == .white ? nil : .tapeDetails) {
-                                draft.hubs = h == .white ? nil : h
-                            }
-                        } label: {
-                            Circle()
-                                .fill(h.tint)
-                                .overlay(Circle().fill(Color.black.opacity(0.85)).padding(9))
-                                .overlay(Circle().strokeBorder(on ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: on ? 3 : 1))
-                                .frame(width: 34, height: 34)
-                        }
-                        .buttonStyle(.plain)
-                        .studioLocked(h == .white ? nil : .tapeDetails)
-                        .accessibilityLabel("\(h.name) hubs")
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                }
-            }
-            .padding(.vertical, 4)
-            if Studio.shared.allows(.tapeDetails) {
-                TextField("Liner notes: why you made it, who it's for, where it was recorded…",
-                          text: Binding(get: { draft.linerNotes ?? "" },
-                                        set: { draft.linerNotes = $0.isEmpty ? nil : $0 }),
-                          axis: .vertical)
-                    .lineLimit(3...10)
-            } else {
-                Button {
-                    Studio.shared.gate(.tapeDetails) {}
-                } label: {
-                    Label("Write liner notes", systemImage: "text.book.closed")
-                }
-                .studioLocked(.tapeDetails, alignment: .trailing)
-            }
-        } header: {
-            Text("Details")
-        } footer: {
-            Text("The hubs show through the window, in 2D and 3D. Liner notes get a page of their own in the tape's booklet, after the songs.")
-        }
-    }
-
-    private func chooseDesign(_ d: CoverDesign) {
-        Studio.shared.gate(.coverDesigns) {
-            if let name = library.saveArtwork(d.render()) { draft.artworkFile = name }
         }
     }
 

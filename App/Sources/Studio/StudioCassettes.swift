@@ -580,7 +580,7 @@ struct StudioJCardFront: View {
             }
             Spacer(minLength: 0)
             HStack {
-                Text("\(tape.lengthName) · TYPE \(tape.tapeType.roman)")
+                Text("\(tape.lengthName) · \(tape.typeLabel)")
                 Spacer()
                 Text(family.name.uppercased())
             }

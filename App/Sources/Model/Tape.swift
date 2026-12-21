@@ -252,7 +252,13 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
         }
     }
     /// What the lettering reads as from across the room: the ink, or the label-maker tape.
+    /// A tape's own lettering colour (Studio) takes the ink's place while it's drawn.
     var color: Color {
+        if !isLabelTape, let o = InkStyle.drawingOverride { return o }
+        return baseColor
+    }
+
+    private var baseColor: Color {
         switch self {
         case .typewriter: Color(red: 0.11, green: 0.11, blue: 0.13)
         case .labelMaker: Color(red: 0.07, green: 0.07, blue: 0.08)
@@ -265,7 +271,10 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
     }
     var isLabelTape: Bool { self == .labelMaker || self == .labelMakerRed }
     /// Colour of the letters themselves.
-    var letterColor: Color { isLabelTape ? Color(white: 0.95) : color }
+    var letterColor: Color {
+        if let o = InkStyle.drawingOverride { return o }
+        return isLabelTape ? Color(white: 0.95) : color
+    }
     func font(_ size: CGFloat) -> Font {
         switch self {
         case .typewriter: .custom("AmericanTypewriter", size: size * 0.86)
@@ -325,6 +334,9 @@ struct Tape: Codable, Identifiable, Hashable {
     var hubs: HubColor?
     /// Studio: notes of your own, printed as a page of the tape's booklet.
     var linerNotes: String?
+    /// Studio: colours picked freely, the case tray, spine, J-card inside, tape, window,
+    /// formulation name and sounds (see `TapeLook`).
+    var look: TapeLook?
 
     // Physical state — a tape remembers where it was left, like the real thing.
     /// Seconds of tape wound onto the side-A take-up reel.
@@ -336,7 +348,7 @@ struct Tape: Codable, Identifiable, Hashable {
     /// Everything the printed shell, label, J-card and spine show: when it changes, pictures
     /// made of the tape are out of date.
     var lookKey: String {
-        "\(title)|\(artist)|\(label.rawValue)|\(shell.rawValue)|\(ink.rawValue)|\(tapeType.rawValue)|\(minutesPerSide)|\(artworkFile ?? "")|\(jcard?.rawValue ?? "")|\(hubs?.rawValue ?? "")"
+        "\(title)|\(artist)|\(label.rawValue)|\(shell.rawValue)|\(ink.rawValue)|\(tapeType.rawValue)|\(minutesPerSide)|\(artworkFile ?? "")|\(jcard?.rawValue ?? "")|\(hubs?.rawValue ?? "")|\(look.map { String(describing: $0) } ?? "")"
     }
     var lengthName: String { "C\(Int((minutesPerSide * 2).rounded()))" }
 

@@ -113,12 +113,12 @@ private struct CassetteInternals: View {
         GeometryReader { geo in
             let s = geo.size.width / G.width
             ZStack(alignment: .topLeading) {
-                InternalsBase(shellOpacity: shellOpacity, rL: rL, rR: rR, type: oxide)
+                InternalsBase(shellOpacity: shellOpacity, rL: rL, rR: rR, type: oxide, ribbon: tape?.look?.ribbon)
                     .equatable()
                 ForEach([0, 1], id: \.self) { i in
                     let center = i == 0 ? G.leftHub : G.rightHub
                     let r = i == 0 ? rL : rR
-                    PackLayer(radius: r, type: oxide)
+                    PackLayer(radius: r, type: oxide, ribbon: tape?.look?.ribbon)
                         .equatable()
                         .frame(width: r * 2 * s, height: r * 2 * s)
                         .position(x: center.x * s, y: center.y * s)
@@ -141,6 +141,7 @@ private struct InternalsBase: View, Equatable {
     let rL: CGFloat
     let rR: CGFloat
     let type: TapeType
+    var ribbon: RibbonColor? = nil
 
     var body: some View {
         Canvas { ctx, size in
@@ -157,7 +158,7 @@ private struct InternalsBase: View, Equatable {
             p.addLine(to: CGPoint(x: gr.x, y: gr.y + gR))
             p.addArc(center: gr, radius: gR, startAngle: .degrees(90), endAngle: .degrees(0), clockwise: true)
             p.addLine(to: tr)
-            c.stroke(p, with: .color(type.oxide.opacity(0.95)), lineWidth: 0.5)
+            c.stroke(p, with: .color((ribbon?.color ?? type.oxide).opacity(0.95)), lineWidth: 0.5)
             for g in [gl, gr] {
                 let rect = CGRect(x: g.x - gR, y: g.y - gR, width: gR * 2, height: gR * 2)
                 c.fill(Path(ellipseIn: rect), with: .color(Color(white: 0.9)))
@@ -171,9 +172,13 @@ private struct InternalsBase: View, Equatable {
 private struct PackLayer: View, Equatable {
     let radius: CGFloat
     let type: TapeType
+    /// The tape's own colour (Studio), drawn in place of the photographed pack.
+    var ribbon: RibbonColor? = nil
+
+    private var oxide: Color { ribbon?.color ?? type.oxide }
 
     var body: some View {
-        if let skin = Skin.image("tape_pack") {
+        if ribbon == nil, let skin = Skin.image("tape_pack") {
             Image(uiImage: skin).resizable().clipShape(Circle())
         } else {
             Canvas { ctx, size in
@@ -183,8 +188,8 @@ private struct PackLayer: View, Equatable {
                 let disc = Path(ellipseIn: CGRect(x: 0, y: 0, width: radius * 2, height: radius * 2))
                 c.fill(disc, with: .radialGradient(
                     Gradient(stops: [
-                        .init(color: type.oxide, location: 0),
-                        .init(color: type.oxide, location: 0.7),
+                        .init(color: oxide, location: 0),
+                        .init(color: oxide, location: 0.7),
                         .init(color: Color.black.opacity(0.9), location: 1),
                     ]), center: center, startRadius: G.hubRadius, endRadius: radius))
                 var ring = G.hubRadius + 0.5
@@ -325,9 +330,24 @@ struct CassetteShell: View {
             } else {
                 drawBody(c, shell: shell)
             }
-            drawLabel(ctx, c, s: s, style: labelStyle, skin: labelSkin)
-            if shellSkin == nil {
-                drawScrews(c, shell: shell)
+            let look = tape?.look
+            // The lettering in the tape's own colour (Studio), wherever the label letters it.
+            InkStyle.withLettering(Color(hexString: look?.lettering)) {
+                drawLabel(ctx, c, s: s, style: labelStyle, skin: labelSkin)
+            }
+            if let paper = Color(hexString: look?.labelPaper), !labelStyle.isPrinted {
+                // The label's paper in the tape's own colour: multiplied, so its print,
+                // pattern and lettering still show through.
+                var tint = c
+                tint.blendMode = .multiply
+                tint.fill(Path(roundedRect: CassettePaths.labelRect(), cornerRadius: 2.2).subtracting(CassettePaths.window()),
+                          with: .color(paper))
+            }
+            if let frame = Color(hexString: look?.windowFrame) {
+                c.stroke(CassettePaths.window(), with: .color(frame), lineWidth: 1.1)
+            }
+            if shellSkin == nil || look?.screws != nil {
+                drawScrews(c, shell: shell, finish: look?.screws ?? .silver)
             }
         }
     }
@@ -394,13 +414,13 @@ struct CassetteShell: View {
         }
     }
 
-    private func drawScrews(_ c: GraphicsContext, shell: ShellStyle) {
+    private func drawScrews(_ c: GraphicsContext, shell: ShellStyle, finish: ScrewFinish = .silver) {
         for p in CassettePaths.screws {
             let r: CGFloat = 1.55
             let rect = CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)
             c.fill(Path(ellipseIn: rect.insetBy(dx: -0.35, dy: -0.35)), with: .color(.black.opacity(0.35)))
             c.fill(Path(ellipseIn: rect), with: .radialGradient(
-                Gradient(colors: [Color(white: 0.92), Color(white: 0.6), Color(white: 0.38)]),
+                Gradient(colors: finish.colors),
                 center: CGPoint(x: p.x - 0.5, y: p.y - 0.5), startRadius: 0, endRadius: r * 1.4))
             var cross = Path()
             cross.move(to: CGPoint(x: p.x - 0.95, y: p.y)); cross.addLine(to: CGPoint(x: p.x + 0.95, y: p.y))
@@ -471,7 +491,7 @@ struct CassetteShell: View {
             ctx.draw(Text(cat).font(.system(size: 1.6 * s, weight: .semibold)).foregroundColor(ink.opacity(0.75)),
                      in: CGRect(x: 77 * s, y: 27.6 * s, width: 13.6 * s, height: 6 * s))
         } else {
-            ctx.draw(Text("TYPE IV").font(.system(size: 1.8 * s, weight: .bold)).foregroundColor(ink.opacity(0.7)), at: P(85.6, 29.4))
+            ctx.draw(Text(tape?.typeLabel ?? "TYPE IV").font(.system(size: 1.8 * s, weight: .bold)).foregroundColor(ink.opacity(0.7)), at: P(85.6, 29.4))
         }
 
         // This side's songs, as printed under the window.
@@ -595,7 +615,7 @@ struct CassetteShell: View {
                  at: P(15, 27.6))
         ctx.draw(Text(tape?.lengthName ?? "C60").font(.system(size: 3.6 * s, weight: .heavy, design: .rounded)).foregroundColor(printColor.opacity(0.8)),
                  at: P(85.6, 24.6))
-        ctx.draw(Text("TYPE \(tape?.tapeType.roman ?? "I")").font(.system(size: 2.0 * s, weight: .bold)).foregroundColor(printColor.opacity(0.7)),
+        ctx.draw(Text(tape?.typeLabel ?? "TYPE I").font(.system(size: 2.0 * s, weight: .bold)).foregroundColor(printColor.opacity(0.7)),
                  at: P(85.6, 29.4))
         ctx.draw(Text((tape?.tapeType.bias ?? TapeType.normal.bias)).font(.system(size: 1.55 * s, weight: .semibold)).kerning(0.25 * s)
                     .foregroundColor(printColor.opacity(0.6)), at: P(G.width / 2, 43.4))

@@ -344,6 +344,7 @@ final class DeckController {
             library.update(t)
         }
         tape = t
+        fx.character = t.look?.sounds ?? .standard
         faceUp = t.faceUp
         direction = t.reversed ? .reverse : .forward
         motion.x = min(t.sideLength, max(0, t.wound))

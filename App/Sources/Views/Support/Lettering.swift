@@ -7,8 +7,14 @@ struct Lettering: View {
     let style: InkStyle
     let size: CGFloat
     var opacity: Double = 1
+    /// A tape's own lettering colour (Studio).
+    @Environment(\.letteringColour) private var colour
 
     var body: some View {
+        InkStyle.withLettering(colour) { lettered }
+    }
+
+    @ViewBuilder private var lettered: some View {
         let t = Text(style.text(text)).font(style.font(size)).tracking(style.tracking * size)
         switch style {
         case .typewriter:

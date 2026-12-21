@@ -30,7 +30,7 @@ struct JCardTracklist: View {
     }
 }
 
-private struct JCardInside: View {
+struct JCardInside: View {
     let tape: Tape
     let twoColumns: Bool
     @Environment(DeckController.self) var deck
@@ -43,8 +43,16 @@ private struct JCardInside: View {
     /// never as strips of label-maker tape.
     private var written: Bool { !printed && family == nil && [.ballpoint, .feltTip, .typewriter].contains(tape.ink) }
 
-    /// The card's paper, ink and one accent colour.
+    /// The card's paper, ink and one accent colour, with the tape's own lettering and
+    /// accent colours (Studio) in place of the card's where it has them.
     private func colours() -> (paper: Color, ink: Color, accent: Color) {
+        let base = baseColours()
+        return (base.paper,
+                Color(hexString: tape.look?.lettering) ?? base.ink,
+                Color(hexString: tape.look?.jcardAccent) ?? base.accent)
+    }
+
+    private func baseColours() -> (paper: Color, ink: Color, accent: Color) {
         if let family { return (family.paper, family.ink, family.accent) }
         if printed {
             let pal = library.palette(for: tape)
@@ -55,11 +63,20 @@ private struct JCardInside: View {
         return (Color(hex: 0xF4F1EA), Color(hex: 0x23262D), accent)
     }
 
+    private var layout: InsideLayout { tape.look?.inside ?? .stacked }
+    private var dedication: String? {
+        guard let d = tape.look?.dedication?.trimmingCharacters(in: .whitespacesAndNewlines), !d.isEmpty else { return nil }
+        return d
+    }
+
     var body: some View {
         let c = colours()
+        // Side by side where there's room, or always when the tape asks for it.
+        let columns = layout == .sideBySide || twoColumns
         VStack(alignment: .leading, spacing: 16) {
             header(c)
-            if twoColumns {
+            if layout == .dedicationFirst, let dedication { message(dedication, c, large: true) }
+            if columns {
                 HStack(alignment: .top, spacing: 28) {
                     column(.a, c)
                     column(.b, c)
@@ -70,8 +87,10 @@ private struct JCardInside: View {
                     column(.b, c)
                 }
             }
+            if layout != .dedicationFirst, let dedication { message(dedication, c, large: false) }
             footer(c.ink)
         }
+        .environment(\.letteringColour, Color(hexString: tape.look?.lettering))
         .padding(.leading, 34)
         .padding(.trailing, 22)
         .padding(.vertical, 22)
@@ -84,6 +103,27 @@ private struct JCardInside: View {
     }
 
     // MARK: parts
+
+    /// The tape's dedication, written on the card: in the tape's lettering where it's
+    /// handwritten, set in print otherwise.
+    @ViewBuilder private func message(_ text: String, _ c: (paper: Color, ink: Color, accent: Color), large: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Rectangle().fill(c.accent.opacity(0.6)).frame(width: 36, height: 2)
+            if written {
+                Lettering(text: text, style: tape.ink, size: large ? 22 : 17)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(text)
+                    .font(.custom(LabelFont.print, size: large ? 22 : 16))
+                    .italic()
+                    .foregroundStyle(c.ink.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, large ? 4 : 0)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Dedication: \(text)")
+    }
 
     @ViewBuilder private func header(_ c: (paper: Color, ink: Color, accent: Color)) -> some View {
         HStack(alignment: .top, spacing: 14) {
@@ -113,7 +153,7 @@ private struct JCardInside: View {
                 Text(tape.lengthName)
                     .font(.custom(LabelFont.printBold, size: 26))
                     .foregroundStyle(c.ink)
-                Text("TYPE \(tape.tapeType.roman)")
+                Text(tape.typeLabel)
                     .font(.system(size: 9, weight: .heavy))
                     .tracking(1.6)
                     .foregroundStyle(c.paper)

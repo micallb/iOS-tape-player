@@ -31,6 +31,8 @@ final class SoundFX {
     ]
 
     var volume: Float = 0.8
+    /// The voicing of the tape in the deck (Studio): deeper and louder, lighter, or quiet.
+    var character: SoundCharacter = .standard
     /// Sounds switched off in Settings (by file name).
     var muted: Set<String> = [] {
         didSet {
@@ -95,8 +97,8 @@ final class SoundFX {
         next[e] = i + 1
         let p = pool[i]
         p.currentTime = 0
-        p.rate = Float.random(in: 0.96...1.04)
-        p.volume = volume * gain * Float.random(in: 0.9...1.0)
+        p.rate = Float.random(in: 0.96...1.04) * character.rate
+        p.volume = min(1, volume * gain * character.gain * Float.random(in: 0.9...1.0))
         p.play()
     }
 
