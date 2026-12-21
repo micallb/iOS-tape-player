@@ -595,11 +595,15 @@ struct JCardFlapPrint: View {
         let details = tape.look?.backDetails ?? []
         let listed = layout == .simple ? 0 : tape.allTracks.count
         // Lines to fit: each side's heading, name and songs, the details and the length.
-        let names = [Side.a, .b].filter { tape.look?.sideTitle($0) != nil }.count
-        let lines = CGFloat(listed + 4 + names + details.count + (layout == .detailsFirst ? 3 : 0))
-        let size = max(8, min(15, 900 / max(1, lines)))
+        let names: Int = [Side.a, .b].filter { tape.look?.sideTitle($0) != nil }.count
+        let headed: Int = layout == .detailsFirst ? 3 : 0
+        let lineCount: Int = listed + 4 + names + details.count + headed
+        let lines = CGFloat(max(1, lineCount))
+        let size: CGFloat = max(8, min(15, 900 / lines))
         // What fits at that size; past it, the last line says how many more.
-        let room = Int((960 - CGFloat(6 + names + details.count) * size * 1.4) / (size * 1.35))
+        let fixedLines = CGFloat(6 + names + details.count)
+        let free: CGFloat = 960 - fixedLines * size * 1.4
+        let room = Int(free / (size * 1.35))
         VStack(alignment: .leading, spacing: size * 0.3) {
             if layout == .detailsFirst {
                 Text(tape.title)
@@ -697,9 +701,13 @@ struct JCardInsidePrint: View {
         let named = [Side.a, .b].filter { tape.look?.sideTitle($0) != nil }.count
         let noted = [Side.a, .b].filter { tape.look?.sideNote($0) != nil }.count
         let extra = named + noted * 2
-        let lines = CGFloat(tape.allTracks.count + 8 + extra + (hasDedication ? 4 : 0))
-        let size = max(13, min(24, 860 / max(1, lines)))
-        let room = Int((880 - CGFloat(8 + extra + (hasDedication ? 4 : 0)) * size * 1.3) / (size * 1.45))
+        let message: Int = hasDedication ? 4 : 0
+        let lineCount: Int = tape.allTracks.count + 8 + extra + message
+        let lines = CGFloat(max(1, lineCount))
+        let size: CGFloat = max(13, min(24, 860 / lines))
+        let fixedLines = CGFloat(8 + extra + message)
+        let free: CGFloat = 880 - fixedLines * size * 1.3
+        let room = Int(free / (size * 1.45))
         VStack(alignment: .leading, spacing: size * 0.35) {
             Text(tape.title)
                 .font(.custom(LabelFont.printBold, size: 44))
