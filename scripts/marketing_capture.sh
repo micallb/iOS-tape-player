@@ -37,26 +37,26 @@ COMMON=(-marketingSeed YES -studioTest.mode unlocked -motionLighting NO -haptics
 # Tape order: 0 Sunday Morning, 1 After Hours, 2 Night Train, 3 Soft Focus, 4 The Long Way Home, 14 Two Sides.
 STILLS=(
 "01_HERO_INNER_WIDE_ANALOG|inner|l|-environment analogStudio -playerID es88 -playerStyle threeD -crateStyle threeD -captureTape 0 -screenshotPlay YES"
-"02_HERO_OUTER_PORTABLE|outer|p|-environment analogStudio -playerID hotline79 -captureTape 0 -screenshotPlay YES"
-"03_INNER_PORTRAIT_SHELF|inner|p|-environment analogStudio -playerID hotline79 -crateStyle threeD -captureTape 0 -screenshotPlay YES"
-"04_INNER_WIDE_LIBRARY|inner|l|-environment analogStudio -playerID silver79 -crateStyle threeD -captureTape 2"
+"02_HERO_OUTER_PORTABLE|outer|p|-environment sundayAfternoon -playerID hotline79 -captureTape 0 -screenshotPlay YES"
+"03_INNER_PORTRAIT_SHELF|inner|p|-environment bedroom96 -playerID hotline79 -crateStyle threeD -captureTape 0 -screenshotPlay YES"
+"04_INNER_WIDE_LIBRARY|inner|l|-environment tokyoTapeWorkshop -playerID silver79 -crateStyle threeD -captureTape 2"
 "05_MIDNIGHT_HIFI_PLAYBACK|inner|l|-environment midnightHiFi -playerID es88 -captureTape 1 -screenshotPlay YES"
-"06_PLAYER_2D_CLOSE|outer|p|-environment analogStudio -playerID titanium89 -captureTape 3 -screenshotPlay YES"
-"07_PLAYER_3D_ANGLE|outer|p|-environment analogStudio -playerID chrome80 -playerStyle threeD -captureTape 4 -screenshotPlay YES"
-"08_PLAYER_CATALOG|outer|p|-environment analogStudio -captureTape 0 -captureScreen players"
+"06_PLAYER_2D_CLOSE|outer|p|-environment bedroom96 -playerID titanium89 -captureTape 3 -screenshotPlay YES"
+"07_PLAYER_3D_ANGLE|outer|p|-environment tokyoTapeWorkshop -playerID chrome80 -playerStyle threeD -captureTape 4 -screenshotPlay YES"
+"08_PLAYER_CATALOG|outer|p|-environment midnightHiFi -captureTape 0 -captureScreen players"
 "09_STUDIO_JAPANESE_ELECTRONICS|inner|l|-environment japaneseElectronics -playerID s85 -captureTape 2 -screenshotPlay YES"
 "10_STUDIO_RECORD_SHOP|inner|l|-environment recordShop -playerID d82 -crateStyle threeD -captureTape 0 -screenshotPlay YES"
-"11_STUDIO_CASSETTE_EDITOR|inner|p|-environment analogStudio -captureTape 0 -captureScreen editor -editor.openGroups label -capturePart label"
-"12_STUDIO_HARDWARE_EDITOR|inner|p|-environment analogStudio -captureTape 1 -captureScreen editor -editor.openGroups shell -capturePart window"
-"13_STUDIO_PACKAGING|inner|p|-environment analogStudio -captureTape 0 -captureScreen editor -editor.openGroups packaging -capturePart caseTray"
-"14_STUDIO_TWO_SIDES|inner|p|-environment analogStudio -captureTape 14 -captureScreen editor -editor.openGroups label -capturePart label -captureSide b"
-"15_STUDIO_PRESETS|inner|p|-environment analogStudio -captureTape 1 -captureScreen editor -editor.openGroups presets -capturePart cassette"
+"11_STUDIO_CASSETTE_EDITOR|inner|p|-environment japaneseElectronics -captureTape 0 -captureScreen editor -editor.openGroups label -capturePart label"
+"12_STUDIO_HARDWARE_EDITOR|inner|p|-environment recordShop -captureTape 1 -captureScreen editor -editor.openGroups shell -capturePart window"
+"13_STUDIO_PACKAGING|inner|p|-environment japaneseElectronics -captureTape 0 -captureScreen editor -editor.openGroups packaging -capturePart caseTray"
+"14_STUDIO_TWO_SIDES|inner|p|-environment recordShop -captureTape 14 -captureScreen editor -editor.openGroups label -capturePart label -captureSide b"
+"15_STUDIO_PRESETS|inner|p|-environment japaneseElectronics -captureTape 1 -captureScreen editor -editor.openGroups presets -capturePart cassette"
 )
 # id | class | orientation | seconds | launch arguments
 CLIPS=(
-"V01_NATIVE_PORTABLE_PLAY|outer|p|9|-environment analogStudio -playerID hotline79 -captureTape 0 -screenshotPlay YES"
+"V01_NATIVE_PORTABLE_PLAY|outer|p|9|-environment sundayAfternoon -playerID hotline79 -captureTape 0 -screenshotPlay YES"
 "V03_NATIVE_LOAD_TAPE|outer|p|10|-environment analogStudio -playerID hotline79 -captureTape 0 -captureLoad YES"
-"V05_NATIVE_STUDIO_CUSTOMIZE|inner|p|12|-environment analogStudio -captureTape 0 -captureScreen editor -captureScript editor -editor.openGroups shell -capturePart cassette"
+"V05_NATIVE_STUDIO_CUSTOMIZE|inner|p|12|-environment japaneseElectronics -captureTape 0 -captureScreen editor -captureScript editor -editor.openGroups shell -capturePart cassette"
 "V06_NATIVE_ENVIRONMENT|inner|l|12|-environment analogStudio -playerID es88 -crateStyle threeD -captureTape 0 -screenshotPlay YES -captureScript environments"
 )
 
