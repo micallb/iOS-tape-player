@@ -103,7 +103,7 @@ with open(os.path.join(ROOT, "SHOT_MANIFEST.csv"), "w", newline="") as fh:
                "Duo simulator, outer display (1398x2034 native)" if "duo-outer" in f else
                "iPhone simulator" if "iphone" in f else "iPad Pro 13 simulator (inner-screen stand-in)")
         short = []
-        if not native: short.append("VIEWPORT ONLY: iPad simulator standing in for the unfolded Duo; not a native Duo capture")
+        if not native: short.append("STAND-IN: the Duo simulator's inner display stayed blank, so this is the OUTER display with the studio layout forced; not a native inner-screen capture")
         if alpha: short.append("has alpha channel")
         w.writerow([id_, f"{kind}/{f}", info[0], info[1], dev, "landscape" if pw > ph else "portrait", pw, ph, SHA,
                     "native simulator" if native else "viewport", info[2], "; ".join(short), info[3]])
