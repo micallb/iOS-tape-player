@@ -105,6 +105,7 @@ struct SettingsView: View {
                     } label: {
                         LabeledContent("Sound effects", value: settings.mutedSounds.isEmpty ? "All on" : "\(SoundFX.catalogue.count - settings.mutedSounds.count) of \(SoundFX.catalogue.count) on")
                     }
+                    Toggle("Key sounds suit the player", isOn: $s.soundsFollowPlayer)
                     Toggle("Haptics", isOn: $s.haptics)
                     Toggle("Light follows tilt", isOn: $s.motionLighting)
                     Toggle("Keep screen on while playing", isOn: $s.keepAwake)
@@ -169,6 +170,7 @@ struct SettingsView: View {
         .onChange(of: settings.tapeEQ) { _, _ in deck.applySettings() }
         .onChange(of: settings.mechanicalSounds) { _, _ in deck.applySettings() }
         .onChange(of: settings.mutedSounds) { _, _ in deck.applySettings() }
+        .onChange(of: settings.soundsFollowPlayer) { _, _ in deck.applySettings() }
         .onChange(of: settings.haptics) { _, _ in deck.applySettings() }
         .onChange(of: settings.pocketMode) { _, _ in deck.applySettings() }
         .onChange(of: settings.playerID) { _, _ in deck.applySettings() }

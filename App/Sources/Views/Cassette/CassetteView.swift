@@ -20,11 +20,13 @@ struct CassetteView: View {
     @Environment(TapeLibrary.self) var library
 
     var body: some View {
+        // This side's label decides which printed pictures it needs.
+        let shown = tape?.dressed(for: side).label
         ZStack {
             CassetteInternals(tape: tape, side: side, motion: motion, live: live, onSpindles: onSpindles)
             CassetteShell(tape: tape, side: side, artwork: library.artwork(for: tape),
-                          photo: tape?.label == .photo ? library.originalImage(for: tape, "Medium") : nil,
-                          labelArt: tape?.label == .original ? library.originalImage(for: tape, "Label") : nil,
+                          photo: shown == .photo ? library.originalImage(for: tape, "Medium") : nil,
+                          labelArt: shown == .original ? library.originalImage(for: tape, "Label") : nil,
                           palette: library.palette(for: tape))
                 .drawingGroup()
             CassetteGlass(shell: tape?.shell ?? .smoke)
@@ -291,6 +293,8 @@ private struct HubDrawing: View {
 // MARK: - Shell & label
 
 struct CassetteShell: View {
+    /// The tape as this side shows it (`Tape.dressed(for:)`): side B's own label where the
+    /// sides are dressed apart, and the side's own name.
     let tape: Tape?
     let side: Side
     let artwork: UIImage?
@@ -298,6 +302,19 @@ struct CassetteShell: View {
     /// A printed label design (an imagined original's), laid on the label area.
     var labelArt: UIImage? = nil
     var palette: TapePalette? = nil
+    /// Only the label, on nothing (to print a label to stick on a real cassette).
+    var labelOnly = false
+
+    init(tape: Tape?, side: Side, artwork: UIImage?, photo: UIImage? = nil, labelArt: UIImage? = nil,
+         palette: TapePalette? = nil, labelOnly: Bool = false) {
+        self.tape = tape?.dressed(for: side)
+        self.side = side
+        self.artwork = artwork
+        self.photo = photo
+        self.labelArt = labelArt
+        self.palette = palette
+        self.labelOnly = labelOnly
+    }
 
     var body: some View {
         let shell = tape?.shell ?? .smoke
@@ -305,17 +322,25 @@ struct CassetteShell: View {
         let shellSkin = Skin.image(shell.skinName)
         let shellTint = shell.tintName.flatMap { Skin.image($0) }
         let labelSkin = labelStyle.isPrinted ? nil : Skin.image(labelStyle.design?.asset ?? "label_\(labelStyle.rawValue)")
+        let finish = tape?.shellFinish
+        let condition = tape?.look?.condition ?? .fresh
+        let labelOnly = self.labelOnly
         Canvas { ctx, size in
             let s = size.width / G.width
             let c = ctx.mm(s)
             if labelStyle == .photo, let photo {
                 // A photo of the actual cassette, with its window cut out so the reels show.
                 var p = ctx
-                p.clip(to: CassettePaths.body().subtracting(CassettePaths.window()).applying(CGAffineTransform(scaleX: s, y: s)))
+                let area = labelOnly
+                    ? Path(roundedRect: CassettePaths.labelRect(), cornerRadius: 2.2).subtracting(CassettePaths.window())
+                    : CassettePaths.body().subtracting(CassettePaths.window())
+                p.clip(to: area.applying(CGAffineTransform(scaleX: s, y: s)))
                 p.draw(Image(uiImage: photo), in: CGRect(origin: .zero, size: size))
                 return
             }
-            if let shellSkin {
+            if labelOnly {
+                // Nothing of the shell: the label alone.
+            } else if let shellSkin {
                 ctx.draw(Image(uiImage: shellSkin), in: CGRect(origin: .zero, size: size))
                 if let shellTint {
                     // A material tint, registered to the shell: only where the shell is, its
@@ -330,6 +355,9 @@ struct CassetteShell: View {
             } else {
                 drawBody(c, shell: shell)
             }
+            if !labelOnly, let finish {
+                drawFinish(ctx, finish, size: size)
+            }
             let look = tape?.look
             // The lettering in the tape's own colour (Studio), wherever the label letters it.
             InkStyle.withLettering(Color(hexString: look?.lettering)) {
@@ -343,12 +371,99 @@ struct CassetteShell: View {
                 tint.fill(Path(roundedRect: CassettePaths.labelRect(), cornerRadius: 2.2).subtracting(CassettePaths.window()),
                           with: .color(paper))
             }
+            if labelOnly { return }
+            if condition != .fresh, !labelStyle.isPrinted {
+                drawLabelAge(c, condition)
+            }
             if let frame = Color(hexString: look?.windowFrame) {
                 c.stroke(CassettePaths.window(), with: .color(frame), lineWidth: 1.1)
             }
             if shellSkin == nil || look?.screws != nil {
                 drawScrews(c, shell: shell, finish: look?.screws ?? .silver)
             }
+            if condition != .fresh {
+                drawWear(c, condition)
+            }
+        }
+    }
+
+    /// The shell's own surface over its plastic, only where the plastic is (sourceAtop
+    /// keeps the window and any clear plastic see-through): a glossy shine, a satin sheen,
+    /// a matte grain, a frosted haze or a smoked tint.
+    private func drawFinish(_ ctx: GraphicsContext, _ f: ShellFinish, size: CGSize) {
+        let all = Path(CGRect(origin: .zero, size: size))
+        let rect = CGRect(origin: .zero, size: size)
+        var g = ctx
+        g.blendMode = .sourceAtop
+        switch f {
+        case .glossy:
+            g.fill(all, with: .linearGradient(Gradient(stops: [
+                .init(color: .white.opacity(0), location: 0),
+                .init(color: .white.opacity(0.2), location: 0.18),
+                .init(color: .white.opacity(0), location: 0.34),
+                .init(color: .white.opacity(0), location: 0.62),
+                .init(color: .white.opacity(0.1), location: 0.74),
+                .init(color: .white.opacity(0), location: 0.86),
+            ]), startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
+        case .satin:
+            g.fill(all, with: .linearGradient(Gradient(stops: [
+                .init(color: .white.opacity(0), location: 0.15),
+                .init(color: .white.opacity(0.16), location: 0.42),
+                .init(color: .white.opacity(0.03), location: 0.6),
+                .init(color: .white.opacity(0), location: 0.85),
+            ]), startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
+        case .matte:
+            g.fill(all, with: .color(Color(white: 0.5).opacity(0.07)))
+            var grain = ctx
+            grain.blendMode = .sourceAtop
+            grain.opacity = 0.18
+            grain.draw(Image(uiImage: Texture.noise()), in: rect)
+        case .frosted:
+            g.fill(all, with: .color(.white.opacity(0.24)))
+            var grain = ctx
+            grain.blendMode = .sourceAtop
+            grain.opacity = 0.12
+            grain.draw(Image(uiImage: Texture.noise()), in: rect)
+        case .smoked:
+            g.fill(all, with: .color(.black.opacity(0.3)))
+        }
+    }
+
+    /// The label's paper yellowed a little with age, and a touch more fibre.
+    private func drawLabelAge(_ c: GraphicsContext, _ condition: TapeCondition) {
+        let vintage = condition == .vintage
+        let path = Path(roundedRect: CassettePaths.labelRect(), cornerRadius: 2.2).subtracting(CassettePaths.window())
+        var t = c
+        t.blendMode = .multiply
+        t.fill(path, with: .color(vintage ? Color(red: 0.96, green: 0.9, blue: 0.77) : Color(red: 0.99, green: 0.97, blue: 0.92)))
+        var g = c
+        g.clip(to: path)
+        g.blendMode = .multiply
+        g.opacity = vintage ? 0.1 : 0.05
+        g.draw(Image(uiImage: Texture.noise()), in: CassettePaths.labelRect())
+    }
+
+    /// Handling marks on the plastic: the edges rubbed paler and a few fine scratches,
+    /// always the same for the same tape, kept off the label and the window.
+    private func drawWear(_ c: GraphicsContext, _ condition: TapeCondition) {
+        let vintage = condition == .vintage
+        var rng = WearRandom(seed: tape?.id)
+        let rim = Path(roundedRect: CGRect(x: 0.45, y: 0.45, width: G.width - 0.9, height: G.height - 0.9), cornerRadius: 2.9)
+        let dash: [CGFloat] = (0..<6).map { _ in rng.next(1.5, vintage ? 9 : 6) }
+        c.stroke(rim, with: .color(.white.opacity(vintage ? 0.17 : 0.09)),
+                 style: StrokeStyle(lineWidth: vintage ? 0.7 : 0.45, lineCap: .round, dash: dash))
+        var marks = c
+        marks.clip(to: CassettePaths.body()
+            .subtracting(Path(roundedRect: CassettePaths.labelRect().insetBy(dx: -0.6, dy: -0.6), cornerRadius: 2.6))
+            .subtracting(CassettePaths.window()))
+        for _ in 0..<(vintage ? 14 : 6) {
+            let x = rng.next(2, G.width - 2), y = rng.next(2, G.height - 2)
+            let length = rng.next(1.6, vintage ? 8 : 5), angle = rng.next(-0.7, 0.7)
+            var p = Path()
+            p.move(to: CGPoint(x: x, y: y))
+            p.addLine(to: CGPoint(x: x + cos(angle) * length, y: y + sin(angle) * length))
+            marks.stroke(p, with: .color(.white.opacity(Double(rng.next(0.07, vintage ? 0.2 : 0.13)))),
+                         lineWidth: rng.next(0.08, 0.16))
         }
     }
 
@@ -530,7 +645,9 @@ struct CassetteShell: View {
             // A Studio family: its paper and pattern in code, then the live lettering laid
             // out like a curated design's, with the artist under the title.
             ctx.drawStudioLabelArt(family, s: s)
-            drawDesignedLabel(ctx, s: s, design: family.labelDesign, art: nil, paperDrawn: true)
+            let design = family.labelDesign
+            drawDesignedLabel(ctx, s: s, design: design, art: nil, paperDrawn: true,
+                              backingBox: design.title.rect.union(family.artistLine.rect))
             ctx.drawStudioArtist(family, artist: tape?.artist ?? "", ink: tape?.ink ?? StudioFamily.defaultInk, s: s)
             return
         }
@@ -608,6 +725,11 @@ struct CassetteShell: View {
         g.blendMode = .multiply
         g.draw(Image(uiImage: Texture.noise()), in: lr)
 
+        // A soft panel behind the lettering, for a busy label (Studio).
+        if !ink.isLabelTape {
+            drawBacking(ctx, s: s, box: CGRect(x: 14, y: 8.4, width: 72, height: 12.2), ink: ink.color)
+        }
+
         // Printing & lettering (drawn unscaled for crisp glyphs).
         let printColor: Color = style == .artwork && artwork == nil ? .black : (style == .kraft ? Color(red: 0.2, green: 0.13, blue: 0.08) : Color(red: 0.12, green: 0.12, blue: 0.14))
         func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
@@ -625,12 +747,16 @@ struct CassetteShell: View {
         line.translateBy(x: G.width / 2 * s, y: 12.4 * s)
         // Label-maker strips are pressed on by hand, never quite straight; typing is.
         if ink.isLabelTape { line.rotate(by: .degrees(-0.8)) }
-        line.letter(title, ink, size: (ink.isLabelTape ? 5.0 : 5.6) * s, maxWidth: 72 * s)
+        // A long title keeps a readable size (at least 72% of its own) and ends in an
+        // ellipsis, rather than shrinking to fit.
+        let titleSize = (ink.isLabelTape ? 5.0 : 5.6) * s
+        line.letter(ctx.fittedTitle(title, ink, size: titleSize, maxWidth: 72 * s), ink, size: titleSize, maxWidth: 72 * s)
         if let artist = tape?.artist, !artist.isEmpty {
             var a = ctx
             a.translateBy(x: G.width / 2 * s, y: 17.6 * s)
             if ink.isLabelTape { a.rotate(by: .degrees(0.5)) }
-            a.letter(artist, ink, size: (ink.isLabelTape ? 3.3 : 3.5) * s, maxWidth: 60 * s, opacity: 0.85)
+            let artistSize = (ink.isLabelTape ? 3.3 : 3.5) * s
+            a.letter(ctx.fittedTitle(artist, ink, size: artistSize, maxWidth: 60 * s), ink, size: artistSize, maxWidth: 60 * s, opacity: 0.85)
         }
     }
 }
@@ -639,7 +765,8 @@ extension CassetteShell {
     /// A curated design: its finished artwork at the label area exactly (transparent where it
     /// is, the window cut out), then the live title, side and length in its own type. The 2D
     /// cassette and the 3D shell (Objects3D.shellImage) both draw through here.
-    fileprivate func drawDesignedLabel(_ ctx: GraphicsContext, s: CGFloat, design: LabelDesign, art: UIImage?, paperDrawn: Bool = false) {
+    fileprivate func drawDesignedLabel(_ ctx: GraphicsContext, s: CGFloat, design: LabelDesign, art: UIImage?, paperDrawn: Bool = false,
+                                       backingBox: CGRect? = nil) {
         let lr = CassettePaths.labelRect()
         let clip = Path(roundedRect: lr, cornerRadius: 1.6).subtracting(CassettePaths.window())
         if let art {
@@ -653,8 +780,14 @@ extension CassetteShell {
 
         let title = tape?.title ?? "Blank"
         let ink = tape?.ink ?? design.ink
+        // The lettering's own colour (Studio) over the design's, for the title.
+        var titleLine = design.title
+        if let o = InkStyle.drawingOverride { titleLine.color = o }
+        if !ink.isLabelTape {
+            drawBacking(ctx, s: s, box: backingBox ?? design.title.rect, ink: ink == design.ink ? titleLine.color : ink.color)
+        }
         if ink == design.ink {
-            ctx.designedLine(title, design.title, s: s)
+            ctx.designedLine(title, titleLine, s: s)
         } else {
             // Another lettering chosen on purpose: that ink, in the same box.
             let box = design.title.rect
@@ -682,6 +815,37 @@ extension CassetteShell {
             ctx.designedLine(design.lengthText(tape, side: self.side), length, s: s, minScale: 0.8)
         }
     }
+}
+
+extension CassetteShell {
+    /// A soft panel behind the lettering where the tape asks for one (Studio): light under
+    /// dark lettering, dark under light, so a busy pattern quiets down behind the words
+    /// and the design itself is left as it is.
+    fileprivate func drawBacking(_ ctx: GraphicsContext, s: CGFloat, box: CGRect, ink: Color) {
+        guard tape?.look?.textBacking == true else { return }
+        let r = box.insetBy(dx: -1.4, dy: -0.7)
+        let fill: Color = ink.luminance > 0.5 ? .black.opacity(0.5) : Color(white: 0.98).opacity(0.78)
+        ctx.fill(Path(roundedRect: CGRect(x: r.minX * s, y: r.minY * s, width: r.width * s, height: r.height * s),
+                      cornerRadius: 1.4 * s), with: .color(fill))
+    }
+}
+
+/// A repeatable sequence of numbers from a tape's ID, so its wear never moves.
+struct WearRandom {
+    private var state: UInt64
+
+    init(seed: UUID?) {
+        var h: UInt64 = 1_469_598_103_934_665_603
+        for b in (seed?.uuidString ?? "spindle").utf8 { h = (h ^ UInt64(b)) &* 1_099_511_628_211 }
+        state = h
+    }
+
+    mutating func next() -> Double {
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return Double(state >> 11) / 9_007_199_254_740_992.0
+    }
+
+    mutating func next(_ lo: CGFloat, _ hi: CGFloat) -> CGFloat { lo + (hi - lo) * CGFloat(next()) }
 }
 
 extension Color {

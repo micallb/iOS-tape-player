@@ -125,6 +125,10 @@ struct NewTapeFlow: View {
             t.shell = look.newMixtapeShell
             t.label = look.newMixtapeLabel
             t.ink = look.newMixtapeInk
+            // Or the look chosen for new tapes (Studio), when there is one.
+            if let preset = AppearancePresets.shared.defaultPreset, Studio.shared.allows(.tapeDetails) {
+                preset.apply(to: &t)
+            }
         }
         t.tapeType = .metal
         if let art = src.artwork { t.artworkFile = library.saveArtwork(art) }

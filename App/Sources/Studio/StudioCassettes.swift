@@ -255,6 +255,9 @@ extension GraphicsContext {
             line.tracking = hand ? 0 : line.tracking
             line.uppercase = !hand
             line.color = ink.isLabelTape ? Color(white: 0.15) : ink.color.opacity(0.85)
+        } else if let o = InkStyle.drawingOverride {
+            // The tape's own lettering colour (Studio) over the family's.
+            line.color = o.opacity(0.85)
         }
         designedLine(artist, line, s: s)
     }

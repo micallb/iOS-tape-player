@@ -10,8 +10,8 @@ enum BookletPage: Hashable {
     case song(Side, Int, TrackRef)
     case credits(String)
     case card(ReleaseCard)
-    /// Notes of your own, written in the tape editor (Studio).
-    case notes(String)
+    /// Notes of your own, written in the tape editor (Studio): a page of them, and which.
+    case notes(String, page: Int, of: Int)
 
     /// The band, the recording, the studio, the tracklist, a page for each song with
     /// something to read, credits, the notes, then inserts, the label and anything else.
@@ -34,7 +34,10 @@ enum BookletPage: Hashable {
         add(["Studio"])
         out.append(.tracklist)
         if let n = tape.linerNotes?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty {
-            out.append(.notes(n))
+            // Long notes run on over as many pages as they need, broken between paragraphs
+            // or sentences, never mid-word.
+            let parts = NotesPaginator.pages(n, perPage: 1100)
+            for (i, part) in parts.enumerated() { out.append(.notes(part, page: i + 1, of: parts.count)) }
         }
         for side in [Side.a, .b] {
             for (i, t) in tape.tracks(side).enumerated() where o?.note(for: t.title) != nil || lyrics.contains(t.id) {
@@ -157,8 +160,9 @@ struct BookletPageView: View {
                     .font(.system(size: 14, design: .serif))
                     .lineSpacing(5)
             }
-        case .notes(let text):
-            TextPage(kicker: "LINER NOTES", title: tape.title, pal: pal) {
+        case .notes(let text, let page, let count):
+            TextPage(kicker: count > 1 ? "LINER NOTES \u{00B7} \(page) OF \(count)" : "LINER NOTES",
+                     title: page == 1 ? tape.title : "\(tape.title), continued", pal: pal) {
                 Text(text)
                     .font(.system(size: 16, design: .serif))
                     .lineSpacing(5)
@@ -403,5 +407,58 @@ struct PageCurlBook: UIViewControllerRepresentable {
             // Report the new page after this UIKit callback, not during it.
             DispatchQueue.main.async { [weak self] in self?.parent.index = i }
         }
+    }
+}
+
+/// Long text split into pages: whole paragraphs where they fit, else whole sentences, else
+/// whole words, each page at most about `perPage` characters.
+enum NotesPaginator {
+    static func pages(_ text: String, perPage: Int) -> [String] {
+        let limit = max(200, perPage)
+        var pages: [String] = []
+        var current = ""
+        func flush() {
+            let t = current.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { pages.append(t) }
+            current = ""
+        }
+        func add(_ piece: String, joiner: String) {
+            if current.isEmpty {
+                current = piece
+            } else if current.count + joiner.count + piece.count <= limit {
+                current += joiner + piece
+            } else {
+                flush()
+                current = piece
+            }
+        }
+        for paragraph in text.components(separatedBy: "\n\n") {
+            let p = paragraph.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !p.isEmpty else { continue }
+            if p.count <= limit {
+                add(p, joiner: "\n\n")
+                continue
+            }
+            // A paragraph longer than a page: by sentences, then by words.
+            var first = true
+            for sentence in sentences(p) {
+                if sentence.count <= limit {
+                    add(sentence, joiner: first ? "\n\n" : " ")
+                } else {
+                    for word in sentence.split(separator: " ") { add(String(word), joiner: " ") }
+                }
+                first = false
+            }
+        }
+        flush()
+        return pages.isEmpty ? [text] : pages
+    }
+
+    private static func sentences(_ p: String) -> [String] {
+        var out: [String] = []
+        p.enumerateSubstrings(in: p.startIndex..<p.endIndex, options: .bySentences) { sub, _, _, _ in
+            if let t = sub?.trimmingCharacters(in: .whitespaces), !t.isEmpty { out.append(t) }
+        }
+        return out.isEmpty ? [p] : out
     }
 }

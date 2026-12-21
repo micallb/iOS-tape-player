@@ -113,6 +113,25 @@ final class SoundFX {
         p.play()
     }
 
+    /// Hear a voicing once, a key going down and up, without changing the deck's own (the
+    /// tape editor, as a sound is chosen). Music playing goes on underneath.
+    func preview(character c: SoundCharacter) {
+        func once(_ e: Effect) {
+            let keep = character
+            character = c
+            play(e)
+            character = keep
+        }
+        once(.keyDown)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak self] in
+            guard let self else { return }
+            let keep = self.character
+            self.character = c
+            self.play(.keyUp)
+            self.character = keep
+        }
+    }
+
     /// Play one sound by its file name, to hear it in Settings (even when it's off).
     func preview(_ id: String) {
         if let e = Effect(rawValue: id), let p = pools[e]?.first {

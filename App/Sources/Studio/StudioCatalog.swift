@@ -88,7 +88,7 @@ enum StudioFeatureGroup: CaseIterable, Identifiable {
         case .rooms: "Japanese Electronics and Record Shop, plus rooms made from your own photos, framed for every screen."
         case .light: "Intensity, warmth, fill and direction for the 3D stage, with presets that stay readable."
         case .crates: "Dark walnut, pale ash, black-stained ash and brushed aluminium for the shelf and crate."
-        case .cassettes: "Four shells, four label and spine families (Archive, Index, Meridian, Vector), four J-cards and eight cover designs. Then every part your way: label, lettering and J-card colours, the case tray, spine, J-card inside and a dedication, hubs, tape, window and screws, the formulation's name, the deck's sounds and liner notes, with a preview that follows what you change."
+        case .cassettes: "Four shells, four label and spine families (Archive, Index, Meridian, Vector), four J-cards and eight cover designs. Then every part your way: each side's own label, lettering and colours with palettes and a readability check, the shell's finish and condition, hubs, tape, window and screws, the J-card, its back panel and a fold-out card, the case and tray, spine, a dedication and liner notes, the deck's sounds, and saved looks for new tapes, with a preview that follows what you change."
         case .players: "S-85 Silver, D-82 Component and T-94 Smoked Teal, working like every other deck."
         case .exports: "Print-ready J-card PDFs, high-resolution artwork and short silent reel loops."
         case .journal: "Time listened and most-played tapes, kept on this iPhone only."

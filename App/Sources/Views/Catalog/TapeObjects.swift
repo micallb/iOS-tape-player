@@ -70,7 +70,8 @@ struct TapeObjectViewer: View {
 
     private func touched(_ thing: String) {
         switch thing {
-        case "jcard": reading = .jcard
+        // In the editor's preview the J-card stays in its case: no reader over the preview.
+        case "jcard": if !bare { reading = .jcard }
         case "cassette", "case": if mode == .packed { mode = .out }
         default: break
         }

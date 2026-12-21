@@ -84,6 +84,9 @@ final class AppSettings {
     var mechanicalSounds: Double = 0.8
     /// Individual sounds switched off (SoundFX file names).
     var mutedSounds: Set<String> = []
+    /// The deck's key and door sounds take the player's own voicing (a home deck deeper,
+    /// a soft-keyed portable lighter) for tapes that don't set their own. Off: as recorded.
+    var soundsFollowPlayer = false
     var haptics = true
     var motionLighting = true
     var keepAwake = false
@@ -149,6 +152,7 @@ final class AppSettings {
         // as if broken: start each launch audible.
         if volume < 0.3 { volume = 0.85 }
         if let m = d.stringArray(forKey: "mutedSounds") { mutedSounds = Set(m) }
+        soundsFollowPlayer = d.bool(forKey: "soundsFollowPlayer")
         if let v = d.string(forKey: "crateStyle").flatMap(CrateStyle.init(rawValue:)) {
             crateStyle = v
         } else if d.string(forKey: "browserMode") == "cases" {
@@ -169,6 +173,7 @@ final class AppSettings {
         // defaults (so a restored backup brings them back).
         StudioLook.shared.reload()
         PersonalRooms.shared.reload()
+        AppearancePresets.shared.reload()
         // 1.2: hiss and wow & flutter became opt-in. Reset the old non-zero defaults once.
         if !d.bool(forKey: "cleanByDefault") {
             hiss = 0
@@ -198,6 +203,7 @@ final class AppSettings {
         d.set(pocketMode, forKey: "pocketMode")
         d.set(volume, forKey: "volume")
         d.set(Array(mutedSounds).sorted(), forKey: "mutedSounds")
+        d.set(soundsFollowPlayer, forKey: "soundsFollowPlayer")
         d.set(crateStyle.rawValue, forKey: "crateStyle")
         d.set(crateControls.rawValue, forKey: "crateControls")
         d.set(playerStyle.rawValue, forKey: "playerStyle")

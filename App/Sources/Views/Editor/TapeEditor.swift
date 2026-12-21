@@ -2,7 +2,31 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 
-/// Write the label, choose the shell and formulation, and decide where side A ends.
+/// The groups of the tape editor, each folding away under its heading.
+enum EditorGroup: String, CaseIterable {
+    case presets, label, shell, packaging, sound, details
+
+    var title: String {
+        switch self {
+        case .presets: "Design presets"
+        case .label: "Label and lettering"
+        case .shell: "Shell and hardware"
+        case .packaging: "Cover and packaging"
+        case .sound: "Sound"
+        case .details: "Tape details"
+        }
+    }
+}
+
+/// A photo waiting to be cropped into a cover, and the whole photo's file if it's kept.
+struct CoverCropJob: Identifiable {
+    let id = UUID()
+    let image: UIImage
+    let sourceName: String?
+}
+
+/// Write the label, choose the shell and formulation, and decide where side A ends. With
+/// Studio, dress every part, side by side, with a preview that follows along.
 struct TapeEditor: View {
     @State var draft: Tape
     let isNew: Bool
@@ -11,11 +35,28 @@ struct TapeEditor: View {
     @Environment(\.dismiss) var dismiss
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
+    /// The side the preview shows and the label settings change.
     @State var previewSide: Side = .a
     /// The part of the tape the preview shows, and what just changed (for a moment).
     @State private var previewPart: LookPart = .cassette
     @State private var justChanged: String?
     @State private var changeToken = 0
+    @AppStorage("editor.previewFollows") private var follows = true
+    @AppStorage("editor.openGroups") private var openGroups = "label,details"
+    // Undo and redo, for this visit to the editor.
+    @State private var undoStack: [Tape] = []
+    @State private var redoStack: [Tape] = []
+    @State private var restoring = false
+    @State private var lastEditName: String?
+    @State private var lastEditAt = Date.distantPast
+    // Sides, presets, readability and the cover crop.
+    @State private var relinkAsk = false
+    @State private var savingPreset = false
+    @State private var presetName = ""
+    @State private var renaming: AppearancePreset?
+    @State private var renameText = ""
+    @State private var readability: LabelReadability?
+    @State private var cropping: CoverCropJob?
     @State private var sending = false
     @State private var sentToChatGPT = false
     @AppStorage("imagineInsert") private var withInsert = false
@@ -32,6 +73,7 @@ struct TapeEditor: View {
     private var allTracks: [TrackRef] { draft.sideA + draft.sideB }
     private var longestSide: Double { max(draft.musicLength(.a), draft.musicLength(.b)) }
     private var neededMinutes: Double { Tape.standardMinutes(fitting: longestSide) }
+    private var presets: AppearancePresets { AppearancePresets.shared }
 
     private var lengthOptions: [Double] {
         var opts = Set([23.0, 30, 45, 60].filter { $0 >= neededMinutes })
@@ -50,31 +92,107 @@ struct TapeEditor: View {
         })
     }
 
-    /// Choosing a curated design brings its shell and lettering with it, as a starting
-    /// point: both can still be changed on their own afterwards.
+    // MARK: Groups
+
+    private func isOpen(_ g: EditorGroup) -> Bool { openGroups.split(separator: ",").contains { String($0) == g.rawValue } }
+
+    private func toggle(_ g: EditorGroup) {
+        var set = Set(openGroups.split(separator: ",").map(String.init))
+        if set.contains(g.rawValue) { set.remove(g.rawValue) } else { set.insert(g.rawValue) }
+        withAnimation(.easeInOut(duration: 0.2)) { openGroups = set.sorted().joined(separator: ",") }
+    }
+
+    /// A group's heading: tap to fold it away or open it, with its reset while open.
+    private func header(_ g: EditorGroup, reset: (() -> Void)? = nil) -> some View {
+        HStack {
+            Button {
+                toggle(g)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .rotationEffect(.degrees(isOpen(g) ? 90 : 0))
+                    Text(g.title)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(isOpen(g) ? "Open" : "Folded")
+            Spacer()
+            if let reset, isOpen(g) {
+                Button("Reset", action: reset)
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Reset \(g.title.lowercased())")
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.primary)
+        .textCase(nil)
+    }
+
+    // MARK: Sides
+
+    /// One field of the label on the side being edited (both sides while they're linked).
+    private func sideField<T>(_ key: WritableKeyPath<SideDesign, T>) -> Binding<T> {
+        Binding(get: { draft.sideDesign(previewSide)[keyPath: key] },
+                set: { v in
+                    var d = draft.sideDesign(previewSide)
+                    d[keyPath: key] = v
+                    draft.setSideDesign(d, for: previewSide)
+                })
+    }
+
+    /// Choosing a curated design brings its lettering with it, and on side A its shell, as
+    /// a starting point: both can still be changed on their own afterwards.
     private var labelBinding: Binding<LabelStyle> {
-        Binding(get: { draft.label }, set: { new in
-            let old = draft.label
-            guard new != old else { return }
+        Binding(get: { draft.sideDesign(previewSide).label }, set: { new in
+            let side = previewSide
+            guard new != draft.sideDesign(side).label else { return }
             if Studio.shared.allows(new.studioItem) {
-                applyLabel(new)
+                applyLabel(new, side: side)
             } else {
                 // A Studio label while Studio isn't unlocked: offer it, and make the choice
                 // once it is. The picker stays on the label the tape has meanwhile.
-                Task { @MainActor in Studio.shared.gate(new.studioItem) { applyLabel(new) } }
+                Task { @MainActor in Studio.shared.gate(new.studioItem) { applyLabel(new, side: side) } }
             }
         })
     }
 
-    private func applyLabel(_ new: LabelStyle) {
-        draft.label = new
+    private func applyLabel(_ new: LabelStyle, side: Side) {
+        var d = draft.sideDesign(side)
+        d.label = new
         if let design = new.design {
-            draft.shell = design.shell
-            draft.ink = design.ink
+            d.ink = design.ink
+            // The shell is the cassette's, both sides': a design brings its shell only
+            // from side A, or while the sides are linked.
+            if side == .a || draft.sidesLinked { draft.shell = design.shell }
         } else if new.isStudio {
             // A Studio family brings its lettering, never a shell: the shell stays yours.
-            draft.ink = StudioFamily.defaultInk
+            d.ink = StudioFamily.defaultInk
         }
+        draft.setSideDesign(d, for: side)
+    }
+
+    /// Both sides wearing one label, or each its own (Studio).
+    private var linkedBinding: Binding<Bool> {
+        Binding(get: { draft.sidesLinked }, set: { linked in
+            if linked {
+                guard let b = draft.look?.sideB else { return }
+                if b == draft.sideDesign(.a) {
+                    draft.studioLook.sideB = nil
+                } else {
+                    // Two different labels: ask which to keep rather than lose one quietly.
+                    relinkAsk = true
+                }
+            } else {
+                Studio.shared.gate(.tapeDetails) {
+                    draft.studioLook.sideB = draft.sideDesign(.a)
+                    previewSide = .b
+                }
+            }
+        })
     }
 
     /// The J-card: the usual one, or a Studio family's.
@@ -102,14 +220,303 @@ struct TapeEditor: View {
         style.isStudio && !Studio.shared.allows(style.studioItem) ? "\(style.name) · Studio" : style.name
     }
 
+    // MARK: Body
+
     var body: some View {
+        withPrompts
+            .navigationTitle(isNew ? "Label your tape" : "Edit tape")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { finish() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isNew ? "Save" : "Done") { save() }
+                        .disabled(allTracks.isEmpty)
+                }
+            }
+            .onAppear {
+                if draft.minutesPerSide < neededMinutes { fitLength() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .imaginedOriginalArrived)) { n in
+                // ChatGPT's zip was opened with Spindle while this tape was open here.
+                guard let t = n.object as? Tape, t.id == draft.id else { return }
+                take(t)
+            }
+            .fileImporter(isPresented: $importingZip, allowedContentTypes: [.zip, .image, .json],
+                          allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result else { return }
+                let files = Imagine.files(from: urls)
+                if let t = Imagine.apply(files, to: draft, library: library) {
+                    take(t)
+                    zipNote = nil
+                } else {
+                    zipNote = "Nothing Spindle can use in there: it needs details.json or the pictures."
+                }
+            }
+            // The sounds heard while choosing were this tape's: back to the loaded tape's.
+            .onDisappear { deck.fx.character = deck.soundCharacter(for: deck.tape) }
+    }
+
+    /// The form under its preview, following each change.
+    private var editor: some View {
+        GeometryReader { geo in
+            form
+                // The tape stays in view while everything below it scrolls.
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    LookPreview(tape: draft, part: $previewPart, side: $previewSide, changed: justChanged,
+                                follows: $follows, canUndo: !undoStack.isEmpty, canRedo: !redoStack.isEmpty,
+                                undo: undo, redo: redo, compact: geo.size.height < 720)
+                }
+        }
+        .onChange(of: draft) { old, new in
+            // A new sound character: hear it at once, without changing the deck's own
+            // voicing or the music (it changes no picture, so it comes first).
+            if old.look?.sounds != new.look?.sounds {
+                deck.fx.preview(character: deck.soundCharacter(for: new))
+            }
+            if restoring {
+                restoring = false
+            } else {
+                remember(old, new)
+            }
+            guard let hit = LookPart.changed(from: old, to: new) else { return }
+            show(hit)
+        }
+        // Whether the lettering reads on this side, a moment after the label settles.
+        .task(id: "\(previewSide.rawValue)|\(draft.dressed(for: previewSide).lookKey)") {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            readability = await LabelReadability.check(draft, side: previewSide, library: library)
+        }
+    }
+
+    /// The editor with its questions: which label to keep, naming a look, and the crop.
+    private var withPrompts: some View {
+        editor
+            .confirmationDialog("Use one label on both sides?", isPresented: $relinkAsk, titleVisibility: .visible) {
+                Button("Keep side A's label") { draft.studioLook.sideB = nil }
+                Button("Keep side B's label") {
+                    if let b = draft.look?.sideB {
+                        draft.studioLook.sideB = nil
+                        draft.setSideDesign(b, for: .a)
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The two sides have different labels. The one you keep goes on both sides, and Undo brings the other back.")
+            }
+            .alert("Save this look", isPresented: $savingPreset) {
+                TextField("Name", text: $presetName)
+                Button("Save") { _ = presets.add(presetName, from: draft) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The shell, finish, labels, lettering, colours, hubs, J-card, case, condition and sounds, to use on other tapes.")
+            }
+            .alert("Rename this look", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Name", text: $renameText)
+                Button("Save") {
+                    if let r = renaming { presets.rename(r.id, to: renameText) }
+                    renaming = nil
+                }
+                Button("Cancel", role: .cancel) { renaming = nil }
+            }
+            .sheet(item: $cropping) { job in
+                CoverCropper(image: job.image, onUse: { img in
+                    useCover(img, job: job)
+                    cropping = nil
+                }, onCancel: { cropping = nil })
+            }
+    }
+
+    private var form: some View {
         Form {
-            Section("Label") {
+            Section("Title and artist") {
                 TextField("Title", text: $draft.title)
                 TextField("Artist", text: $draft.artist)
-                Picker("Lettering", selection: $draft.ink) {
-                    ForEach(InkStyle.allCases) { Text($0.name).tag($0) }
+            }
+            presetsGroup
+            labelGroup
+            shellGroup
+            packagingGroup
+            soundGroup
+            detailsGroup
+        }
+    }
+
+    // MARK: Following edits, undo and redo
+
+    /// Bring up the part a change is about and name it for a moment, or, locked, only
+    /// name it when it's the part on show. The same change repeating (a colour being
+    /// dragged) only keeps the name up, with no new animation.
+    private func show(_ hit: (LookPart, String)) {
+        let (part, name) = hit
+        if follows {
+            if previewPart != part { previewPart = part }
+            if justChanged != name { justChanged = name }
+        } else if part == previewPart {
+            if justChanged != name { justChanged = name }
+        } else {
+            return
+        }
+        changeToken += 1
+        let token = changeToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+            if changeToken == token { justChanged = nil }
+        }
+    }
+
+    /// Keep the tape as it was before this change, so Undo can go back to it. One drag
+    /// of a colour, or one run of typing, is one step.
+    private func remember(_ old: Tape, _ new: Tape) {
+        let name = LookPart.changed(from: old, to: new)?.1 ?? "other"
+        let now = Date()
+        if name != lastEditName || now.timeIntervalSince(lastEditAt) > 0.8 {
+            undoStack.append(old)
+            if undoStack.count > 60 { undoStack.removeFirst() }
+        }
+        lastEditName = name
+        lastEditAt = now
+        redoStack.removeAll()
+    }
+
+    private func undo() {
+        guard let previous = undoStack.popLast(), previous != draft else { return }
+        redoStack.append(draft)
+        restoring = true
+        lastEditName = nil
+        draft = previous
+    }
+
+    private func redo() {
+        guard let next = redoStack.popLast(), next != draft else { return }
+        undoStack.append(draft)
+        restoring = true
+        lastEditName = nil
+        draft = next
+    }
+
+    // MARK: Design presets
+
+    /// Whether the finer Studio dressing may be changed.
+    private var lookAllowed: Bool { Studio.shared.allows(.tapeDetails) }
+
+    private func applied(_ p: AppearancePreset) -> Tape {
+        var t = draft
+        p.apply(to: &t)
+        return t
+    }
+
+    @ViewBuilder private var presetsGroup: some View {
+        Section {
+            if isOpen(.presets) {
+                if !lookAllowed {
+                    lockedRow("Save a look and use it on any tape")
+                } else {
+                    if presets.presets.isEmpty {
+                        Text("Save this tape's look to dress other tapes the same way.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(presets.presets) { p in
+                        presetRow(p)
+                    }
+                    Button {
+                        presetName = ""
+                        savingPreset = true
+                    } label: {
+                        Label("Save this look", systemImage: "square.and.arrow.down")
+                    }
+                    let others = library.tapes.filter { $0.id != draft.id }
+                    if !others.isEmpty {
+                        Menu {
+                            ForEach(others) { t in
+                                Button(t.title.isEmpty ? "Untitled" : t.title) {
+                                    AppearancePreset(name: "", from: t).apply(to: &draft)
+                                }
+                            }
+                        } label: {
+                            Label("Copy the look of another tape", systemImage: "doc.on.doc")
+                        }
+                    }
                 }
+            }
+        } header: {
+            header(.presets)
+        } footer: {
+            if isOpen(.presets) {
+                Text("A look keeps the shell and its finish, the labels, lettering and colours, hubs, tape, screws, J-card, case, condition and sounds. Using one never changes a tape's title, artist, music, sides, length, cover, dedication, notes or side names.")
+            }
+        }
+    }
+
+    private func presetRow(_ p: AppearancePreset) -> some View {
+        let isDefault = presets.defaultID == p.id
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p.name)
+                if isDefault {
+                    Text("New tapes start with this").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if AppearancePreset.same(applied(p), draft) {
+                Text("In use").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button("Use") { p.apply(to: &draft) }
+                    .buttonStyle(.borderless)
+            }
+            Menu {
+                Button {
+                    presets.update(p.id, from: draft)
+                } label: {
+                    Label("Save this tape's look here", systemImage: "arrow.down.doc")
+                }
+                Button {
+                    presets.setDefault(isDefault ? nil : p.id)
+                } label: {
+                    Label(isDefault ? "Stop using for new tapes" : "Use for new tapes", systemImage: "star")
+                }
+                Button {
+                    renameText = p.name
+                    renaming = p
+                } label: {
+                    Label("Rename", systemImage: "pencil")
+                }
+                Button(role: .destructive) {
+                    presets.delete(p.id)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .accessibilityLabel("More for \(p.name)")
+        }
+    }
+
+    /// A row that offers Studio for a locked group.
+    private func lockedRow(_ title: String) -> some View {
+        Button {
+            Studio.shared.gate(.tapeDetails) {}
+        } label: {
+            Label(title, systemImage: "paintbrush.pointed")
+        }
+        .studioLocked(.tapeDetails, alignment: .trailing)
+    }
+
+    // MARK: Label and lettering
+
+    @ViewBuilder private var labelGroup: some View {
+        Section {
+            if isOpen(.label) {
+                Toggle("Same label on both sides", isOn: linkedBinding)
+                    .studioLocked(lookAllowed ? nil : .tapeDetails, alignment: .trailing)
+                Picker("Side", selection: $previewSide) {
+                    Text("Side A").tag(Side.a)
+                    Text("Side B").tag(Side.b)
+                }
+                .pickerStyle(.segmented)
                 Picker("Label", selection: labelBinding) {
                     ForEach(LabelStyle.allCases) { style in
                         if let thumb = LabelThumbnail.image(style) {
@@ -119,52 +526,149 @@ struct TapeEditor: View {
                         }
                     }
                 }
-                Picker("J-card", selection: jcardBinding) {
-                    Text("Standard").tag(JCardStyle?.none)
-                    ForEach(JCardStyle.allCases) { f in
-                        Text(Studio.shared.allows(.jcards) ? f.name : "\(f.name) · Studio").tag(JCardStyle?.some(f))
-                    }
+                Picker("Lettering", selection: sideField(\.ink)) {
+                    ForEach(InkStyle.allCases) { Text($0.name).tag($0) }
                 }
-            }
-
-            coverSection
-            detailsSection
-
-            Section {
-                if let o = draft.original {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(o.artist) — \(o.title)").font(.subheadline.weight(.semibold))
-                        Text(o.summary).font(.caption).foregroundStyle(.secondary)
-                        if o.sideTitles != nil {
-                            Text("Songs follow the original side A / side B order.").font(.caption2).foregroundStyle(.secondary)
+                Group {
+                    sideColourRow("Label paper", \.labelPaper, default: .white)
+                    sideColourRow("Lettering colour", \.lettering, default: draft.sideDesign(previewSide).ink.color)
+                    palettes
+                    if lookAllowed { readabilityRow }
+                    Toggle("Soft backing behind the words", isOn: Binding(
+                        get: { draft.sideDesign(previewSide).textBacking == true },
+                        set: { on in sideField(\.textBacking).wrappedValue = on ? true : nil }))
+                    TextField("Side \(previewSide.letter) name, lettered on its label", text: sideText(\.sideTitleA, \.sideTitleB))
+                    TextField("A line about side \(previewSide.letter), printed on the J-card",
+                              text: sideText(\.sideNoteA, \.sideNoteB), axis: .vertical)
+                        .lineLimit(1...3)
+                    if !draft.sidesLinked {
+                        Button("Copy side A's label to side B") { draft.studioLook.sideB = draft.sideDesign(.a) }
+                        Button("Copy side B's label to side A") {
+                            if let b = draft.look?.sideB { draft.setSideDesign(b, for: .a) }
                         }
                     }
                 }
-                Button { Task { await generate() } } label: {
-                    HStack {
-                        Label(sentToChatGPT ? "Copied. Paste it in a new ChatGPT chat" : "Generate with ChatGPT",
-                              systemImage: sentToChatGPT ? "checkmark.circle.fill" : "sparkles")
-                        if sending { Spacer(); ProgressView() }
-                    }
-                }
-                .disabled(sending || allTracks.isEmpty)
-                Button { importingZip = true } label: {
-                    Label("Import from ChatGPT", systemImage: "square.and.arrow.down")
-                }
-                if let zipNote { Text(zipNote).font(.footnote).foregroundStyle(.secondary) }
-                if draft.original != nil {
-                    Button("Forget the original", role: .destructive) {
-                        draft.original = nil
-                        if draft.label == .photo { draft.label = .original }
-                    }
-                }
-            } header: {
-                Text("Original release")
-            } footer: {
-                Text("Generate copies the album art and a prompt and opens the ChatGPT app: start a new chat and paste. It looks up the original cassette and prints its J-card and label. Then import the zip it gives you, \(Imagine.packageName(draft)), or open it with Spindle straight from ChatGPT.")
+                .disabled(!lookAllowed)
             }
+        } header: {
+            header(.label, reset: lookAllowed ? resetLabel : nil)
+        } footer: {
+            if isOpen(.label) {
+                Text(draft.sidesLinked
+                     ? "Both sides wear this label. Turn off Same label on both sides to dress side B its own way; the shell, hubs, tape and case stay the cassette's own. Side names and lines are each side's."
+                     : "Each side has its own label. The shell, hubs, tape, screws, window and case are shared by both sides.")
+            }
+        }
+    }
 
-            Section("Cassette") {
+    private func resetLabel() {
+        var d = draft.sideDesign(previewSide)
+        d.labelPaper = nil
+        d.lettering = nil
+        d.textBacking = nil
+        draft.setSideDesign(d, for: previewSide)
+        if previewSide == .a {
+            draft.studioLook.sideTitleA = nil
+            draft.studioLook.sideNoteA = nil
+        } else {
+            draft.studioLook.sideTitleB = nil
+            draft.studioLook.sideNoteB = nil
+        }
+    }
+
+    /// One colour of the side being edited, with a way back to the usual colour.
+    private func sideColourRow(_ title: String, _ key: WritableKeyPath<SideDesign, String?>, default fallback: Color) -> some View {
+        let field = sideField(key)
+        return HStack {
+            ColorPicker(title, selection: Binding(get: { Color(hexString: field.wrappedValue) ?? fallback },
+                                                  set: { field.wrappedValue = $0.hexString }),
+                        supportsOpacity: false)
+            if field.wrappedValue != nil {
+                Button("Reset") { field.wrappedValue = nil }
+                    .buttonStyle(.borderless)
+                    .font(.footnote)
+            }
+        }
+    }
+
+    /// A side's own words: the key for side A or side B, whichever is being edited.
+    private func sideText(_ a: WritableKeyPath<TapeLook, String?>, _ b: WritableKeyPath<TapeLook, String?>) -> Binding<String> {
+        text(previewSide == .a ? a : b)
+    }
+
+    /// Colours that go together: a tap sets this side's paper and lettering and the
+    /// J-card's accent and spine. Every colour can still be changed on its own after.
+    private var palettes: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Palettes").font(.subheadline)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(LabelPalette.all) { p in
+                        Button {
+                            applyPalette(p)
+                        } label: {
+                            VStack(spacing: 4) {
+                                HStack(spacing: 0) {
+                                    Color(hex: p.paper)
+                                    Color(hex: p.lettering)
+                                    Color(hex: p.accent)
+                                }
+                                .frame(width: 54, height: 22)
+                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .strokeBorder(Color.secondary.opacity(0.4), lineWidth: 1))
+                                Text(p.name).font(.caption2).lineLimit(1)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(p.name) palette")
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func applyPalette(_ p: LabelPalette) {
+        var d = draft.sideDesign(previewSide)
+        d.labelPaper = Color.hexText(p.paper)
+        d.lettering = Color.hexText(p.lettering)
+        draft.setSideDesign(d, for: previewSide)
+        draft.studioLook.jcardAccent = Color.hexText(p.accent)
+        draft.studioLook.spineColor = Color.hexText(p.spine)
+    }
+
+    /// A note when the words may be hard to read on this side, with one-tap help that
+    /// changes nothing until it's tapped.
+    @ViewBuilder private var readabilityRow: some View {
+        if let r = readability, !r.readable {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(r.lowContrast ? "The words may be hard to read on this label"
+                                    : "The pattern is busy behind the words",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
+                HStack(spacing: 8) {
+                    if let s = r.suggestion {
+                        Button("Use readable lettering") { sideField(\.lettering).wrappedValue = s }
+                    }
+                    if draft.sideDesign(previewSide).textBacking != true {
+                        Button("Add a soft backing") { sideField(\.textBacking).wrappedValue = true }
+                    }
+                }
+                .buttonStyle(.bordered)
+                .font(.footnote)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    // MARK: Shell and hardware
+
+    @ViewBuilder private var shellGroup: some View {
+        Section {
+            if isOpen(.shell) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
                         ForEach(ShellStyle.allCases) { s in
@@ -177,151 +681,343 @@ struct TapeEditor: View {
                             }
                             .studioLocked(s.studioItem)
                             .onTapGesture { chooseShell(s) }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(s.name) shell")
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAddTraits(draft.shell == s ? .isSelected : [])
                         }
                     }
                     .padding(.vertical, 4)
                 }
+                Group {
+                    Picker("Finish", selection: Binding(get: { draft.shellFinish }, set: { draft.studioLook.finish = $0 })) {
+                        Text("As made").tag(ShellFinish?.none)
+                        ForEach(ShellFinish.options(for: draft.shell)) { Text($0.name).tag(ShellFinish?.some($0)) }
+                    }
+                    Picker("Condition", selection: Binding(get: { draft.look?.condition ?? .fresh },
+                                                           set: { draft.studioLook.condition = $0 == .fresh ? nil : $0 })) {
+                        ForEach(TapeCondition.allCases) { Text($0.name).tag($0) }
+                    }
+                    hubsRow
+                    Picker("Tape", selection: choice(\.ribbon, default: RibbonColor.brown)) {
+                        ForEach(RibbonColor.allCases) { Text($0.name).tag($0) }
+                    }
+                    colourRow("Window frame", \.windowFrame, default: Color(white: 0.2))
+                    Picker("Screws", selection: choice(\.screws, default: ScrewFinish.silver)) {
+                        ForEach(ScrewFinish.allCases) { Text($0.name).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    TextField("Formulation name (TYPE IV if empty)", text: text(\.typeName))
+                        .textInputAutocapitalization(.characters)
+                }
+                .disabled(!lookAllowed)
                 LabeledContent("Formulation", value: "Type IV · Metal")
+            }
+        } header: {
+            header(.shell, reset: lookAllowed ? resetShell : nil)
+        } footer: {
+            if isOpen(.shell) {
+                Text("Finishes that see through (frosted, smoked) are offered only on a shell you can see through. Condition adds a little wear to the plastic and the label's paper, never over the words.")
+            }
+        }
+    }
+
+    private func resetShell() {
+        var l = draft.studioLook
+        l.finish = nil
+        l.condition = nil
+        l.ribbon = nil
+        l.windowFrame = nil
+        l.screws = nil
+        l.typeName = nil
+        draft.studioLook = l
+        draft.hubs = nil
+    }
+
+    private var hubsRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Hubs").font(.subheadline)
+            HStack(spacing: 12) {
+                ForEach(HubColor.allCases) { h in
+                    let on = (draft.hubs ?? .white) == h
+                    Button {
+                        draft.hubs = h == .white ? nil : h
+                    } label: {
+                        Circle()
+                            .fill(h.tint)
+                            .overlay(Circle().fill(Color.black.opacity(0.85)).padding(9))
+                            .overlay(Circle().strokeBorder(on ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: on ? 3 : 1))
+                            .frame(width: 34, height: 34)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(h.name) hubs")
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    // MARK: Cover and packaging
+
+    @ViewBuilder private var packagingGroup: some View {
+        Section {
+            if isOpen(.packaging) {
+                coverRows
+            }
+        } header: {
+            header(.packaging, reset: lookAllowed ? resetPackaging : nil)
+        } footer: {
+            if isOpen(.packaging) {
+                Text("A Studio design drawn for this tape, or a photo of your own, cropped to the square. Pick the Album art label to show it on the cassette as well.")
+            }
+        }
+        if isOpen(.packaging) {
+            Section("J-card") {
+                Picker("J-card", selection: jcardBinding) {
+                    Text("Standard").tag(JCardStyle?.none)
+                    ForEach(JCardStyle.allCases) { f in
+                        Text(Studio.shared.allows(.jcards) ? f.name : "\(f.name) · Studio").tag(JCardStyle?.some(f))
+                    }
+                }
+                Group {
+                    colourRow("J-card accent", \.jcardAccent, default: Color(hex: 0xC8452B))
+                    Picker("Printed card", selection: choice(\.jcardFormat, default: JCardFormat.standard)) {
+                        ForEach(JCardFormat.allCases) { Text($0.name).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("Inside", selection: choice(\.inside, default: InsideLayout.stacked)) {
+                        ForEach(InsideLayout.allCases) { Text($0.name).tag($0) }
+                    }
+                    TextField("A dedication, printed inside", text: text(\.dedication), axis: .vertical)
+                        .lineLimit(2...6)
+                    TextField("Liner notes, pages of the booklet",
+                              text: Binding(get: { draft.linerNotes ?? "" },
+                                            set: { draft.linerNotes = $0.isEmpty ? nil : $0 }),
+                              axis: .vertical)
+                        .lineLimit(3...10)
+                }
+                .disabled(!lookAllowed)
+            }
+            Section {
+                Group {
+                    Picker("Layout", selection: choice(\.backLayout, default: BackPanelLayout.songs)) {
+                        ForEach(BackPanelLayout.allCases) { Text($0.name).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    TextField("Recorded (a date or a place)", text: text(\.recorded))
+                    TextField("Year", text: text(\.releaseYear))
+                        .keyboardType(.numberPad)
+                    TextField("Your label or imprint", text: text(\.imprint))
+                    TextField("Catalogue number", text: text(\.catalogNumber))
+                        .textInputAutocapitalization(.characters)
+                }
+                .disabled(!lookAllowed)
+            } header: {
+                Text("Back panel")
+            } footer: {
+                Text("Each side's songs and total are added for you. Details left empty aren't printed.")
+            }
+            Section("Case and spine") {
+                Group {
+                    Picker("Case", selection: choice(\.casePlastic, default: CasePlastic.clear)) {
+                        ForEach(CasePlastic.allCases) { Text($0.name).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    if draft.look?.casePlastic == .tinted {
+                        colourRow("Case tint", \.caseTint, default: Color(red: 0.25, green: 0.45, blue: 0.8))
+                    }
+                    Picker("Tray", selection: choice(\.tray, default: CaseTray.clear)) {
+                        ForEach(CaseTray.allCases) { Text($0.name).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    if draft.look?.tray == .colour {
+                        colourRow("Tray colour", \.trayColor, default: Color(red: 0.85, green: 0.25, blue: 0.2))
+                    }
+                    TextField("Spine text (the title if empty)", text: text(\.spineText))
+                    colourRow("Spine colour", \.spineColor, default: Color(hex: 0xF4F1EA))
+                }
+                .disabled(!lookAllowed)
+            }
+        }
+    }
+
+    private func resetPackaging() {
+        var l = draft.studioLook
+        l.jcardAccent = nil
+        l.jcardFormat = nil
+        l.inside = nil
+        l.backLayout = nil
+        l.casePlastic = nil
+        l.caseTint = nil
+        l.tray = nil
+        l.trayColor = nil
+        l.spineColor = nil
+        draft.studioLook = l
+    }
+
+    /// The tape's cover art: one of the Studio designs drawn here, or any photo, cropped.
+    @ViewBuilder private var coverRows: some View {
+        HStack(spacing: 12) {
+            Group {
+                if let art = library.artwork(for: draft) {
+                    Image(uiImage: art).resizable().scaledToFill()
+                } else {
+                    ZStack {
+                        Color.secondary.opacity(0.15)
+                        Image(systemName: "photo").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(width: 56, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(draft.artworkFile == nil ? "No cover" : "Cover").font(.subheadline.weight(.semibold))
+                Text("On the case, the J-card and an Album art label").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(CoverDesign.allCases) { d in
+                    Button { chooseDesign(d) } label: {
+                        VStack(spacing: 4) {
+                            Image(uiImage: CoverDesignThumbnail.image(d))
+                                .resizable()
+                                .frame(width: 56, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            Text(d.name).font(.caption2).lineLimit(1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .studioLocked(.coverDesigns)
+                    .accessibilityLabel("\(d.name) cover")
+                }
+            }
+            .padding(.vertical, 4)
+        }
+        PhotosPicker(selection: $coverPick, matching: .images) {
+            Label("Choose a photo", systemImage: "photo.on.rectangle")
+        }
+        .onChange(of: coverPick) { _, item in
+            guard let item else { return }
+            Task { @MainActor in
+                if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data) {
+                    cropping = CoverCropJob(image: img, sourceName: nil)
+                }
+                coverPick = nil
+            }
+        }
+        if draft.artworkFile != nil {
+            Button {
+                let source = draft.look?.coverSource
+                if let img = source.flatMap({ library.image(named: $0) }) ?? library.artwork(for: draft) {
+                    cropping = CoverCropJob(image: img, sourceName: source)
+                }
+            } label: {
+                Label("Crop and position", systemImage: "crop")
+            }
+            Button("Remove the cover", role: .destructive) {
+                draft.artworkFile = nil
+                draft.studioLook.coverSource = nil
+            }
+        }
+    }
+
+    /// The crop chosen: the square as the cover, and the whole photo kept to crop again.
+    private func useCover(_ img: UIImage, job: CoverCropJob) {
+        guard let name = library.saveArtwork(img) else { return }
+        let source = job.sourceName ?? library.saveImage(job.image, name: UUID().uuidString + ".jpg", maxSide: 1600)
+        draft.artworkFile = name
+        draft.studioLook.coverSource = source
+    }
+
+    // MARK: Sound
+
+    @ViewBuilder private var soundGroup: some View {
+        Section {
+            if isOpen(.sound) {
+                Picker("Deck sounds", selection: Binding(get: { draft.look?.sounds }, set: { draft.studioLook.sounds = $0 })) {
+                    Text("Default").tag(SoundCharacter?.none)
+                    ForEach(SoundCharacter.allCases) { Text($0.name).tag(SoundCharacter?.some($0)) }
+                }
+                .pickerStyle(.segmented)
+                .disabled(!lookAllowed)
+            }
+        } header: {
+            header(.sound, reset: lookAllowed ? resetSound : nil)
+        } footer: {
+            if isOpen(.sound) {
+                Text("How the keys and door sound while this tape is in the deck. Default is as recorded, or suits the player when Key sounds suit the player is on in Settings. You'll hear each as you choose it, and music keeps playing.")
+            }
+        }
+    }
+
+    private func resetSound() { draft.studioLook.sounds = nil }
+
+    // MARK: Tape details
+
+    @ViewBuilder private var detailsGroup: some View {
+        Section {
+            if isOpen(.details) {
                 Picker("Length", selection: $draft.minutesPerSide) {
                     ForEach(lengthOptions, id: \.self) { m in
                         Text("C\(Int((m * 2).rounded())) · \(Int(m)) min a side").tag(m)
                     }
                 }
-            }
-
-            Section {
                 Stepper("Side A ends after song \(draft.sideA.count)", value: splitBinding, in: 0...allTracks.count)
                 Button("Balance the two sides") { splitBinding.wrappedValue = Tape.balancedSplit(allTracks) }
-            } header: {
-                Text("Sides")
-            } footer: {
+            }
+        } header: {
+            header(.details)
+        } footer: {
+            if isOpen(.details) {
                 Text("Side A \(draft.musicLength(.a).mmss) · Side B \(draft.musicLength(.b).mmss). Anything left over at the end of a side is blank tape, just like a real recording.")
             }
-
+        }
+        if isOpen(.details) {
+            originalSection
             trackSection(.a)
             trackSection(.b)
         }
-        // The tape stays in view while everything below it scrolls.
-        .safeAreaInset(edge: .top, spacing: 0) {
-            LookPreview(tape: draft, part: $previewPart, changed: justChanged)
-        }
-        // Whatever you change, the preview turns to that part and names it for a moment.
-        .onChange(of: draft) { old, new in
-            // A new sound character: hear it at once (it changes no picture, so it comes
-            // before looking for the part to show).
-            if old.look?.sounds != new.look?.sounds {
-                deck.fx.character = new.look?.sounds ?? .standard
-                deck.fx.play(.keyDown)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { deck.fx.play(.keyUp) }
-            }
-            guard let hit = LookPart.changed(from: old, to: new) else { return }
-            previewPart = hit.0
-            justChanged = hit.1
-            changeToken += 1
-            let token = changeToken
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-                if changeToken == token { justChanged = nil }
-            }
-        }
-        // The sounds heard while choosing were this tape's: back to the loaded tape's.
-        .onDisappear { deck.fx.character = deck.tape?.look?.sounds ?? .standard }
-        .navigationTitle(isNew ? "Label your tape" : "Edit tape")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { finish() }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button(isNew ? "Save" : "Done") { save() }
-                    .disabled(allTracks.isEmpty)
-            }
-        }
-        .onAppear {
-            if draft.minutesPerSide < neededMinutes { fitLength() }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .imaginedOriginalArrived)) { n in
-            // ChatGPT's zip was opened with Spindle while this tape was open here.
-            guard let t = n.object as? Tape, t.id == draft.id else { return }
-            take(t)
-        }
-        .fileImporter(isPresented: $importingZip, allowedContentTypes: [.zip, .image, .json],
-                      allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
-            let files = Imagine.files(from: urls)
-            if let t = Imagine.apply(files, to: draft, library: library) {
-                take(t)
-                zipNote = nil
-            } else {
-                zipNote = "Nothing Spindle can use in there: it needs details.json or the pictures."
-            }
-        }
     }
 
-    /// The tape's cover art: one of the Studio designs drawn here, or any photo.
-    private var coverSection: some View {
+    private var originalSection: some View {
         Section {
-            HStack(spacing: 12) {
-                Group {
-                    if let art = library.artwork(for: draft) {
-                        Image(uiImage: art).resizable().scaledToFill()
-                    } else {
-                        ZStack {
-                            Color.secondary.opacity(0.15)
-                            Image(systemName: "photo").foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            if let o = draft.original {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(draft.artworkFile == nil ? "No cover" : "Cover").font(.subheadline.weight(.semibold))
-                    Text("On the case, the J-card and an Artwork label").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(CoverDesign.allCases) { d in
-                        Button { chooseDesign(d) } label: {
-                            VStack(spacing: 4) {
-                                Image(uiImage: CoverDesignThumbnail.image(d))
-                                    .resizable()
-                                    .frame(width: 56, height: 56)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                Text(d.name).font(.caption2).lineLimit(1)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .studioLocked(.coverDesigns)
-                        .accessibilityLabel("\(d.name) cover")
+                    Text("\(o.artist) — \(o.title)").font(.subheadline.weight(.semibold))
+                    Text(o.summary).font(.caption).foregroundStyle(.secondary)
+                    if o.sideTitles != nil {
+                        Text("Songs follow the original side A / side B order.").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                .padding(.vertical, 4)
             }
-            PhotosPicker(selection: $coverPick, matching: .images) {
-                Label("Choose a photo", systemImage: "photo.on.rectangle")
+            Button { Task { await generate() } } label: {
+                HStack {
+                    Label(sentToChatGPT ? "Copied. Paste it in a new ChatGPT chat" : "Generate with ChatGPT",
+                          systemImage: sentToChatGPT ? "checkmark.circle.fill" : "sparkles")
+                    if sending { Spacer(); ProgressView() }
+                }
             }
-            if draft.artworkFile != nil {
-                Button("Remove the cover", role: .destructive) { draft.artworkFile = nil }
+            .disabled(sending || allTracks.isEmpty)
+            Button { importingZip = true } label: {
+                Label("Import from ChatGPT", systemImage: "square.and.arrow.down")
+            }
+            if let zipNote { Text(zipNote).font(.footnote).foregroundStyle(.secondary) }
+            if draft.original != nil {
+                Button("Forget the original", role: .destructive) {
+                    draft.original = nil
+                    if draft.label == .photo { draft.label = .original }
+                }
             }
         } header: {
-            Text("Cover")
+            Text("Original release")
         } footer: {
-            Text("A Studio design drawn for this tape, or a photo of your own. Pick the Artwork label to show it on the cassette as well.")
-        }
-        .onChange(of: coverPick) { _, item in
-            guard let item else { return }
-            Task { @MainActor in
-                if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data),
-                   let name = library.saveArtwork(img) {
-                    draft.artworkFile = name
-                }
-                coverPick = nil
-            }
+            Text("Generate copies the album art and a prompt and opens the ChatGPT app: start a new chat and paste. It looks up the original cassette and prints its J-card and label. Then import the zip it gives you, \(Imagine.packageName(draft)), or open it with Spindle straight from ChatGPT.")
         }
     }
 
-    /// Whether the finer Studio dressing may be changed.
-    private var lookAllowed: Bool { Studio.shared.allows(.tapeDetails) }
+    // MARK: Look helpers
 
     /// A colour of the tape's own, as text in its look; empty for the usual colour.
     private func colour(_ key: WritableKeyPath<TapeLook, String?>, default fallback: Color) -> Binding<Color> {
@@ -351,111 +1047,12 @@ struct TapeEditor: View {
         }
     }
 
-    /// Studio: every part of the tape, a section each, the preview following along.
-    @ViewBuilder private var detailsSection: some View {
-        if !lookAllowed {
-            Section {
-                Button {
-                    Studio.shared.gate(.tapeDetails) {}
-                } label: {
-                    Label("Customise every part of this tape", systemImage: "paintbrush.pointed")
-                }
-                .studioLocked(.tapeDetails, alignment: .trailing)
-            } footer: {
-                Text("With Studio: your own colours for the label, lettering and J-card, the case tray, the spine, the inside of the J-card and a dedication, the hubs, the tape and window, the formulation's name, the deck's sounds and liner notes.")
-            }
-        }
-        Group {
-            Section {
-                colourRow("Label paper", \.labelPaper, default: .white)
-                colourRow("Lettering", \.lettering, default: draft.ink.color)
-                colourRow("J-card accent", \.jcardAccent, default: Color(hex: 0xC8452B))
-            } header: {
-                Text("Colours")
-            } footer: {
-                Text("The label's paper takes the colour under its print, so its pattern still shows.")
-            }
-
-            Section("Case and spine") {
-                Picker("Tray", selection: choice(\.tray, default: CaseTray.clear)) {
-                    ForEach(CaseTray.allCases) { Text($0.name).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                if draft.look?.tray == .colour {
-                    colourRow("Tray colour", \.trayColor, default: Color(red: 0.85, green: 0.25, blue: 0.2))
-                }
-                TextField("Spine text (the title if empty)", text: text(\.spineText))
-                colourRow("Spine colour", \.spineColor, default: Color(hex: 0xF4F1EA))
-            }
-
-            Section {
-                Picker("Layout", selection: choice(\.inside, default: InsideLayout.stacked)) {
-                    ForEach(InsideLayout.allCases) { Text($0.name).tag($0) }
-                }
-                TextField("A dedication, printed inside", text: text(\.dedication), axis: .vertical)
-                    .lineLimit(2...6)
-                TextField("Liner notes, a page of the booklet",
-                          text: Binding(get: { draft.linerNotes ?? "" },
-                                        set: { draft.linerNotes = $0.isEmpty ? nil : $0 }),
-                          axis: .vertical)
-                    .lineLimit(3...10)
-            } header: {
-                Text("J-card inside and booklet")
-            }
-
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Hubs").font(.subheadline)
-                    HStack(spacing: 12) {
-                        ForEach(HubColor.allCases) { h in
-                            let on = (draft.hubs ?? .white) == h
-                            Button {
-                                draft.hubs = h == .white ? nil : h
-                            } label: {
-                                Circle()
-                                    .fill(h.tint)
-                                    .overlay(Circle().fill(Color.black.opacity(0.85)).padding(9))
-                                    .overlay(Circle().strokeBorder(on ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: on ? 3 : 1))
-                                    .frame(width: 34, height: 34)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(h.name) hubs")
-                            .accessibilityAddTraits(on ? .isSelected : [])
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-                Picker("Tape", selection: choice(\.ribbon, default: RibbonColor.brown)) {
-                    ForEach(RibbonColor.allCases) { Text($0.name).tag($0) }
-                }
-                colourRow("Window frame", \.windowFrame, default: Color(white: 0.2))
-                Picker("Screws", selection: choice(\.screws, default: ScrewFinish.silver)) {
-                    ForEach(ScrewFinish.allCases) { Text($0.name).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                TextField("Formulation name (TYPE IV if empty)", text: text(\.typeName))
-                    .textInputAutocapitalization(.characters)
-            } header: {
-                Text("Tape and window")
-            }
-
-            Section {
-                Picker("Deck sounds", selection: choice(\.sounds, default: SoundCharacter.standard)) {
-                    ForEach(SoundCharacter.allCases) { Text($0.name).tag($0) }
-                }
-                .pickerStyle(.segmented)
-            } header: {
-                Text("Sounds")
-            } footer: {
-                Text("How the keys and door sound while this tape is in the deck. You'll hear it as you choose.")
-            }
-        }
-        .disabled(!lookAllowed)
-    }
-
     private func chooseDesign(_ d: CoverDesign) {
         Studio.shared.gate(.coverDesigns) {
-            if let name = library.saveArtwork(d.render()) { draft.artworkFile = name }
+            if let name = library.saveArtwork(d.render()) {
+                draft.artworkFile = name
+                draft.studioLook.coverSource = nil
+            }
         }
     }
 

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The part of a tape the editor's preview shows.
 enum LookPart: String, CaseIterable, Identifiable {
-    case cassette, label, window, cover, inside, spine, caseTray
+    case cassette, label, window, cover, inside, back, spine, caseTray
     var id: String { rawValue }
 
     var name: String {
@@ -12,6 +12,7 @@ enum LookPart: String, CaseIterable, Identifiable {
         case .window: "Window"
         case .cover: "Cover"
         case .inside: "J-card inside"
+        case .back: "Back panel"
         case .spine: "Spine"
         case .caseTray: "Case"
         }
@@ -24,6 +25,7 @@ enum LookPart: String, CaseIterable, Identifiable {
         case .window: "circle.dotted.circle"
         case .cover: "photo"
         case .inside: "list.bullet.rectangle"
+        case .back: "list.bullet.indent"
         case .spine: "rectangle.portrait.split.2x1"
         case .caseTray: "shippingbox"
         }
@@ -34,6 +36,9 @@ enum LookPart: String, CaseIterable, Identifiable {
         let a = old.studioLook, b = new.studioLook
         if a.labelPaper != b.labelPaper { return (.label, "Label paper") }
         if a.lettering != b.lettering { return (.label, "Lettering colour") }
+        if a.textBacking != b.textBacking { return (.label, "Backing") }
+        if a.sideB != b.sideB { return (.label, "Side B label") }
+        if a.sideTitleA != b.sideTitleA || a.sideTitleB != b.sideTitleB { return (.label, "Side name") }
         if old.title != new.title || old.artist != new.artist { return (.label, "Label") }
         if old.ink != new.ink { return (.label, "Lettering") }
         if old.label != new.label { return (.label, "Label design") }
@@ -42,27 +47,45 @@ enum LookPart: String, CaseIterable, Identifiable {
         if a.windowFrame != b.windowFrame { return (.window, "Window frame") }
         if a.screws != b.screws { return (.cassette, "Screws") }
         if old.shell != new.shell { return (.cassette, "Shell") }
+        if a.finish != b.finish { return (.cassette, "Finish") }
+        if a.condition != b.condition { return (.cassette, "Condition") }
         if a.typeName != b.typeName { return (.cassette, "Formulation name") }
         if old.artworkFile != new.artworkFile { return (.cover, "Cover") }
         if a.jcardAccent != b.jcardAccent { return (.inside, "J-card accent") }
         if a.inside != b.inside { return (.inside, "J-card layout") }
         if a.dedication != b.dedication { return (.inside, "Dedication") }
+        if a.sideNoteA != b.sideNoteA || a.sideNoteB != b.sideNoteB { return (.inside, "Side line") }
+        if a.jcardFormat != b.jcardFormat { return (.inside, "J-card format") }
         if old.jcard != new.jcard { return (.cover, "J-card") }
+        if a.backLayout != b.backLayout || a.recorded != b.recorded || a.releaseYear != b.releaseYear
+            || a.imprint != b.imprint || a.catalogNumber != b.catalogNumber { return (.back, "Back panel") }
         if a.spineText != b.spineText || a.spineColor != b.spineColor { return (.spine, "Spine") }
         if a.tray != b.tray || a.trayColor != b.trayColor { return (.caseTray, "Case tray") }
+        if a.casePlastic != b.casePlastic || a.caseTint != b.caseTint { return (.caseTray, "Case plastic") }
         return nil
     }
 }
 
 /// The tape as it's being dressed, pinned above the editor: whichever part you're
 /// changing, shown big, with what just changed outlined and named. Pick a part from the
-/// strip to look at it; changing something brings its part up by itself.
+/// strip to look at it; while the preview follows your edits, changing something brings
+/// its part up by itself, and locked it stays on the part you picked. Undo and redo sit
+/// at the end of the strip.
 struct LookPreview: View {
     let tape: Tape
     @Binding var part: LookPart
+    /// The side shown, which is also the side the label settings change.
+    @Binding var side: Side
     /// What just changed, shown for a moment; nil when nothing has.
     let changed: String?
-    @State private var side: Side = .a
+    /// Turn to the part each change is about (on), or stay put (off).
+    @Binding var follows: Bool
+    let canUndo: Bool
+    let canRedo: Bool
+    let undo: () -> Void
+    let redo: () -> Void
+    /// A shorter stage, so the settings keep room on a small screen (the folded Duo).
+    var compact = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -88,14 +111,17 @@ struct LookPreview: View {
                         .allowsHitTesting(false)
                 }
             }
-            .frame(height: 210)
+            .frame(height: compact ? 150 : 210)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: part)
             .animation(.easeInOut(duration: 0.2), value: changed)
-            parts
+            HStack(spacing: 6) {
+                parts
+                controls
+            }
         }
         .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
+        .padding(.top, compact ? 6 : 10)
+        .padding(.bottom, compact ? 6 : 8)
         .frame(maxWidth: .infinity)
         .background {
             Color(white: 0.1)
@@ -130,6 +156,34 @@ struct LookPreview: View {
         }
     }
 
+    /// Follow or lock, then undo and redo.
+    private var controls: some View {
+        HStack(spacing: 2) {
+            Button {
+                follows.toggle()
+            } label: {
+                Image(systemName: follows ? "scope" : "lock.fill")
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(Color.white.opacity(follows ? 0.1 : 0.22)))
+            }
+            .accessibilityLabel(follows ? "Preview follows your edits" : "Preview locked")
+            .accessibilityHint(follows ? "Double-tap to keep the preview on this part." : "Double-tap to let the preview follow your edits.")
+            Button(action: undo) {
+                Image(systemName: "arrow.uturn.backward").frame(width: 30, height: 30)
+            }
+            .disabled(!canUndo)
+            .accessibilityLabel("Undo")
+            Button(action: redo) {
+                Image(systemName: "arrow.uturn.forward").frame(width: 30, height: 30)
+            }
+            .disabled(!canRedo)
+            .accessibilityLabel("Redo")
+        }
+        .buttonStyle(.plain)
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.white)
+    }
+
     @ViewBuilder private var stage: some View {
         switch part {
         case .cassette:
@@ -142,6 +196,10 @@ struct LookPreview: View {
         case .label:
             // Close up on the label: the top of the cassette, bigger.
             cassette(zoom: 1.7, at: UnitPoint(x: 0.5, y: 0.3))
+                .onTapGesture { withAnimation { side = side.flipped } }
+                .overlay(alignment: .bottom) {
+                    Text("Side \(side.letter)").font(.caption2).foregroundStyle(.secondary)
+                }
         case .window:
             // Closer still, on the window: the hubs, the tape and the frame.
             cassette(zoom: 2.6, at: UnitPoint(x: 0.5, y: 0.43))
@@ -157,6 +215,20 @@ struct LookPreview: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 14)
                     .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity)
+                    .allowsHitTesting(false)
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+        case .back:
+            // The back panel is tall and narrow, as on the card: drawn at its own size
+            // (no scaling) and scrolled.
+            ScrollView {
+                JCardFlapPrint(tape: tape)
+                    .frame(width: 254, height: 1016)
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
+                    .shadow(color: .black.opacity(0.5), radius: 6, y: 4)
+                    .padding(.vertical, 12)
                     .frame(maxWidth: .infinity)
                     .allowsHitTesting(false)
             }

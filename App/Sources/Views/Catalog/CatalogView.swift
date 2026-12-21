@@ -964,6 +964,7 @@ struct SpineCard: View {
             HStack(spacing: 10) {
                 Lettering(text: tape.title, style: tape.ink, size: h * 0.34)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .layoutPriority(1)
                 if !tape.artist.isEmpty {
                     Lettering(text: tape.artist, style: tape.ink, size: h * 0.24, opacity: 0.8)
@@ -1220,6 +1221,9 @@ struct TapeCaseView: View {
                     .init(color: .white.opacity(0), location: 0.55 + 0.15 * light.tilt.x),
                 ], startPoint: .topLeading, endPoint: .bottomTrailing)
                 .blendMode(.screen)
+                // The case's own plastic (Studio): smoked, tinted or frosted over the card.
+                CasePlasticTone(plastic: tape.look?.casePlastic ?? .clear, tint: Color(hexString: tape.look?.caseTint))
+                    .allowsHitTesting(false)
                 shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.15), .black.opacity(0.4)],
                                                   startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.5)
             }
@@ -1247,6 +1251,25 @@ struct TapeCaseView: View {
     }
 }
 
+/// The case's plastic over the card: nothing for clear, a smoke, a tint or a frost.
+private struct CasePlasticTone: View {
+    let plastic: CasePlastic
+    let tint: Color?
+
+    var body: some View {
+        switch plastic {
+        case .clear:
+            Color.clear
+        case .smoke:
+            Color.black.opacity(0.32)
+        case .tinted:
+            (tint ?? Color(red: 0.25, green: 0.45, blue: 0.8)).opacity(0.28).blendMode(.multiply)
+        case .frosted:
+            Color.white.opacity(0.3).grain(0.12)
+        }
+    }
+}
+
 /// A spine the tape's owner wrote and coloured (Studio): their words in the tape's
 /// lettering on their colour, the length at the end.
 private struct OwnSpine: View {
@@ -1264,6 +1287,7 @@ private struct OwnSpine: View {
             InkStyle.withLettering(ink) {
                 Lettering(text: words, style: tape.ink, size: h * 0.34)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .layoutPriority(1)
             }
             .environment(\.letteringColour, ink)

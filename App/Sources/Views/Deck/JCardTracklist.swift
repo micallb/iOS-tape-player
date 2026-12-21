@@ -189,6 +189,22 @@ struct JCardInside: View {
                     .foregroundStyle(c.ink.opacity(0.45))
             }
             .padding(.bottom, 6)
+            // The side's own name and line (Studio).
+            if let name = tape.look?.sideTitle(side) {
+                Text(name)
+                    .font(.custom(LabelFont.printBold, size: 15))
+                    .foregroundStyle(c.ink)
+                    .lineLimit(2)
+                    .padding(.bottom, 1)
+            }
+            if let note = tape.look?.sideNote(side) {
+                Text(note)
+                    .font(.system(size: 12))
+                    .italic()
+                    .foregroundStyle(c.ink.opacity(0.62))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 5)
+            }
             if tracks.isEmpty {
                 Text("Blank")
                     .font(.custom(LabelFont.print, size: 15))
@@ -260,7 +276,8 @@ struct JCardInside: View {
         HStack(alignment: .firstTextBaseline) {
             Text(tape.tapeType.bias)
             Spacer(minLength: 8)
-            Text((tape.original?.summary ?? "").uppercased())
+            // The original's summary, else the tape's own details (Studio's back panel).
+            Text((tape.original?.summary ?? (tape.look?.backDetails ?? []).joined(separator: " · ")).uppercased())
                 .lineLimit(1)
         }
         .font(.system(size: 8, weight: .bold))

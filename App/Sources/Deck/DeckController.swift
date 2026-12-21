@@ -172,8 +172,16 @@ final class DeckController {
 
     // MARK: settings
 
+    /// How the deck's mechanical sounds are voiced for `t`: the tape's own choice, else the
+    /// player's when Settings asks for that, else as recorded.
+    func soundCharacter(for t: Tape?) -> SoundCharacter {
+        if let own = t?.look?.sounds { return own }
+        return settings.soundsFollowPlayer ? settings.player.soundCharacter : .standard
+    }
+
     func applySettings() {
         fx.volume = Float(settings.mechanicalSounds)
+        fx.character = soundCharacter(for: tape)
         if fx.muted != settings.mutedSounds { fx.muted = settings.mutedSounds }
         haptics.enabled = settings.haptics
         backend?.setVolume(Float(settings.volume))
@@ -379,7 +387,7 @@ final class DeckController {
             library.update(t)
         }
         tape = t
-        fx.character = t.look?.sounds ?? .standard
+        fx.character = soundCharacter(for: t)
         faceUp = t.faceUp
         direction = t.reversed ? .reverse : .forward
         motion.x = min(t.sideLength, max(0, t.wound))
@@ -532,7 +540,7 @@ final class DeckController {
         guard var current = tape, current.id == t.id else { return }
         let tracksChanged = current.sideA != t.sideA || current.sideB != t.sideB || current.minutesPerSide != t.minutesPerSide
         current = t
-        fx.character = t.look?.sounds ?? .standard
+        fx.character = soundCharacter(for: t)
         current.wound = motion.x
         current.faceUp = faceUp
         current.reversed = direction == .reverse
