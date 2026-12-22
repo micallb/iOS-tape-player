@@ -15,19 +15,32 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
     /// A free room from the Spindle website: a walnut listening lounge in late afternoon
     /// light, with its own optional type and colours (RoomAppearance).
     case listeningRoom
+    /// The same room in the evening, by the lamp: free, chosen by hand (never switched by
+    /// the clock), with the same type and colours.
+    case listeningRoomAfterHours
     /// Spindle Studio: a room made from the listener's own photograph (the one chosen in
     /// Settings › Look; see PersonalRooms).
     case personal
 
-    /// A new install, and any stored value this version doesn't know.
+    /// Any stored value this version doesn't know, an install from before a room was ever
+    /// saved (a backup or settings with no room), and the fallback for a Studio room
+    /// that isn't unlocked. Deliberately unchanged, so nobody's room moves under them.
     static let standard: SpindleEnvironment = .analogStudio
+
+    /// A brand-new install only (AppSettings tells a first launch from an old install):
+    /// the signature room.
+    static let firstLaunch: SpindleEnvironment = .listeningRoom
+
+    /// The two signature rooms, day and evening: one look between them.
+    var isListeningRoom: Bool { self == .listeningRoom || self == .listeningRoomAfterHours }
 
     var id: String { rawValue }
 
     /// The rooms that come with Spindle, in the order Settings lists them (a personal room
     /// is listed with the listener's own).
-    static let curated: [SpindleEnvironment] = [.analogStudio, .midnightHiFi, .sundayAfternoon, .tokyoTapeWorkshop,
-                                                .bedroom96, .listeningRoom, .japaneseElectronics, .recordShop]
+    static let curated: [SpindleEnvironment] = [.listeningRoom, .listeningRoomAfterHours,
+                                                .analogStudio, .midnightHiFi, .sundayAfternoon, .tokyoTapeWorkshop,
+                                                .bedroom96, .japaneseElectronics, .recordShop]
 
     var name: String {
         switch self {
@@ -39,6 +52,7 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
         case .japaneseElectronics: "Japanese Electronics"
         case .recordShop: "Record Shop"
         case .listeningRoom: "The Listening Room"
+        case .listeningRoomAfterHours: "After Hours"
         case .personal: PersonalRooms.shared.active?.name ?? "Your room"
         }
     }
@@ -47,6 +61,7 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
     var subtitle: String? {
         switch self {
         case .listeningRoom: "Warm walnut · afternoon light"
+        case .listeningRoomAfterHours: "Warm walnut · evening lamp"
         default: nil
         }
     }
@@ -55,7 +70,7 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
     /// appearance), where it has its own; nil keeps Spindle's usual look.
     var appearance: RoomAppearance? {
         switch self {
-        case .listeningRoom: .listeningRoom
+        case .listeningRoom, .listeningRoomAfterHours: .listeningRoom
         default: nil
         }
     }
@@ -63,7 +78,7 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
     /// The table as drawn: with the room's own appearance, or (switched off) the usual
     /// ivory-on-wash look the other photographed rooms use, on the same photographs.
     func tableSurface(matched: Bool) -> TableSurface {
-        guard !matched, self == .listeningRoom else { return surface }
+        guard !matched, isListeningRoom else { return surface }
         var s = surface
         s.ink = Color(hex: 0xF6EFE3)
         s.chipEdge = Color(hex: 0xE2D3BF).opacity(0.22)
@@ -185,6 +200,23 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
                          inkFloor: 0.16, inkScale: 0.86,
                          plates: RoomPlates(name: "listening_room", sizes: RoomPlates.listeningRoomSizes),
                          topWash: .black, washStrength: 0.5, washEnd: 0.3)
+        case .listeningRoomAfterHours:
+            // The evening room: a darker walnut under a lamp-lit wall. The wall is already
+            // dim, so a lighter wash; the open screens' plates are framed in from the
+            // bottom so the worktop's back edge sits high, under the machines' feet.
+            TableSurface(texture: nil,
+                         base: Color(hex: 0x3B281D),
+                         ink: RoomAppearance.listeningRoom.onDark,
+                         isLight: false,
+                         chip: Color.black.opacity(0.34),
+                         chipEdge: RoomAppearance.listeningRoom.onDarkSecondary.opacity(0.26),
+                         row: Color.black.opacity(0.36),
+                         accent: RoomAppearance.listeningRoom.onDarkSage,
+                         shadow: 0.56,
+                         inkFloor: 0.16, inkScale: 0.86,
+                         plates: RoomPlates(name: "listening_room_after_hours", sizes: RoomPlates.afterHoursSizes,
+                                            framing: RoomPlates.afterHoursFraming),
+                         topWash: .black, washStrength: 0.38, washEnd: 0.28)
         case .personal:
             PersonalRooms.shared.active?.surface ?? SpindleEnvironment.standard.surface
         }
@@ -202,7 +234,7 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
         case .recordShop: "crate_dark_walnut"
         // The website's warm mid-century walnut: Spindle's own walnut grain matches it,
         // so the crate is walnut here whatever the Studio crate editor allows.
-        case .listeningRoom: "crate_walnut"
+        case .listeningRoom, .listeningRoomAfterHours: "crate_walnut"
         case .personal: PersonalRooms.shared.active?.lightFrom.crateWood ?? SpindleEnvironment.standard.crateWood
         }
     }
@@ -277,6 +309,15 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
                           rim: 210, rimColor: UIColor(red: 0.97, green: 0.95, blue: 0.97, alpha: 1),
                           fill: 150, fillColor: UIColor(red: 1, green: 0.9, blue: 0.78, alpha: 1),
                           room: 0.88, keyFromRight: true)
+        case .listeningRoomAfterHours:
+            // The lamp up to the right: a little lower and warmer key, less fill so the
+            // machines keep their shape, a stronger neutral rim so black hardware keeps its
+            // edges. Kept off orange so displays and silver stay true. Tune on the Duo.
+            StageLighting(key: 745, keyColor: UIColor(red: 1, green: 0.87, blue: 0.73, alpha: 1),
+                          shadow: 0.47,
+                          rim: 255, rimColor: UIColor(red: 0.97, green: 0.94, blue: 0.92, alpha: 1),
+                          fill: 125, fillColor: UIColor(red: 1, green: 0.91, blue: 0.83, alpha: 1),
+                          room: 0.83, keyFromRight: true)
         case .personal:
             PersonalRooms.shared.active?.lightFrom.lighting ?? SpindleEnvironment.standard.lighting
         }
@@ -288,7 +329,7 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
     /// lettering stays free to choose, and tapes already made are never changed.
     var newMixtapeShell: ShellStyle {
         switch self {
-        case .analogStudio, .sundayAfternoon, .bedroom96, .japaneseElectronics, .listeningRoom: return .clear
+        case .analogStudio, .sundayAfternoon, .bedroom96, .japaneseElectronics, .listeningRoom, .listeningRoomAfterHours: return .clear
         case .midnightHiFi, .tokyoTapeWorkshop, .recordShop: return .smoke
         case .personal: return (PersonalRooms.shared.active?.lightFrom ?? .standard).newMixtapeShell
         }
@@ -401,8 +442,20 @@ struct RoomPlates: Equatable {
     /// The Listening Room: an upright plate and a squarer wide one (the cover screen uses
     /// the upright; the wide one suits the open Duo's nearly square inner screen).
     static let listeningRoomSizes: [Shape: CGSize] = [
+        .cover: CGSize(width: 941, height: 1672),
         .portrait: CGSize(width: 1024, height: 1536),
         .landscape: CGSize(width: 1448, height: 1086),
+    ]
+    /// After Hours: its own cover-screen plate, and upright and wide plates whose worktop
+    /// edge is lower in the picture (about 39% and 42% down).
+    static let afterHoursSizes: [Shape: CGSize] = listeningRoomSizes
+    /// After Hours' open screens: filled from the bottom and zoomed in a little (a bounded
+    /// 1.2), so the worktop's back edge lands near 27% and 30% of the height, above where
+    /// the crate and machine stand, rather than leaving them in front of the wall. Never
+    /// stretched; the cover plate fills from the top as it comes.
+    static let afterHoursFraming: [Shape: PlateFraming] = [
+        .portrait: PlateFraming(zoom: 1.2, focusX: 0.5, focusY: 1),
+        .landscape: PlateFraming(zoom: 1.2, focusX: 0.5, focusY: 1),
     ]
 
     func file(_ shape: Shape) -> String { "\(name)_\(shape.rawValue)" }

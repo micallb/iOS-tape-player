@@ -1521,7 +1521,9 @@ struct RoomPlateView: View {
         GeometryReader { geo in
             let shape = plates.shape(for: geo.size)
             let px = Self.pixels(plates.pixels(shape), filling: geo.size, scale: scale, zoom: plates.framing[shape]?.zoom ?? 1)
-            let framing: PlateFraming? = plates.file == nil ? nil : (plates.framing[shape] ?? PlateFraming.standard)
+            // A personal room's framing (the listener's), or a bundled room's own where it
+            // sets one (After Hours' open screens); otherwise filled from the top.
+            let framing: PlateFraming? = plates.framing[shape] ?? (plates.file == nil ? nil : PlateFraming.standard)
             ZStack(alignment: .topLeading) {
                 surface.base
                 ForEach([previous, shown].compactMap { $0 }, id: \.self) { img in

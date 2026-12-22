@@ -165,9 +165,19 @@ final class AppSettings {
         }
         if let v = d.string(forKey: "crateControls").flatMap(CrateControls.init(rawValue:)) { crateControls = v }
         if let v = d.string(forKey: "playerStyle").flatMap(PlayerStyle.init(rawValue:)) { playerStyle = v }
-        // Missing (a first launch, settings or a backup from before rooms) or a name this
-        // version doesn't know: the standard room.
-        environment = d.string(forKey: "environment").flatMap(SpindleEnvironment.init(rawValue:)) ?? .standard
+        // A brand-new install (nothing ever saved: not even the one-time clean-playback
+        // mark every launch since 1.2 writes) opens in the signature room, saved straight
+        // away so the next launch reads it back. Anything else with no room saved (settings
+        // or a backup from before rooms), or a name this version doesn't know: the
+        // standard room, exactly as before, so nobody's room changes under them.
+        if let stored = d.string(forKey: "environment") {
+            environment = SpindleEnvironment(rawValue: stored) ?? .standard
+        } else if AppSettings.isFirstLaunch(d) {
+            environment = .firstLaunch
+            d.set(environment.rawValue, forKey: "environment")
+        } else {
+            environment = .standard
+        }
         if d.object(forKey: "matchRoomAppearance") != nil { matchRoomAppearance = d.bool(forKey: "matchRoomAppearance") }
         if let v = d.string(forKey: "versions").flatMap(VersionPreference.init(rawValue:)) { versions = v }
         if d.object(forKey: "keysInDrawer") != nil { keysInDrawer = d.bool(forKey: "keysInDrawer") }
@@ -189,6 +199,14 @@ final class AppSettings {
             d.set(0.0, forKey: "hiss")
             d.set(0.0, forKey: "wowFlutter")
         }
+    }
+
+    /// Nothing has ever been saved on this install: no clean-playback mark (written at the
+    /// first launch of every version since 1.2), no player and no room. A restored backup
+    /// always carries the mark, so it never counts as a first launch.
+    static func isFirstLaunch(_ d: UserDefaults) -> Bool {
+        d.object(forKey: "cleanByDefault") == nil && d.object(forKey: "playerID") == nil
+            && d.object(forKey: "environment") == nil
     }
 
     func save() {

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Source checks for The Listening Room (a free room with its own optional type).
+"""Source checks for The Listening Room and After Hours (free rooms with their own
+optional type).
 
 Cheap, no build needed: the room is free and listed, its plates and fonts are in the app
 with the sizes and PostScript names the code uses, the reference pictures stay out of
@@ -31,15 +32,30 @@ appearance = read("App/Sources/Model/RoomAppearance.swift")
 settings = read("App/Sources/Model/AppSettings.swift")
 project = read("project.yml")
 
-# The room: a stable stored name, listed, named, free.
-check(re.search(r"^\s*case listeningRoom\s*$", env, re.M) is not None, "SpindleEnvironment has no `case listeningRoom`")
+# The rooms: stable stored names, listed first, named, free.
+ROOMS = {"listeningRoom": ("The Listening Room", "Warm walnut · afternoon light", "listening_room", "listeningRoomSizes"),
+         "listeningRoomAfterHours": ("After Hours", "Warm walnut · evening lamp", "listening_room_after_hours", "afterHoursSizes")}
 curated = re.search(r"static let curated: \[SpindleEnvironment\] = \[(.*?)\]", env, re.S)
-check(curated is not None and ".listeningRoom" in curated.group(1), "The Listening Room isn't in SpindleEnvironment.curated")
-check('case .listeningRoom: "The Listening Room"' in env, "The room's name isn't \"The Listening Room\"")
-check('"Warm walnut · afternoon light"' in env, "The room's subtitle is missing")
+order = re.findall(r"\.(\w+)", curated.group(1)) if curated else []
+check(order[:2] == ["listeningRoom", "listeningRoomAfterHours"], f"The signature rooms aren't first in curated: {order[:3]}")
 item = re.search(r"var studioItem: StudioItem\? \{(.*?)\n    \}", catalog, re.S)
-check(item is not None and re.search(r"\.listeningRoom[^\n]*: nil", item.group(1)) is not None,
-      "The Listening Room isn't free (studioItem must be nil)")
+free_line = re.search(r"case ([^\n]*(?:\n\s+\.[^\n]*)*): nil", item.group(1)) if item else None
+for case, (name, subtitle, _, _) in ROOMS.items():
+    check(re.search(rf"^\s*case {case}\s*$", env, re.M) is not None, f"SpindleEnvironment has no `case {case}`")
+    check(f'case .{case}: "{name}"' in env, f"{case}'s name isn't {name!r}")
+    check(f'case .{case}: "{subtitle}"' in env, f"{case}'s subtitle isn't {subtitle!r}")
+    check(free_line is not None and f".{case}" in free_line.group(1), f"{case} isn't free (studioItem must be nil)")
+check(re.search(r"case \.listeningRoom, \.listeningRoomAfterHours: \.listeningRoom\b", env) is not None,
+      "Both signature rooms should share RoomAppearance.listeningRoom")
+
+# Defaults: only a brand-new install opens in the signature room; old installs, unknown
+# names and the Studio fallback keep the standard room.
+check("static let standard: SpindleEnvironment = .analogStudio" in env, "SpindleEnvironment.standard changed (old installs' fallback)")
+check("static let firstLaunch: SpindleEnvironment = .listeningRoom" in env, "New installs don't default to The Listening Room")
+check("environment = .firstLaunch" in settings and "isFirstLaunch(d)" in settings and 'd.object(forKey: "cleanByDefault") == nil' in settings,
+      "AppSettings doesn't tell a first launch from an old install")
+check("SpindleEnvironment(rawValue: stored) ?? .standard" in settings, "An unknown stored room no longer falls back to the standard room")
+check("var matchRoomAppearance = true" in settings, "Match room appearance isn't on by default")
 
 # Its plates: the files the code names, at the sizes it declares.
 def webp_size(path):
@@ -61,23 +77,40 @@ def webp_size(path):
         return w, h
     return None
 
-sizes = re.search(r"static let listeningRoomSizes: \[Shape: CGSize\] = \[(.*?)\]", env, re.S)
-check(sizes is not None, "RoomPlates.listeningRoomSizes is missing")
-check('RoomPlates(name: "listening_room", sizes: RoomPlates.listeningRoomSizes)' in env, "The room's plates aren't named listening_room")
-if sizes:
-    for shape, w, h in re.findall(r"\.(\w+): CGSize\(width: (\d+), height: (\d+)\)", sizes.group(1)):
-        path = os.path.join(ROOT, "App/Resources/Skin", f"listening_room_{shape}.webp")
+listening_sizes = re.search(r"static let listeningRoomSizes: \[Shape: CGSize\] = \[(.*?)\]", env, re.S)
+sizes_by_name = {"listeningRoomSizes": listening_sizes.group(1) if listening_sizes else None}
+check("static let afterHoursSizes: [Shape: CGSize] = listeningRoomSizes" in env, "After Hours' plate sizes aren't declared")
+sizes_by_name["afterHoursSizes"] = sizes_by_name["listeningRoomSizes"]
+for case, (_, _, plate, sizes_name) in ROOMS.items():
+    check(re.search(rf'RoomPlates\(name: "{plate}", sizes: RoomPlates\.{sizes_name}\b', env) is not None,
+          f"{case}'s plates aren't named {plate}")
+    body = sizes_by_name.get(sizes_name)
+    if not body:
+        problems.append(f"RoomPlates.{sizes_name} is missing")
+        continue
+    shapes = re.findall(r"\.(\w+): CGSize\(width: (\d+), height: (\d+)\)", body)
+    check({s for s, _, _ in shapes} == {"cover", "portrait", "landscape"}, f"{case} doesn't have cover, portrait and landscape plates")
+    for shape, w, h in shapes:
+        path = os.path.join(ROOT, "App/Resources/Skin", f"{plate}_{shape}.webp")
         if not os.path.exists(path):
             problems.append(f"Missing plate {os.path.relpath(path, ROOT)}")
             continue
         got = webp_size(path)
         check(got == (int(w), int(h)), f"{os.path.basename(path)} is {got}, the code says {w}×{h}")
         check(os.path.getsize(path) < 600_000, f"{os.path.basename(path)} is over 600 KB")
+framing = re.search(r"static let afterHoursFraming: \[Shape: PlateFraming\] = \[(.*?)\]", env, re.S)
+check(framing is not None, "After Hours' open-screen framing is missing")
+if framing:
+    for z in re.findall(r"zoom: ([\d.]+)", framing.group(1)):
+        check(1.0 <= float(z) <= 1.28, f"After Hours' plate zoom {z} is outside the bounded 1.0 to 1.28")
+check(os.path.exists(os.path.join(ROOT, "App/Resources/Skin/listening_room_stationery.webp")), "The stationery paper is missing")
 
 # The reference pictures stay out of the app.
 for base, _, files in os.walk(os.path.join(ROOT, "App")):
     for f in files:
-        if f.startswith(("website-", "approved-")) or "current-bar-captures" in base or f == "typography-reference.html":
+        if (f.startswith(("website-", "approved-", "old-app-", "previous-ui-concept")) or "current-bar-captures" in base
+                or "source-masters" in base or f == "typography-reference.html"
+                or (f.startswith("listening_room") and f.endswith(".png"))):
             problems.append(f"Reference file bundled: {os.path.relpath(os.path.join(base, f), ROOT)}")
 
 # The fonts: in the app, registered, and named as the code uses them.
