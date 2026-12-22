@@ -240,6 +240,9 @@ struct SoundEffectsSettings: View {
 /// Every player you can use, grouped by kind.
 struct PlayerPicker: View {
     @Environment(AppSettings.self) var settings
+    /// The room's type (Match room appearance): each machine's name in its sans, like an
+    /// equipment catalogue. The list itself stays iOS's own.
+    @Environment(\.roomAppearance) private var room
     /// Called once a player is picked, so Settings can close and show it on the deck.
     var onPick: () -> Void = {}
     @State private var looking: PlayerModel?
@@ -288,8 +291,10 @@ struct PlayerPicker: View {
                 HStack(spacing: 14) {
                     PlayerSwatch(model: m).frame(width: 72, height: 52)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("\(m.name)  ·  \(String(m.year))").font(.body.weight(.semibold)).foregroundStyle(.primary)
-                        Text(features(m)).font(.caption2).foregroundStyle(.tertiary)
+                        Text("\(m.name)  ·  \(String(m.year))")
+                            .font(room?.body(16, bold: true) ?? .body.weight(.semibold)).foregroundStyle(.primary)
+                        Text(features(m))
+                            .font(room?.body(12, relativeTo: .caption2) ?? .caption2).foregroundStyle(.tertiary)
                     }
                     Spacer()
                     if !Studio.shared.allows(m.studioItem) { StudioMark() }

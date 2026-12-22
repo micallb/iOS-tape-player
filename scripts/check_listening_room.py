@@ -163,6 +163,19 @@ for body in filter(None, [layout and layout.group(1), pane and pane.group(1)]):
         if call in body and "dropDestination" not in body.split(call)[0][-400:]:
             problems.append(f"Just Listen code calls {call}: it must not touch playback")
 
+# The stationery paper: faint (0.10 to 0.22 over parchment), dropped for Increase Contrast
+# and Reduce Transparency, and only where a room look is on.
+stationery = re.search(r"struct RoomStationery: View \{(.*?)\n\}\n", appearance, re.S)
+check(stationery is not None, "RoomStationery is missing")
+if stationery:
+    ops = [float(o) for o in re.findall(r"\.opacity\(([\d.]+)\)", stationery.group(1))]
+    check(bool(ops) and all(0.10 <= o <= 0.22 for o in ops), f"The stationery's opacity {ops} is outside 0.10 to 0.22")
+    check("contrast != .increased" in stationery.group(1) and "!reduceTransparency" in stationery.group(1),
+          "The stationery doesn't fall back to flat parchment for Increase Contrast and Reduce Transparency")
+check(re.search(r"if let room \{\s*content\s*\.scrollContentBackground", appearance) is not None,
+      "The paper sheet look must apply only with a room look")
+check("preferredColorScheme" not in appearance, "The paper sheet must not change the app's own colour scheme")
+
 # Every exhaustive switch over the letterings names the new one.
 for base, _, files in os.walk(os.path.join(ROOT, "App/Sources")):
     for f in files:

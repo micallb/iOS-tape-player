@@ -79,7 +79,11 @@ struct RootView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(.black)
         }
-        .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showSettings) {
+            // Settings stays iOS's own; only its player catalogue takes the room's type.
+            SettingsView()
+                .environment(\.roomAppearance, settings.matchRoomAppearance ? settings.activeEnvironment.appearance : nil)
+        }
         .preferredColorScheme(.dark)
         // Every sheet's 3D stage is lit for the room too.
         .environment(\.spindleEnvironment, settings.activeEnvironment)

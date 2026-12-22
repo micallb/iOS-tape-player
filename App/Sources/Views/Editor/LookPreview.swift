@@ -86,6 +86,9 @@ struct LookPreview: View {
     let redo: () -> Void
     /// A shorter stage, so the settings keep room on a small screen (the folded Duo).
     var compact = false
+    /// The room's look (Match room appearance): the preview on cream paper, the part chips
+    /// and keys in its ink and olive. The tape itself is drawn exactly as always.
+    @Environment(\.roomAppearance) private var room
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -124,9 +127,14 @@ struct LookPreview: View {
         .padding(.bottom, compact ? 6 : 8)
         .frame(maxWidth: .infinity)
         .background {
-            Color(white: 0.1)
-                .overlay(alignment: .bottom) { Divider() }
-                .ignoresSafeArea(edges: .top)
+            Group {
+                if let room {
+                    room.cream.overlay(alignment: .bottom) { Rectangle().fill(room.rule).frame(height: 1) }
+                } else {
+                    Color(white: 0.1).overlay(alignment: .bottom) { Divider() }
+                }
+            }
+            .ignoresSafeArea(edges: .top)
         }
     }
 
@@ -142,8 +150,8 @@ struct LookPreview: View {
                             Label(p.name, systemImage: p.symbol)
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(Capsule().fill(p == part ? Color.white : Color.white.opacity(0.1)))
-                                .foregroundStyle(p == part ? Color.black : Color.white.opacity(0.85))
+                                .background(Capsule().fill(chipFill(p == part)))
+                                .foregroundStyle(chipInk(p == part))
                         }
                         .buttonStyle(.plain)
                         .id(p)
@@ -164,7 +172,7 @@ struct LookPreview: View {
             } label: {
                 Image(systemName: follows ? "scope" : "lock.fill")
                     .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.white.opacity(follows ? 0.1 : 0.22)))
+                    .background(Circle().fill(controlInk.opacity(follows ? 0.1 : 0.22)))
             }
             .accessibilityLabel(follows ? "Preview follows your edits" : "Preview locked")
             .accessibilityHint(follows ? "Double-tap to keep the preview on this part." : "Double-tap to let the preview follow your edits.")
@@ -181,7 +189,20 @@ struct LookPreview: View {
         }
         .buttonStyle(.plain)
         .font(.footnote.weight(.semibold))
-        .foregroundStyle(.white)
+        .foregroundStyle(controlInk)
+    }
+
+    /// The keys' ink: the room's ink on its cream, or white on the dark strip.
+    private var controlInk: Color { room?.ink ?? .white }
+
+    private func chipFill(_ on: Bool) -> Color {
+        guard let room else { return on ? .white : .white.opacity(0.1) }
+        return on ? room.olive : room.ink.opacity(0.07)
+    }
+
+    private func chipInk(_ on: Bool) -> Color {
+        guard let room else { return on ? .black : .white.opacity(0.85) }
+        return on ? room.cream : room.ink
     }
 
     @ViewBuilder private var stage: some View {

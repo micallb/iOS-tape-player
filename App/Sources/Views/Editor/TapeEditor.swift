@@ -226,6 +226,8 @@ struct TapeEditor: View {
         withPrompts
             .navigationTitle(isNew ? "Label your tape" : "Edit tape")
             .navigationBarTitleDisplayMode(.inline)
+            // In a room with its own look: the editor as a calm paper workbench.
+            .roomStationery(title: isNew ? "Label your tape" : "Edit tape")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { finish() }

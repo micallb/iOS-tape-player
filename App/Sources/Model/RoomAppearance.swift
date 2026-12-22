@@ -122,3 +122,69 @@ extension EnvironmentValues {
         set { self[RoomAppearanceKey.self] = newValue }
     }
 }
+
+// MARK: - Stationery (a scoped paper surface for the creative sheets)
+
+/// Warm ivory paper for the room's creative sheets (the tape editor's page): the
+/// parchment colour with the room's unprinted paper photographed over it, faint. Flat
+/// parchment instead with Increase Contrast or Reduce Transparency, or if the picture is
+/// missing. Never drawn behind a tape's artwork, a J-card or the machines.
+struct RoomStationery: View {
+    let room: RoomAppearance
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        room.parchment
+            .overlay {
+                if contrast != .increased, !reduceTransparency, let paper = Skin.thumbnail("listening_room_stationery", maxPixels: 1254) {
+                    Image(uiImage: paper)
+                        .resizable()
+                        .scaledToFill()
+                        .opacity(0.16)
+                        .allowsHitTesting(false)
+                }
+            }
+            .clipped()
+            .accessibilityHidden(true)
+    }
+}
+
+/// A sheet set on the room's paper where Match room appearance is on: parchment page,
+/// light controls on it (this sheet only, never the app's own setting), olive accents
+/// and the title as a serif heading. Without a room look it changes nothing.
+private struct RoomStationerySheet: ViewModifier {
+    let title: String
+    @Environment(\.roomAppearance) private var room
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let room {
+            content
+                .scrollContentBackground(.hidden)
+                .background(RoomStationery(room: room).ignoresSafeArea())
+                .environment(\.colorScheme, .light)
+                .tint(room.olive)
+                .toolbarBackground(room.parchment, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                .toolbarColorScheme(.light, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Text(title)
+                            .font(room.heading(23, relativeTo: .headline))
+                            .foregroundStyle(room.ink)
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Set this sheet on the room's paper (see RoomStationerySheet).
+    func roomStationery(title: String) -> some View {
+        modifier(RoomStationerySheet(title: title))
+    }
+}
