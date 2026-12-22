@@ -39,8 +39,17 @@ final class MixtapeDraft {
 /// whole playlists) in from your playlists, put them in order, then label the tape.
 struct MixtapeBuilder: View {
     let onPick: (TapeDraftSource) -> Void
-    @State private var mix = MixtapeDraft()
+    @State private var mix: MixtapeDraft
     @State private var adding: Adding?
+
+    /// A new mixtape, or one started with songs (shared from Apple Music) and a title.
+    init(start: [TrackRef] = [], title: String = "", onPick: @escaping (TapeDraftSource) -> Void) {
+        self.onPick = onPick
+        let m = MixtapeDraft()
+        m.title = title
+        m.tracks = start
+        _mix = State(initialValue: m)
+    }
 
     enum Adding: String, Identifiable {
         case search, playlists

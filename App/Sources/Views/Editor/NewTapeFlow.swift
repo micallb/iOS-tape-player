@@ -11,12 +11,33 @@ struct NewTapeFlow: View {
     @State var importing = false
     @State var busy = false
     @State var draft: Tape?
+    @State private var path = NavigationPath()
+    @State private var pasteNote: String?
 
-    enum Route: Hashable { case imported, library, appleMusic, mixtape, podcast }
+    enum Route: Hashable {
+        case imported, library, appleMusic, mixtape, podcast
+        /// An Apple Music link pasted in, and a mixtape started from it.
+        case shared(AppleMusicLink)
+        case mixWith(MixStart)
+    }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
+                Section {
+                    HStack {
+                        row("link", "From an Apple Music link", "Copy a link to an album, song, playlist or artist in the Music app, then paste it here")
+                        Spacer(minLength: 8)
+                        PasteButton(payloadType: URL.self) { urls in
+                            guard let url = urls.first else { return }
+                            Task { @MainActor in await openLink(url) }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonBorderShape(.capsule)
+                    }
+                } footer: {
+                    Text(pasteNote ?? "Or in the Music app, tap Share on an album, song, playlist or artist and pick Spindle.")
+                }
                 Section {
                     Button { importing = true } label: {
                         row("doc.badge.plus", "Import audio files", "MP3, M4A, WAV, AIFF, FLAC from Files, iCloud Drive, a USB drive…")
@@ -60,6 +81,18 @@ struct NewTapeFlow: View {
                 case .appleMusic: AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment) }
                 case .mixtape: MixtapeBuilder { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment) }
                 case .podcast: PodcastBrowser()
+                case .shared(let link):
+                    AppleMusicShareView(link: link, record: { src in
+                        draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment)
+                    }, recordMany: recordAll, mix: { start in
+                        path.append(Route.mixWith(start))
+                    })
+                    .navigationTitle("From Apple Music")
+                    .navigationBarTitleDisplayMode(.inline)
+                case .mixWith(let start):
+                    MixtapeBuilder(start: start.tracks, title: start.title) { src in
+                        draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment)
+                    }
                 }
             }
             .navigationDestination(item: $draft) { t in
@@ -85,6 +118,18 @@ struct NewTapeFlow: View {
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
                 }
             }
+        }
+    }
+
+    /// A pasted link: what it is, with ways to make a tape of it.
+    @MainActor
+    private func openLink(_ url: URL) async {
+        let resolved = await AppleMusicLink.resolve(url)
+        if let link = AppleMusicLink(resolved) {
+            pasteNote = nil
+            path.append(Route.shared(link))
+        } else {
+            pasteNote = "That isn't an Apple Music link to an album, song, playlist or artist."
         }
     }
 

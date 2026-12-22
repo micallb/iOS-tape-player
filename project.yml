@@ -112,6 +112,42 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.zip-archive, com.pkware.zip-archive]
+        # Share › Spindle hands an Apple Music link over as spindle://share?url=…
+        CFBundleURLTypes:
+          - CFBundleURLName: com.micallb.spindle
+            CFBundleURLSchemes: [spindle]
+    dependencies:
+      - target: SpindleShare
     scheme:
       # Local StoreKit testing in Xcode (Studio and the tips); no effect on device builds.
       storeKitConfiguration: StoreKit/Spindle.storekit
+
+  # Share › Spindle: an album, song, playlist or artist shared from the Music app opens
+  # Spindle with its link (ShareExtension/ShareViewController.swift).
+  SpindleShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.micallb.spindle.share
+        PRODUCT_NAME: SpindleShare
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+        SKIP_INSTALL: YES
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Spindle
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true

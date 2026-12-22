@@ -16,6 +16,8 @@ struct RootView: View {
     @State var shelfDetent: PresentationDetent = .large
     /// ChatGPT's zip for an imagined original that doesn't say which tape it's for.
     @State var unclaimedPackage: UnclaimedPackage?
+    /// An Apple Music link from Share › Spindle, waiting to be made into a tape.
+    @State var sharedLink: SharedLinkRequest?
 
     var body: some View {
         GeometryReader { geo in
@@ -130,7 +132,24 @@ struct RootView: View {
             if let text = n.object as? String { Task { await showToast(text) } }
         }
         .onOpenURL { url in
-            if url.pathExtension.lowercased() == Backup.fileExtension {
+            if url.scheme?.lowercased() == "spindle" {
+                // Share › Spindle from Apple Music (the share extension opens spindle://share).
+                guard let shared = AppleMusicLink.shared(url) else { return }
+                Task { @MainActor in
+                    let resolved = await AppleMusicLink.resolve(shared)
+                    if let link = AppleMusicLink(resolved) {
+                        // Over everything: a sheet already open (the shelf, Settings) closes first.
+                        if showShelf || showSettings {
+                            showShelf = false
+                            showSettings = false
+                            try? await Task.sleep(for: .milliseconds(500))
+                        }
+                        sharedLink = SharedLinkRequest(link: link)
+                    } else {
+                        await showToast("Spindle takes albums, songs, playlists and artists from Apple Music")
+                    }
+                }
+            } else if url.pathExtension.lowercased() == Backup.fileExtension {
                 openedBackup = url
             } else if url.pathExtension.lowercased() == "json" || Imagine.isZip(url) {
                 // ChatGPT's package for an imagined original, opened with Spindle.
@@ -144,6 +163,12 @@ struct RootView: View {
             }
         }
         .modifier(OpenedBackupPrompt(file: $openedBackup) { text in Task { await showToast(text) } })
+        .sheet(item: $sharedLink) { request in
+            AppleMusicShareSheet(link: request.link) { note in
+                sharedLink = nil
+                if let note { Task { await showToast(note) } }
+            }
+        }
         .sheet(item: $unclaimedPackage) { package in
             PackageTapePicker(files: package.files) { tape in
                 unclaimedPackage = nil

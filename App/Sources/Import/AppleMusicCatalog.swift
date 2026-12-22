@@ -291,6 +291,46 @@ enum AppleMusicCatalog {
         return choose(songs, prefer, key: songKey)
     }
 
+    /// Songs by their catalogue IDs, in the order given (any the store doesn't have here
+    /// are left out). Asked in batches, so a long playlist is a few requests.
+    @MainActor
+    static func songs(ids: [Int]) async -> [Song] {
+        guard !ids.isEmpty else { return [] }
+        let country = await storefront()
+        var found: [Int: Song] = [:]
+        var start = 0
+        while start < ids.count {
+            let batch = ids[start..<min(ids.count, start + 150)]
+            let items = await get("lookup", ["id": batch.map(String.init).joined(separator: ","), "country": country])
+            for i in items where i.wrapperType == "track" && (i.kind ?? "song") == "song" {
+                if let s = song(i) { found[s.id] = s }
+            }
+            start += 150
+        }
+        return ids.compactMap { found[$0] }
+    }
+
+    /// An artist's name and songs (as many as the store gives, up to `limit`).
+    @MainActor
+    static func artistSongs(_ id: Int, limit: Int = 150) async -> (name: String, songs: [Song]) {
+        let country = await storefront()
+        let items = await get("lookup", ["id": String(id), "entity": "song", "limit": String(limit), "country": country])
+        let name = items.first(where: { $0.wrapperType == "artist" })?.artistName ?? items.first?.artistName ?? ""
+        var seen = Set<String>()
+        let songs = items
+            .filter { $0.wrapperType == "track" && ($0.kind ?? "song") == "song" }
+            .compactMap(song)
+            // The same song on several releases (single, album, deluxe): once.
+            .filter { seen.insert(plainTitle($0.title)).inserted }
+        return (name, songs)
+    }
+
+    /// A picture from the store at a usable size, for a cover.
+    static func artwork(_ url: URL?) async -> UIImage? {
+        guard let url, let reply = try? await URLSession.shared.data(from: url) else { return nil }
+        return UIImage(data: reply.0)
+    }
+
     /// Everything needed to record an album onto a tape: its songs in order and its cover.
     @MainActor
     static func album(_ id: Int) async -> TapeDraftSource? {
