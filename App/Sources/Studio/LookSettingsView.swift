@@ -19,8 +19,8 @@ struct RoomPicker: View {
                     Button {
                         studio.gate(env.studioItem) { choose(env) }
                     } label: {
-                        RoomRow(title: env.name, thumbnail: RoomThumb.image(env), chosen: settings.environment == env,
-                                item: env.studioItem)
+                        RoomRow(title: env.name, subtitle: env.subtitle, thumbnail: RoomThumb.image(env),
+                                chosen: settings.environment == env, item: env.studioItem)
                     }
                     .buttonStyle(.plain)
                 }
@@ -28,6 +28,21 @@ struct RoomPicker: View {
                 Text("Rooms")
             } footer: {
                 Text("A room is the table, its light, the crate's wood and the ink of the words on it, folded or open, 2D or 3D.")
+            }
+
+            // A room with its own type and colours: keep them, or keep the room with
+            // Spindle's usual look. Stored on its own, so it stays as left.
+            if settings.environment.appearance != nil {
+                Section {
+                    Toggle("Match room appearance", isOn: Binding(
+                        get: { settings.matchRoomAppearance },
+                        set: { on in
+                            withAnimation(.easeInOut(duration: 0.25)) { settings.matchRoomAppearance = on }
+                            settings.save()
+                        }))
+                } footer: {
+                    Text("\(settings.environment.name) brings its own type and colours to the now playing window, the player's label and the shelf's headings. Off keeps the room with Spindle's usual look. The players' own printing and your tapes' lettering never change.")
+                }
             }
 
             Section {
@@ -39,7 +54,7 @@ struct RoomPicker: View {
                                 choose(.personal)
                             }
                         } label: {
-                            RoomRow(title: room.name, thumbnail: RoomThumb.image(room),
+                            RoomRow(title: room.name, subtitle: nil, thumbnail: RoomThumb.image(room),
                                     chosen: settings.environment == .personal && personal.activeID == room.id,
                                     item: .personalEnvironment)
                         }
@@ -108,6 +123,7 @@ struct RoomPicker: View {
 
 private struct RoomRow: View {
     let title: String
+    var subtitle: String? = nil
     let thumbnail: UIImage?
     let chosen: Bool
     let item: StudioItem?
@@ -124,7 +140,12 @@ private struct RoomRow: View {
             .frame(width: 72, height: 48)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.15), lineWidth: 0.5))
-            Text(title).foregroundStyle(.primary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(.primary)
+                if let subtitle {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Spacer()
             if !Studio.shared.allows(item) { StudioMark() }
             if chosen { Image(systemName: "checkmark").foregroundStyle(.tint) }
@@ -338,15 +359,16 @@ private struct PlayerObjectPreview: View {
 
     var body: some View {
         let env = settings.activeEnvironment
+        let surface = env.tableSurface(matched: settings.matchRoomAppearance)
         ZStack {
-            env.surface.base
-            if let plates = env.surface.plates {
-                RoomPlateView(plates: plates, surface: env.surface)
+            surface.base
+            if let plates = surface.plates {
+                RoomPlateView(plates: plates, surface: surface)
             }
             PlayerObjectSnapshot(model: settings.player)
                 .padding(16)
         }
-        .onTable(env)
+        .onTable(env, matched: settings.matchRoomAppearance)
         .clipped()
     }
 }

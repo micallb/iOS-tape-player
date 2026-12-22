@@ -195,6 +195,7 @@ struct PhotoFace: View {
     let showSettings: () -> Void
     @Environment(AppSettings.self) var settings
     @Environment(\.tableSurface) private var surface
+    @Environment(\.roomAppearance) private var room
 
     var body: some View {
         // The machine as a solid, to spin round and look at closely: chosen in Settings.
@@ -306,12 +307,16 @@ struct PhotoFace: View {
     private func header(_ m: PlayerModel) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
+                // Printed on the table, not the machine: in the room's sans where it has its
+                // own type (model in bold capitals, name and year smaller in regular).
                 Text("SPINDLE \(m.code)")
-                    .font(.system(size: 12, weight: .black)).tracking(3)
+                    .font(room?.windowText(13.5, bold: true) ?? .system(size: 12, weight: .black))
+                    .tracking(room == nil ? 3 : 1.2)
                     .foregroundStyle(.tableInk(0.75))
-                Text(m.name.uppercased() + " · \(String(m.year))")
-                    .font(.system(size: 9, weight: .semibold)).tracking(1.5)
-                    .foregroundStyle(.tableInk(0.4))
+                Text(room == nil ? m.name.uppercased() + " · \(String(m.year))" : "\(m.name) · \(String(m.year))")
+                    .font(room?.windowText(11.5) ?? .system(size: 9, weight: .semibold))
+                    .tracking(room == nil ? 1.5 : 0.5)
+                    .foregroundStyle(.tableInk(room == nil ? 0.4 : 0.62))
             }
             .accessibilityElement(children: .combine)
             OfflineIndicator()
@@ -853,6 +858,8 @@ struct NowPlayingButton: View {
     @Binding var open: Bool
     @Environment(DeckController.self) var deck
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The room's sans and sage for the drawer's own label (Match room appearance).
+    @Environment(\.roomAppearance) private var room
 
     var body: some View {
         Button {
@@ -863,10 +870,10 @@ struct NowPlayingButton: View {
                 // The same art as the bar it opens: the tape's cover, the song's, or a note.
                 NowPlayingArt(side: 30, corner: 5)
                 Text(open ? "HIDE" : "NOW")
-                    .font(.system(size: 8, weight: .heavy))
+                    .font(room?.windowText(9, bold: true) ?? .system(size: 8, weight: .heavy))
                     .tracking(1.2)
             }
-            .foregroundStyle(open ? Color(red: 1, green: 0.55, blue: 0.2) : Color.white.opacity(0.9))
+            .foregroundStyle(open ? (room?.onDarkSage ?? Color(red: 1, green: 0.55, blue: 0.2)) : (room?.onDark ?? Color.white.opacity(0.9)))
             .frame(width: 58, height: 58)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(open ? 0.16 : 0.08)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.12)))

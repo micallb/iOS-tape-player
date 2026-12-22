@@ -799,7 +799,7 @@ extension CassetteShell {
                 let line = LabelDesign.Line(rect: box, align: design.title.align, font: font, size: size,
                                             tracking: handwritten ? 0 : size * 0.17, uppercase: !handwritten, color: ink.color)
                 ctx.designedLine(title, line, s: s)
-            case .typewriter, .labelMaker, .labelMakerRed, .rubOn:
+            case .typewriter, .labelMaker, .labelMakerRed, .rubOn, .listeningRoom:
                 let size = min(box.height * 0.8, 5.0) * s
                 let fitted = ctx.fittedTitle(title, ink, size: size, maxWidth: box.width * s * 0.96)
                 var line = ctx

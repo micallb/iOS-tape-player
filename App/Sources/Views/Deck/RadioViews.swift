@@ -123,6 +123,9 @@ struct FunctionSwitch: View {
 struct TunerDial: View {
     var style: DisplayKind = .maskingTape
     @Environment(DeckController.self) var deck
+    /// The room's mono for the digital readout's numbers and names, and its lit sage
+    /// behind fluorescent glass. The printed analogue dial is the machine's own, unchanged.
+    @Environment(\.roomAppearance) var room
     @State private var dragFrom: Double?
     @State private var showStations = false
 
@@ -239,8 +242,10 @@ struct TunerDial: View {
     /// A glowing vacuum-fluorescent readout, or a grey LCD: frequency, station, signal.
     private func digital(_ radio: RadioTuner) -> some View {
         let vfd = style == .vfd
-        let ink = vfd ? Color(red: 0.4, green: 1, blue: 0.88) : Color.black.opacity(0.78)
-        let ghost = vfd ? Color(red: 0.4, green: 1, blue: 0.88).opacity(0.08) : Color.black.opacity(0.07)
+        let lit: Color = room?.glow ?? Color(red: 0.4, green: 1, blue: 0.88)
+        let dark: Color = room.map { $0.ink.opacity(0.9) } ?? Color.black.opacity(0.78)
+        let ink: Color = vfd ? lit : dark
+        let ghost: Color = vfd ? lit.opacity(0.08) : Color.black.opacity(0.07)
         return HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("FM").font(.system(size: 7, weight: .heavy))
@@ -251,13 +256,13 @@ struct TunerDial: View {
                 Text("888.8").foregroundStyle(ghost)
                 Text(String(format: "%.1f", radio.frequency))
             }
-            .font(.system(size: 20, weight: .medium, design: .monospaced))
+            .font(room?.numbers(20) ?? .system(size: 20, weight: .medium, design: .monospaced))
             Text("MHz").font(.system(size: 7, weight: .bold))
             VStack(alignment: .leading, spacing: 1) {
                 Text((radio.tuned?.name ?? (radio.stations.isEmpty ? "No stations · tap" : "· · · · ·")).uppercased())
-                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .font(room?.numbers(9) ?? .system(size: 9, weight: .semibold, design: .monospaced))
                 if let line = caption(radio) {
-                    RunningText(text: line.uppercased(), font: .system(size: 8, design: .monospaced), color: ink.opacity(0.85))
+                    RunningText(text: line.uppercased(), font: room?.numbers(8) ?? .system(size: 8, design: .monospaced), color: ink.opacity(0.85))
                 }
             }
             .lineLimit(1)
@@ -270,13 +275,13 @@ struct TunerDial: View {
             }
         }
         .foregroundStyle(ink)
-        .shadow(color: vfd ? ink.opacity(0.8) : .clear, radius: 4)
+        .shadow(color: vfd ? ink.opacity(room == nil ? 0.8 : 0.4) : .clear, radius: room == nil ? 4 : 2.5)
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             if vfd {
                 RoundedRectangle(cornerRadius: 4)
-                    .fill(Color(red: 0.02, green: 0.05, blue: 0.05))
+                    .fill(room?.glass ?? Color(red: 0.02, green: 0.05, blue: 0.05))
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.black, .white.opacity(0.3)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
             } else {
                 RoundedRectangle(cornerRadius: 4)
@@ -462,6 +467,9 @@ struct RunningText: View {
     let text: String
     let font: Font
     let color: Color
+    /// Reduce Motion: a long line stands still, cut short with an ellipsis (VoiceOver
+    /// still reads it whole).
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat = 0
 
     var body: some View {
@@ -477,21 +485,26 @@ struct RunningText: View {
             .overlay(alignment: .leading) {
                 GeometryReader { geo in
                     let room = geo.size.width
-                    let runs = width > room + 1
-                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !runs)) { tl in
-                        let gap: CGFloat = 36
-                        let cycle = Double(width + gap)
-                        // Rest at the start for a moment each time round.
-                        let speed = 20.0, rest = 1.6
-                        let period = cycle / speed + rest
-                        let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period)
-                        let x = runs ? -CGFloat(max(0, t - rest) * speed) : 0
-                        HStack(spacing: gap) {
-                            label
-                            if runs { label }
+                    let runs = width > room + 1 && !reduceMotion
+                    if reduceMotion {
+                        Text(text).font(font).foregroundStyle(color).lineLimit(1).truncationMode(.tail)
+                            .frame(width: room, alignment: .leading)
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !runs)) { tl in
+                            let gap: CGFloat = 36
+                            let cycle = Double(width + gap)
+                            // Rest at the start for a moment each time round.
+                            let speed = 20.0, rest = 1.6
+                            let period = cycle / speed + rest
+                            let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period)
+                            let x = runs ? -CGFloat(max(0, t - rest) * speed) : 0
+                            HStack(spacing: gap) {
+                                label
+                                if runs { label }
+                            }
+                            .offset(x: x)
+                            .frame(width: room, alignment: .leading)
                         }
-                        .offset(x: x)
-                        .frame(width: room, alignment: .leading)
                     }
                 }
                 .clipped()

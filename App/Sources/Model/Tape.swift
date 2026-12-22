@@ -232,6 +232,9 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
     /// The curated labels' lettering, each selectable on any label. The ballpoint's stored
     /// value is not "ballpoint": that was a pre-1.6 ink, and those tapes still read as typed.
     case precisionPrint, ballpoint = "ballpointPen", feltTip
+    /// The Listening Room's serif (Cormorant Garamond), free on any label: set in upper
+    /// and lower case as written, like a title on a quiet printed card.
+    case listeningRoom
     var id: String { rawValue }
 
     /// Tapes from before 1.6 were handwritten (ballpoint, marker, felt-tip, pencil): they read as typed.
@@ -249,6 +252,7 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
         case .precisionPrint: "Precision print"
         case .ballpoint: "Ballpoint pen"
         case .feltTip: "Felt-tip pen"
+        case .listeningRoom: "Listening Room serif"
         }
     }
     /// What the lettering reads as from across the room: the ink, or the label-maker tape.
@@ -267,6 +271,7 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
         case .precisionPrint: Color(hex: 0x24272F)
         case .ballpoint: Color(hex: 0x263B67)
         case .feltTip: Color(hex: 0x272821)
+        case .listeningRoom: Color(hex: 0x302C24)
         }
     }
     var isLabelTape: Bool { self == .labelMaker || self == .labelMakerRed }
@@ -283,12 +288,13 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
         case .precisionPrint: .custom(LabelFont.printBold, size: size * 0.82)
         case .ballpoint: .custom(LabelFont.hand, size: size * 1.12)
         case .feltTip: .custom(LabelFont.handBold, size: size * 1.12)
+        case .listeningRoom: .custom(RoomAppearance.listeningRoom.serif, size: size * 1.06)
         }
     }
     /// Label makers, transfer sheets and the compact print only came in capitals.
     func text(_ s: String) -> String {
         switch self {
-        case .typewriter, .ballpoint, .feltTip: s
+        case .typewriter, .ballpoint, .feltTip, .listeningRoom: s
         case .labelMaker, .labelMakerRed, .rubOn, .precisionPrint: s.uppercased()
         }
     }
@@ -300,6 +306,7 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
         case .rubOn: 0.03
         case .precisionPrint: 0.16
         case .ballpoint, .feltTip: 0
+        case .listeningRoom: 0.01
         }
     }
 }

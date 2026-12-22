@@ -128,7 +128,7 @@ extension SpindleEnvironment {
         case .japaneseElectronics: .japaneseElectronics
         case .recordShop: .recordShop
         case .personal: .personalEnvironment
-        case .analogStudio, .midnightHiFi, .sundayAfternoon, .tokyoTapeWorkshop, .bedroom96: nil
+        case .analogStudio, .midnightHiFi, .sundayAfternoon, .tokyoTapeWorkshop, .bedroom96, .listeningRoom: nil
         }
     }
 }

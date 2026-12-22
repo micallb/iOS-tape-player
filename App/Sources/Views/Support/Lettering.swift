@@ -31,7 +31,7 @@ struct Lettering: View {
                 .opacity(opacity)
         case .rubOn:
             t.foregroundStyle(style.color.opacity(0.94 * opacity))
-        case .precisionPrint, .ballpoint:
+        case .precisionPrint, .ballpoint, .listeningRoom:
             t.foregroundStyle(style.color.opacity(0.92 * opacity))
         case .feltTip:
             // A felt tip's ink spreads a touch into the paper.
@@ -161,7 +161,7 @@ extension GraphicsContext {
             dark.translateBy(x: 0, y: max(0.5, size * 0.05))
             dark.draw(base.foregroundColor(.black.opacity(0.55)), in: textRect)
             c.draw(main, in: textRect)
-        case .rubOn, .precisionPrint, .ballpoint:
+        case .rubOn, .precisionPrint, .ballpoint, .listeningRoom:
             c.draw(main, in: textRect)
         case .feltTip:
             var bleed = c

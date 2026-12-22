@@ -67,13 +67,13 @@ struct RootView: View {
         .environment(hand)
         // The room (Settings › Look): the table everything stands on, its light and the
         // crate's wood. Sheets that need the dark felt set it back themselves.
-        .onTable(settings.activeEnvironment)
+        .onTable(settings.activeEnvironment, matched: settings.matchRoomAppearance)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .sheet(isPresented: $showShelf) {
             CatalogView { showShelf = false }
                 .environment(hand)
-                .onTable(settings.activeEnvironment)
+                .onTable(settings.activeEnvironment, matched: settings.matchRoomAppearance)
                 .presentationDetents([.medium, .large], selection: $shelfDetent)
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationDragIndicator(.visible)

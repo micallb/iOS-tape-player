@@ -11,6 +11,9 @@ struct ExpandedNowPlaying: View {
     var style: DisplayKind = .maskingTape
     @Environment(DeckController.self) var deck
     @Environment(AppSettings.self) var settings
+    /// The room's type and colours (Match room appearance), on the dark metal plate: its
+    /// parchment and sage companions, the song in its bold sans, the times in its mono.
+    @Environment(\.roomAppearance) var room
     @State private var showTape = false
 
     /// Below this width the art moves up beside the song and the waveform takes the
@@ -78,7 +81,7 @@ struct ExpandedNowPlaying: View {
         VStack(spacing: 3) {
             HStack(spacing: 8) {
                 SkipButton(delta: -1)
-                WaveformScrubber()
+                WaveformScrubber(played: room?.onDarkSage)
                 SkipButton(delta: 1)
             }
             .frame(height: 34)
@@ -117,18 +120,18 @@ struct ExpandedNowPlaying: View {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 if let i = deck.currentTrack {
                     Text("\(i + 1).")
-                        .font(.custom(LabelFont.printBold, size: 16))
-                        .foregroundStyle(Color(red: 1, green: 0.55, blue: 0.3))
+                        .font(room?.numbers(14) ?? .custom(LabelFont.printBold, size: 16))
+                        .foregroundStyle(room?.onDarkSage ?? Color(red: 1, green: 0.55, blue: 0.3))
                 }
                 Text(title)
-                    .font(.custom(LabelFont.printBold, size: 21))
-                    .foregroundStyle(.white.opacity(0.95))
+                    .font(room?.windowText(17, bold: true) ?? .custom(LabelFont.printBold, size: 21))
+                    .foregroundStyle(room?.onDark ?? .white.opacity(0.95))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
             Text(detail)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.6))
+                .font(room?.windowText(12.5) ?? .system(size: 12, weight: .medium))
+                .foregroundStyle(room?.onDarkSecondary ?? .white.opacity(0.6))
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
@@ -145,8 +148,8 @@ struct ExpandedNowPlaying: View {
                 Text("-" + max(0, total - done).mmss).fixedSize()
             }
             .lineLimit(1)
-            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.5))
+            .font(room?.numbers(11) ?? .system(size: 11, weight: .semibold).monospacedDigit())
+            .foregroundStyle(room?.onDarkSecondary ?? .white.opacity(0.5))
         } else {
             Color.clear.frame(height: 12)
         }
@@ -188,6 +191,8 @@ private struct SkipButton: View {
 /// library shows an even, made-up one (its audio can't be read), so it still reads as
 /// something to drag.
 struct WaveformScrubber: View {
+    /// The played part's colour where the room sets one; Spindle's orange otherwise.
+    var played: Color? = nil
     @Environment(DeckController.self) var deck
     @Environment(AppSettings.self) var settings
     @State private var peaks: [Float] = []
@@ -203,7 +208,7 @@ struct WaveformScrubber: View {
             let w = geo.size.width, h = geo.size.height
             let n = max(8, min(Self.bars, Int(w / 4)))
             let shape = Self.resample(peaks, to: n)
-            let accent = Color(red: 1, green: 0.55, blue: 0.25)
+            let accent = played ?? Color(red: 1, green: 0.55, blue: 0.25)
             ZStack(alignment: .leading) {
                 Canvas { ctx, size in
                     let step = size.width / CGFloat(n)

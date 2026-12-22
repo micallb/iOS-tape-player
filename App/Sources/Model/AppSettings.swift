@@ -116,6 +116,10 @@ final class AppSettings {
         if e == .personal, PersonalRooms.shared.active == nil { return .standard }
         return e
     }
+    /// A room with its own type and colours (The Listening Room) brings them with it.
+    /// Off keeps the room's photographs and light with Spindle's usual look. Stored apart
+    /// from the room, so choosing another room and coming back finds it as it was left.
+    var matchRoomAppearance = true
     var versions: VersionPreference = .explicit
     /// 2D: a machine's side keys wait in a drawer at the right edge, so the machine fills
     /// the screen. Off: they stand beside it, as before 1.30.
@@ -164,6 +168,7 @@ final class AppSettings {
         // Missing (a first launch, settings or a backup from before rooms) or a name this
         // version doesn't know: the standard room.
         environment = d.string(forKey: "environment").flatMap(SpindleEnvironment.init(rawValue:)) ?? .standard
+        if d.object(forKey: "matchRoomAppearance") != nil { matchRoomAppearance = d.bool(forKey: "matchRoomAppearance") }
         if let v = d.string(forKey: "versions").flatMap(VersionPreference.init(rawValue:)) { versions = v }
         if d.object(forKey: "keysInDrawer") != nil { keysInDrawer = d.bool(forKey: "keysInDrawer") }
         if d.object(forKey: "nowPlayingInDrawer") != nil { nowPlayingInDrawer = d.bool(forKey: "nowPlayingInDrawer") }
@@ -208,6 +213,7 @@ final class AppSettings {
         d.set(crateControls.rawValue, forKey: "crateControls")
         d.set(playerStyle.rawValue, forKey: "playerStyle")
         d.set(environment.rawValue, forKey: "environment")
+        d.set(matchRoomAppearance, forKey: "matchRoomAppearance")
         d.set(versions.rawValue, forKey: "versions")
         d.set(keysInDrawer, forKey: "keysInDrawer")
         d.set(nowPlayingInDrawer, forKey: "nowPlayingInDrawer")

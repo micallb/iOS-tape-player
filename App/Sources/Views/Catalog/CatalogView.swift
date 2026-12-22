@@ -118,6 +118,7 @@ struct CatalogView: View {
     @Environment(DeckController.self) var deck
     @Environment(AppSettings.self) var settings
     @Environment(\.tableSurface) var surface
+    @Environment(\.roomAppearance) var room
     @AppStorage("browserMode") var mode: BrowserMode = .rack
     @AppStorage("tapeSort") var sort: TapeSort = .shelf
     @AppStorage("tapeSortReversed") var sortReversed = false
@@ -358,10 +359,10 @@ struct CatalogView: View {
                 Button { select(s) } label: {
                     VStack(spacing: 3) {
                         Text("\(s.name.uppercased())  \(count)")
-                            .font(.system(size: 11, weight: .heavy, design: .monospaced))
-                            .tracking(2)
-                            .foregroundStyle(.tableInk(s == shelf ? 0.9 : 0.4))
-                        Capsule().fill(s == shelf ? Color.orange : .clear).frame(width: 26, height: 2.5)
+                            .font(room?.windowText(11.5, bold: true) ?? .system(size: 11, weight: .heavy, design: .monospaced))
+                            .tracking(room == nil ? 2 : 1.4)
+                            .foregroundStyle(.tableInk(s == shelf ? 0.9 : (room == nil ? 0.4 : 0.6)))
+                        Capsule().fill(s == shelf ? (room?.onDarkSage ?? Color.orange) : .clear).frame(width: 26, height: 2.5)
                     }
                 }
                 .buttonStyle(.plain)
@@ -626,6 +627,9 @@ struct TapeDetails: View {
     var compact = false
     @Environment(DeckController.self) var deck
     @Environment(\.tableSurface) var surface
+    /// The room's own type (Match room appearance): the selected tape's name as a serif
+    /// heading, the dense row and the details under it in the room's sans.
+    @Environment(\.roomAppearance) var room
 
     var body: some View {
         if compact { row } else { stacked }
@@ -637,13 +641,13 @@ struct TapeDetails: View {
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(tape.title)
-                    .font(.system(size: 19, weight: .heavy))
-                    .foregroundStyle(surface.isLight ? surface.ink : Color(red: 0.98, green: 0.95, blue: 0.88))
+                    .font(room?.body(18, bold: true, relativeTo: .headline) ?? .system(size: 19, weight: .heavy))
+                    .foregroundStyle(surface.isLight ? surface.ink : (room?.onDark ?? Color(red: 0.98, green: 0.95, blue: 0.88)))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 HStack(spacing: 4) {
                     Text([tape.artist, tape.contentsName, tape.lengthName].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(room?.body(12.5, relativeTo: .caption) ?? .system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.tableInk(0.55))
                         .lineLimit(1)
                     AvailabilityIcons(tape: tape)
@@ -693,14 +697,14 @@ struct TapeDetails: View {
         let ink = surface.isLight ? surface.ink : Color.white
         return VStack(spacing: 4) {
             Text(tape.title)
-                .font(.system(size: 22, weight: .heavy))
-                .foregroundStyle(surface.isLight ? surface.ink : Color(red: 0.98, green: 0.95, blue: 0.88))
+                .font(room?.heading(27, relativeTo: .title2) ?? .system(size: 22, weight: .heavy))
+                .foregroundStyle(surface.isLight ? surface.ink : (room?.onDark ?? Color(red: 0.98, green: 0.95, blue: 0.88)))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             HStack(spacing: 4) {
                 Text([tape.artist, tape.contentsName, tape.lengthName, tape.original?.summary ?? ""]
                     .filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(room?.body(13, relativeTo: .caption) ?? .system(size: 12, weight: .semibold))
                     .foregroundStyle(.tableInk(0.55))
                     .lineLimit(1)
                 AvailabilityIcons(tape: tape)

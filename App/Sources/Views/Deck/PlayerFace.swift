@@ -533,6 +533,9 @@ struct TrackStrip: View {
     var onTap: (() -> Void)? = nil
     @Environment(DeckController.self) var deck
     @Environment(AppSettings.self) var settings
+    /// The room's own type and colours (Match room appearance): only the words and the
+    /// glass behind them change; the window, its bezel and the rocker stay the machine's.
+    @Environment(\.roomAppearance) var room
     @State private var showTape = false
     /// Where a finger dragging across the window has put the song, 0 to 1, until it lifts.
     @State private var scrubTo: Double?
@@ -566,18 +569,22 @@ struct TrackStrip: View {
                 Group {
                     switch style {
                     case .maskingTape:
-                        IndexCardLine(number: number, title: title, detail: detail, ink: ink, expanded: expanded)
+                        IndexCardLine(number: number, title: title, detail: detail, ink: ink, expanded: expanded, room: room)
                     case .vfd:
-                        let glow = Color(red: 0.4, green: 1, blue: 0.88)
+                        // A fluorescent readout: the room's pale luminous sage in its mono,
+                        // with less bloom; Spindle's own cyan glow otherwise.
+                        let glow = room?.glow ?? Color(red: 0.4, green: 1, blue: 0.88)
                         Text((number + " " + text).uppercased())
-                            .font(.system(size: expanded ? 17 : 12, weight: .medium, design: .monospaced))
+                            .font(room?.numbers(expanded ? 17 : 12) ?? .system(size: expanded ? 17 : 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(glow)
-                            .shadow(color: glow.opacity(0.8), radius: 4)
+                            .shadow(color: glow.opacity(room == nil ? 0.8 : 0.4), radius: room == nil ? 4 : 2.5)
                             .lineLimit(expanded ? 2 : 1).minimumScaleFactor(0.6)
                     case .lcd:
+                        // A grey LCD keeps its own glass (the machine's); only its type and
+                        // ink follow the room.
                         Text((number + " " + text).uppercased())
-                            .font(.system(size: expanded ? 17 : 12, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(Color.black.opacity(0.78))
+                            .font(room?.numbers(expanded ? 17 : 12) ?? .system(size: expanded ? 17 : 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(room.map { $0.ink.opacity(0.9) } ?? Color.black.opacity(0.78))
                             .shadow(color: .black.opacity(0.15), radius: 0, x: 1, y: 1)
                             .lineLimit(expanded ? 2 : 1).minimumScaleFactor(0.6)
                     }
@@ -590,14 +597,14 @@ struct TrackStrip: View {
                     .allowsHitTesting(false)
                     .padding(3)
                 if canScrub {
-                    ScrubLine(dragging: scrubTo)
+                    ScrubLine(dragging: scrubTo, fill: progressColour, font: room.map { $0.numbers(10) })
                         .allowsHitTesting(false)
                 }
             }
             .frame(height: expanded ? nil : 30)
             .frame(maxHeight: expanded ? CGFloat.infinity : nil)
             .overlay(alignment: .bottomTrailing) {
-                if expanded, style == .maskingTape { TrackTime().padding(.trailing, 12).padding(.bottom, 10) }
+                if expanded, style == .maskingTape { TrackTime(room: room).padding(.trailing, 12).padding(.bottom, 10) }
             }
             .background(GeometryReader { g in
                 Color.clear
@@ -635,20 +642,32 @@ struct TrackStrip: View {
         .sheet(isPresented: $showTape) { TapeInHandSheet() }
     }
 
+    /// The line of progress along the window's foot: the room's sage (lit sage behind
+    /// fluorescent glass), or Spindle's orange.
+    private var progressColour: Color {
+        guard let room else { return Color(red: 1, green: 0.4, blue: 0.2) }
+        switch style {
+        case .maskingTape: return room.sage
+        case .vfd: return room.glowProgress
+        case .lcd: return room.olive
+        }
+    }
+
     /// What's behind the window glass.
     @ViewBuilder private var face: some View {
         switch style {
         case .maskingTape:
-            // A white index card, typed on, a little dark at the edges where the window's lip shades it.
+            // A white index card, typed on, a little dark at the edges where the window's lip
+            // shades it; in the room, the website's warm cream card.
             ZStack {
                 Color.black.opacity(0.85)
-                Color(red: 0.95, green: 0.94, blue: 0.91)
+                (room?.cream ?? Color(red: 0.95, green: 0.94, blue: 0.91))
                     .grain(0.12, blend: .multiply)
                     .padding(2.5)
                     .shadow(color: .black.opacity(0.5), radius: 1.5, y: 1)
             }
         case .vfd:
-            Color(red: 0.02, green: 0.05, blue: 0.05)
+            room?.glass ?? Color(red: 0.02, green: 0.05, blue: 0.05)
         case .lcd:
             LinearGradient(colors: [Color(red: 0.66, green: 0.71, blue: 0.6), Color(red: 0.56, green: 0.62, blue: 0.5)], startPoint: .top, endPoint: .bottom)
         }
@@ -660,6 +679,9 @@ struct TrackStrip: View {
 /// following the tape every frame redraws only the line.
 private struct ScrubLine: View {
     let dragging: Double?
+    var fill: Color = Color(red: 1, green: 0.4, blue: 0.2)
+    /// The time's type while dragging: the room's mono, or the system's.
+    var font: Font? = nil
     @Environment(DeckController.self) var deck
 
     var body: some View {
@@ -668,7 +690,7 @@ private struct ScrubLine: View {
             ZStack(alignment: .bottomLeading) {
                 Capsule().fill(Color.black.opacity(dragging == nil ? 0.12 : 0.3))
                     .frame(height: dragging == nil ? 2 : 4)
-                Capsule().fill(Color(red: 1, green: 0.4, blue: 0.2).opacity(dragging == nil ? 0.6 : 0.95))
+                Capsule().fill(fill.opacity(dragging == nil ? 0.6 : 0.95))
                     .frame(width: max(2, g.size.width * p), height: dragging == nil ? 2 : 4)
             }
             .padding(.horizontal, 5)
@@ -678,7 +700,7 @@ private struct ScrubLine: View {
                 if let dragging, let i = deck.currentTrack, i < deck.sideDurations.count {
                     let total = deck.sideDurations[i]
                     Text("\(Self.time(total * dragging)) / \(Self.time(total))")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .font(font ?? .system(size: 10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Capsule().fill(.black.opacity(0.7)))
@@ -817,17 +839,22 @@ private struct IndexCardLine: View {
     let detail: String
     let ink: InkStyle
     let expanded: Bool
+    /// The room's type and colours: the song in its bold sans, who it's by in its regular,
+    /// the number in its mono and deep olive. A tape lettered by hand keeps its hand.
+    var room: RoomAppearance? = nil
 
     private var written: Bool { ink == .ballpoint || ink == .feltTip }
-    private let printInk = Color(hex: 0x23262D)
-    private let red = Color(hex: 0xC8452B)
+    private var printInk: Color { room?.ink ?? Color(hex: 0x23262D) }
+    private var red: Color { room?.olive ?? Color(hex: 0xC8452B) }
+    /// Who it's by: the room's secondary ink (readable on its own), or the print faded.
+    private var detailInk: Color { room?.inkSecondary ?? printInk.opacity(0.5) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: expanded ? 5 : 0) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if !number.isEmpty {
                     Text(number)
-                        .font(.custom(LabelFont.printBold, size: expanded ? 18 : 14))
+                        .font(room?.numbers(expanded ? 16 : 12.5) ?? .custom(LabelFont.printBold, size: expanded ? 18 : 14))
                         .foregroundStyle(red)
                 }
                 titleText
@@ -836,15 +863,15 @@ private struct IndexCardLine: View {
                     .layoutPriority(1)
                 if !expanded, !detail.isEmpty {
                     Text(detail)
-                        .font(.custom(LabelFont.print, size: 13))
-                        .foregroundStyle(printInk.opacity(0.5))
+                        .font(room?.windowText(12.5) ?? .custom(LabelFont.print, size: 13))
+                        .foregroundStyle(detailInk)
                         .lineLimit(1)
                 }
             }
             if expanded, !detail.isEmpty {
                 Text(detail)
-                    .font(.custom(LabelFont.print, size: 15))
-                    .foregroundStyle(printInk.opacity(0.6))
+                    .font(room?.windowText(13.5) ?? .custom(LabelFont.print, size: 15))
+                    .foregroundStyle(room?.inkSecondary ?? printInk.opacity(0.6))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -857,8 +884,8 @@ private struct IndexCardLine: View {
             Lettering(text: title, style: ink, size: expanded ? 24 : 17)
         } else {
             Text(title)
-                .font(.custom(LabelFont.printBold, size: expanded ? 24 : 17))
-                .tracking(0.3)
+                .font(room?.windowText(expanded ? 19 : 14.5, bold: true) ?? .custom(LabelFont.printBold, size: expanded ? 24 : 17))
+                .tracking(room == nil ? 0.3 : 0)
                 .foregroundStyle(printInk)
         }
     }
@@ -866,6 +893,7 @@ private struct IndexCardLine: View {
 
 /// How far into the song, and how long it is, on the expanded ribbon.
 private struct TrackTime: View {
+    var room: RoomAppearance? = nil
     @Environment(DeckController.self) var deck
 
     var body: some View {
@@ -873,8 +901,8 @@ private struct TrackTime: View {
             let total = deck.sideDurations[i]
             let done = total * (deck.trackProgress ?? 0)
             Text("\(done.mmss) / \(total.mmss)")
-                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Color(hex: 0x23262D).opacity(0.55))
+                .font(room?.numbers(12) ?? .system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(room?.inkSecondary ?? Color(hex: 0x23262D).opacity(0.55))
         }
     }
 }
