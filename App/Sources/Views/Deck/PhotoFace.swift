@@ -193,6 +193,9 @@ struct PhotoFace: View {
     let fullBleed: Bool
     let showTapes: (() -> Void)?
     let showSettings: () -> Void
+    /// Just Listen (opened Duo): the key that starts it, and whether it's on.
+    var justListen: (() -> Void)? = nil
+    var listening = false
     @Environment(AppSettings.self) var settings
     @Environment(\.tableSurface) private var surface
     @Environment(\.roomAppearance) private var room
@@ -321,8 +324,13 @@ struct PhotoFace: View {
             .accessibilityElement(children: .combine)
             OfflineIndicator()
             Spacer()
-            if let showTapes { RoundIcon(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
-            RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
+            // In Just Listen the header keeps the machine's name and its status, and its
+            // keys step aside (the way back is beside the tapes, at the screen's edge).
+            if !listening {
+                if let showTapes { RoundIcon(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
+                if let justListen { RoundIcon(symbol: "headphones", label: "Just Listen", action: justListen) }
+                RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
+            }
         }
         .padding(.horizontal, 4)
         .clearOfOcclusions()

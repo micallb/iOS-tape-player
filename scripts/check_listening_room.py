@@ -149,6 +149,20 @@ for lic in ("Cormorant-Garamond-OFL.txt", "DM-Sans-OFL.txt", "IBM-Plex-Mono-OFL.
 check('forKey: "matchRoomAppearance")' in settings and settings.count('"matchRoomAppearance"') >= 3,
       "AppSettings doesn't read and save matchRoomAppearance")
 
+# Just Listen: the tapes' pane is hidden, never torn down (its search and place are kept),
+# there's a labelled way back, leaving the app ends it, and it never touches playback.
+root = read("App/Sources/Views/RootView.swift")
+layout = re.search(r"private struct StudioLayout: View \{(.*?)\n\}\n", root, re.S)
+pane = re.search(r"private struct JustListenPane: View \{(.*?)\n\}\n", root, re.S)
+check(layout is not None and ".opacity(listening ? 0 : 1)" in layout.group(1) and ".allowsHitTesting(!listening)" in layout.group(1),
+      "Just Listen should hide the tapes' pane, not remove it")
+check(layout is not None and "p == .background { listening = false }" in layout.group(1), "Just Listen doesn't end when the app leaves")
+check(pane is not None and 'accessibilityLabel("Leave Just Listen")' in pane.group(1), "Just Listen has no labelled way back")
+for body in filter(None, [layout and layout.group(1), pane and pane.group(1)]):
+    for call in ("deck.pressPlay", "deck.insert(", "deck.skip(", "deck.setVolume", "deck.stop"):
+        if call in body and "dropDestination" not in body.split(call)[0][-400:]:
+            problems.append(f"Just Listen code calls {call}: it must not touch playback")
+
 # Every exhaustive switch over the letterings names the new one.
 for base, _, files in os.walk(os.path.join(ROOT, "App/Sources")):
     for f in files:

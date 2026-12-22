@@ -234,6 +234,38 @@ private struct Backdrop: View {
     }
 }
 
+/// Just Listen's side of the room, where the tapes were: empty table to look at, a tap
+/// anywhere on it to come back, and a small key at its top edge that says so (for
+/// VoiceOver too). Nothing here touches the player or what's playing.
+private struct JustListenPane: View {
+    let leave: () -> Void
+    @Environment(\.tableSurface) private var surface
+    @Environment(\.roomAppearance) private var room
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(perform: leave)
+                .accessibilityHidden(true)
+            Button(action: leave) {
+                Label("Your tapes", systemImage: "square.stack.3d.down.right")
+                    .font(room?.body(14, bold: true, relativeTo: .subheadline) ?? .subheadline.weight(.semibold))
+                    .foregroundStyle(.tableInk(0.85))
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(Capsule().fill(surface.chip))
+                    .overlay(Capsule().strokeBorder(surface.chipEdge))
+            }
+            .buttonStyle(.plain)
+            .padding(16)
+            .accessibilityLabel("Leave Just Listen")
+            .accessibilityHint("Shows your tapes again")
+        }
+        .transition(.opacity)
+    }
+}
+
 /// The Duo opened up: your tapes on one side, the player on the other, both live.
 private struct StudioLayout: View {
     let size: CGSize
@@ -241,6 +273,12 @@ private struct StudioLayout: View {
     @Environment(AppSettings.self) var settings
     @Environment(DeckController.self) var deck
     @Environment(TapeLibrary.self) var library
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Just Listen: the tapes' pane steps out of sight (kept, with its search and the tape
+    /// it was on, just hidden), leaving the room and the same live machine. Only for this
+    /// visit: folding rebuilds the layout without it, and leaving the app ends it.
+    @State private var listening = false
 
     var body: some View {
         let wide = size.width >= size.height * 0.95
@@ -266,15 +304,29 @@ private struct StudioLayout: View {
             // fits it, where the deep crate would be drawn tiny.
             CatalogView(studio: true, portraitShelf: !wide)
                 .frame(width: wide ? size.width - faceW : size.width, height: wide ? size.height : size.height - faceH)
+                .opacity(listening ? 0 : 1)
+                .allowsHitTesting(!listening)
+                .accessibilityHidden(listening)
+                .overlay {
+                    if listening { JustListenPane(leave: { setListening(false) }) }
+                }
             face
                 .padding(FaceMetrics.studioInset)
                 .frame(width: wide ? faceW : size.width, height: wide ? size.height : faceH)
         }
         .frame(width: size.width, height: size.height)
+        // Leaving the app ends it, so coming back finds the tapes where they were.
+        .onChange(of: phase) { _, p in if p == .background { listening = false } }
+    }
+
+    private func setListening(_ on: Bool) {
+        guard on != listening else { return }
+        withAnimation(reduceMotion ? nil : Animation.easeInOut(duration: 0.3)) { listening = on }
     }
 
     private var face: some View {
-        PlayerFace(fullBleed: false, showSettings: showSettings)
+        PlayerFace(fullBleed: false, showSettings: showSettings,
+                   justListen: { setListening(true) }, listening: listening)
             .dropDestination(for: String.self) { items, _ in
                 guard let s = items.first, let id = UUID(uuidString: s), let t = library.tape(id) else { return false }
                 deck.insert(t)

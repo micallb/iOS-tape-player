@@ -7,12 +7,17 @@ struct PlayerFace: View {
     var fullBleed: Bool
     var showTapes: (() -> Void)? = nil
     var showSettings: () -> Void = {}
+    /// The opened Duo only: step into Just Listen (the key beside Settings), and whether
+    /// it's on (the header's keys stand aside while it is).
+    var justListen: (() -> Void)? = nil
+    var listening = false
     @Environment(AppSettings.self) var settings
 
     var body: some View {
         Group {
             if let plate = PlateAssets.find(settings.player) {
-                PhotoFace(assets: plate, fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                PhotoFace(assets: plate, fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings,
+                          justListen: justListen, listening: listening)
             } else {
                 Group {
                     switch settings.player.family {
