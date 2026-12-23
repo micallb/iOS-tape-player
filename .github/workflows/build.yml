@@ -81,29 +81,6 @@ jobs:
           strings build/Build/Products/StudioPhoneTest-iphoneos/Spindle.app/Spindle | grep -q "Studio phone-test build" \
             || { echo "Studio test switch missing"; exit 1; }
 
-      - name: Unit tests (simulator)
-        run: |
-          set -o pipefail
-          # The newest iPhone simulator this runner has; the tests need one.
-          UDID=$(xcrun simctl list devices available -j | python3 -c "
-          import json, sys
-          d = json.load(sys.stdin)['devices']
-          ios = sorted((k for k in d if 'iOS' in k), key=lambda k: [int(x) for x in k.split('iOS-')[-1].split('-')])
-          for k in reversed(ios):
-              phones = [x for x in d[k] if x['name'].startswith('iPhone')]
-              if phones:
-                  print(phones[0]['udid']); break
-          ")
-          if [ -z "$UDID" ]; then
-            echo "::warning::No iPhone simulator on this runner, so the unit tests did not run."
-            exit 0
-          fi
-          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Debug \
-            -destination "id=$UDID" -derivedDataPath build-tests \
-            CODE_SIGNING_ALLOWED=NO test 2>&1 | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
-          cat test.log >> build.log
-          grep -q "TEST SUCCEEDED" test.log
-
       - name: Package IPA
         run: |
           mkdir -p dist/Payload
@@ -138,6 +115,36 @@ jobs:
 
           $NOTES" --target "$GITHUB_SHA" --latest
           gh release delete ci-log -y --cleanup-tag || true
+
+      # After the release, so a test that fails still leaves the phone build to try; the
+      # run then shows as failed with the test results in the failure log.
+      - name: Unit tests (simulator)
+        run: |
+          set -o pipefail
+          # The newest iPhone simulator this runner has; the tests need one.
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, re, sys
+          d = json.load(sys.stdin)['devices']
+          # Runtime keys look like com.apple.CoreSimulator.SimRuntime.iOS-27-3; sort by the
+          # version numbers in them and ignore anything else in the key.
+          def version(k):
+              m = re.search(r'SimRuntime\.iOS-([\d-]+)', k)
+              return [int(x) for x in m.group(1).split('-') if x] if m else []
+          ios = sorted((k for k in d if re.search(r'SimRuntime\.iOS-\d', k)), key=version)
+          for k in reversed(ios):
+              phones = [x for x in d[k] if x['name'].startswith('iPhone')]
+              if phones:
+                  print(phones[0]['udid']); break
+          ")
+          if [ -z "$UDID" ]; then
+            echo "::warning::No iPhone simulator on this runner, so the unit tests did not run."
+            exit 0
+          fi
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build-tests \
+            CODE_SIGNING_ALLOWED=NO test 2>&1 | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          cat test.log >> build.log
+          grep -q "TEST SUCCEEDED" test.log
 
       - name: Publish failure log
         if: failure() && github.event_name != 'pull_request'
