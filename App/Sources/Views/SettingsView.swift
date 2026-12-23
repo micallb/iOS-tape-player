@@ -6,134 +6,67 @@ struct SettingsView: View {
     @Environment(DeckController.self) var deck
     @Environment(MotionLight.self) var light
 
+    // Settings as a control center: the room and the player as pictures at the top, then
+    // six pages by intention, each one tap away. Every preference that was here is on
+    // one of them, under the same stored key; the live effects (sound, light, the deck)
+    // stay here on the root, which lives as long as Settings is open.
     var body: some View {
-        @Bindable var s = settings
         NavigationStack {
             Form {
                 Section {
-                    Picker("Layout", selection: $s.layoutMode) {
-                        ForEach(LayoutMode.allCases) { Text($0.name).tag($0) }
-                    }
-                    Toggle("Fold to play", isOn: $s.foldToPlay)
-                    Toggle("Unfold to pause", isOn: $s.unfoldToPause)
-                    Picker("Crate buttons when closed", selection: $s.crateControls) {
-                        ForEach(CrateControls.allCases) { Text($0.name).tag($0) }
-                    }
-                } header: {
-                    Text("iPhone Duo")
-                } footer: {
-                    Text("Open, Spindle is a studio deck with your shelf beside it and everything playable right there. Closed, the cover screen becomes a pocket player. \"Fold to play\" starts the tape when you shut the phone, if you like that ritual — it's never required. Closed, your tapes' buttons can sit down the side of the screen beside the camera, leaving the crate more room, or along the top.")
-                }
-
-                Section {
-                    NavigationLink {
-                        PlayerPicker(onPick: { dismiss() })
-                    } label: {
-                        HStack(spacing: 12) {
-                            PlayerSwatch(model: settings.player).frame(width: 54, height: 40)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(settings.player.name)
-                                Text("\(String(settings.player.year)) · \(settings.player.family.single)")
-                                    .font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: ChromeSpace.m) {
+                        NavigationLink {
+                            RoomPicker()
+                        } label: {
+                            SettingsTile(kind: "Your room", value: settings.activeEnvironment.name) {
+                                if let img = RoomThumb.image(settings.activeEnvironment) {
+                                    Image(uiImage: img).resizable().scaledToFill()
+                                } else {
+                                    settings.activeEnvironment.surface.base
+                                }
+                            }
+                        }
+                        NavigationLink {
+                            PlayerPicker(onPick: { dismiss() })
+                        } label: {
+                            SettingsTile(kind: "Your player", value: "\(settings.player.name) · \(String(settings.player.year))") {
+                                ZStack {
+                                    Color.black.opacity(0.25)
+                                    PlayerSwatch(model: settings.player).padding(ChromeSpace.s)
+                                }
                             }
                         }
                     }
-                } header: {
-                    Text("Player")
+                    .buttonStyle(.plain)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 }
 
                 Section {
-                    NavigationLink {
-                        RoomPicker()
-                    } label: {
-                        LabeledContent("Room", value: settings.activeEnvironment.name)
+                    NavigationLink { listeningSpace } label: {
+                        SettingsNavRow(symbol: ChromeSymbol.listeningSpace, title: "Your listening space",
+                                       summary: "\(settings.crateStyle.name) crate · \(settings.playerStyle.name) player")
                     }
-                    Picker("Tape crate", selection: $s.crateStyle) {
-                        ForEach(CrateStyle.allCases) { Text($0.name).tag($0) }
+                    NavigationLink { display } label: {
+                        SettingsNavRow(symbol: ChromeSymbol.display, title: "Display & controls",
+                                       summary: "Now playing \(settings.nowPlayingRibbon.name.lowercased()) · \(settings.layoutMode == .auto ? "follows the fold" : settings.layoutMode.name.lowercased())")
                     }
-                    Picker("Player", selection: $s.playerStyle) {
-                        ForEach(PlayerStyle.allCases) { Text($0.name).tag($0) }
+                    NavigationLink { playback } label: {
+                        SettingsNavRow(symbol: ChromeSymbol.playback, title: "Playback & sound",
+                                       summary: "Volume \(Int((settings.volume * 100).rounded()))% · auto reverse \(settings.autoReverse == .off ? "off" : "on")")
                     }
-                } header: {
-                    Text("Look")
-                } footer: {
-                    Text("The room is the table, light and crate wood around the player, and how a new mixtape is dressed; tapes you've made keep their look. Top-down looks into the crate from above, spines up, mostly flat. 3D gives solid cases to flick through and a solid machine to turn round, zoom into and press. Players without a photographed face are always 2D.")
-                }
-
-                Section {
-                    Toggle("Side keys in a drawer", isOn: $s.keysInDrawer)
-                    Toggle("Now playing in the side drawer", isOn: $s.nowPlayingInDrawer)
-                    if s.nowPlayingInDrawer {
-                        Picker("Now playing bar", selection: $s.nowPlayingRibbon) {
-                            ForEach(RibbonSize.allCases) { Text($0.name).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
+                    NavigationLink { music } label: {
+                        SettingsNavRow(symbol: ChromeSymbol.music, title: "Music & library",
+                                       summary: "Apple Music, versions, backups")
                     }
-                    Toggle("Drag the now playing bar to scrub", isOn: $s.scrubNowPlaying)
-                } header: {
-                    Text("2D player")
-                } footer: {
-                    Text("Drawers give the machine the whole screen. Swipe in from the right edge, or tap the grip there, for the keys and the Now Playing button; the button slides the bar out beside them. Tap the machine, or slide the bar back, to put it away. When a machine's keys sit below it instead, the bar goes under them. Expanded shows the album art and the song's waveform to drag through.")
-                }
-
-                MusicAccessSection()
-
-                Section {
-                    Picker("Versions", selection: $s.versions) {
-                        ForEach(VersionPreference.allCases) { Text($0.name).tag($0) }
+                    NavigationLink { StudioSettingsView() } label: {
+                        SettingsNavRow(symbol: ChromeSymbol.studio, title: "Spindle Studio", summary: studioStatus)
                     }
-                } header: {
-                    Text("Recording from Apple Music")
-                } footer: {
-                    Text("When an album or song comes in both an explicit and a clean edition, search shows the one you prefer. \"Show both\" lists each, marked E or CLEAN, so you can choose every time.")
-                }
-
-                Section {
-                    AppIconPicker()
-                } header: {
-                    Text("App icon")
-                }
-
-                Section("Deck") {
-                    Picker("Auto reverse", selection: $s.autoReverse) {
-                        ForEach(AutoReverseMode.allCases) { Text($0.name).tag($0) }
+                    NavigationLink { about } label: {
+                        SettingsNavRow(symbol: ChromeSymbol.about, title: "About & support",
+                                       summary: "Version \(version)")
                     }
-                    labeled("Tape volume", value: $s.volume)
-                    labeled("Mechanical sounds", value: $s.mechanicalSounds)
-                    NavigationLink {
-                        SoundEffectsSettings()
-                    } label: {
-                        LabeledContent("Sound effects", value: settings.mutedSounds.isEmpty ? "All on" : "\(SoundFX.catalogue.count - settings.mutedSounds.count) of \(SoundFX.catalogue.count) on")
-                    }
-                    Toggle("Key sounds suit the player", isOn: $s.soundsFollowPlayer)
-                    Toggle("Haptics", isOn: $s.haptics)
-                    Toggle("Light follows tilt", isOn: $s.motionLighting)
-                    Toggle("Keep screen on while playing", isOn: $s.keepAwake)
                 }
-
-                Section {
-                    Toggle("Pocket mode", isOn: $s.pocketMode)
-                } header: {
-                    Text("Lock Screen")
-                } footer: {
-                    Text("The song playing and its play, pause and skip controls are on the Lock Screen and in the Dynamic Island, as for any music app. Pocket mode keeps the phone from locking while a tape plays: after 20 seconds it fades to black, and a tap brings the player right back. It uses more battery.")
-                }
-
-                Section {
-                    labeled("Tape hiss & motor hum", value: $s.hiss)
-                    labeled("Wow & flutter", value: $s.wowFlutter)
-                    Toggle("Tape EQ (formulation colour)", isOn: $s.tapeEQ)
-                } header: {
-                    Text("Tape character")
-                } footer: {
-                    Text("Applied to imported audio files. Songs from the music library are played by iOS itself, so they sound clean.")
-                }
-
-                StudioSettingsSection()
-
-                BackupSection()
-
-                TipJarSection()
 
                 #if SPINDLE_STUDIO_PHONE_TEST
                 Section {
@@ -149,10 +82,6 @@ struct SettingsView: View {
                     Text("Only in the Studio phone-test build: switch Studio access without a purchase, or swap your tapes for the demo tapes (19 mixtapes, no copyrighted songs).")
                 }
                 #endif
-
-                Section("About") {
-                    LabeledContent("Version", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
-                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -160,6 +89,7 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        .tint(ChromeAccent())
         .onChange(of: settings.motionLighting) { _, on in if on { light.start() } else { light.stop() } }
         .onDisappear {
             settings.save()
@@ -176,11 +106,183 @@ struct SettingsView: View {
         .onChange(of: settings.playerID) { _, _ in deck.applySettings() }
     }
 
-    private func labeled(_ title: String, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-            Slider(value: value, in: 0...1)
+    private var version: String {
+        "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))"
+    }
+
+    private var studioStatus: String {
+        switch Studio.shared.access {
+        case .unknown: "Checking…"
+        case .free: "Not unlocked"
+        case .unlocked: "Unlocked"
+        case .pending: "Pending"
         }
+    }
+
+    // MARK: Pages
+
+    /// The room, the player and how they're shown; the crate's finish and the light; the icon.
+    private var listeningSpace: some View {
+        @Bindable var s = settings
+        return Form {
+            Section {
+                NavigationLink { RoomPicker() } label: {
+                    LabeledContent("Room", value: settings.activeEnvironment.name)
+                }
+                NavigationLink { PlayerPicker(onPick: { dismiss() }) } label: {
+                    LabeledContent("Player", value: settings.player.name)
+                }
+                if settings.environment.appearance != nil {
+                    Toggle("Match room appearance", isOn: $s.matchRoomAppearance)
+                }
+            } footer: {
+                Text("The room is the table, light and crate wood around the player, and how a new mixtape is dressed. Tapes you've made keep their look.")
+            }
+            Section {
+                Picker("Tape crate", selection: $s.crateStyle) {
+                    ForEach(CrateStyle.allCases) { Text($0.name).tag($0) }
+                }
+                Picker("Player", selection: $s.playerStyle) {
+                    ForEach(PlayerStyle.allCases) { Text($0.name).tag($0) }
+                }
+            } header: {
+                Text("Shown as")
+            } footer: {
+                Text("Top-down looks into the crate from above. 3D gives solid cases to flick through and a solid machine to turn, zoom into and press.")
+            }
+            Section("Crate and light") {
+                NavigationLink { CrateMaterialPicker() } label: {
+                    LabeledContent("Crate material", value: StudioLook.shared.crate.name)
+                }
+                NavigationLink { StudioLightingView() } label: {
+                    Text("Studio lighting")
+                }
+            }
+            Section("App icon") {
+                AppIconPicker()
+            }
+        }
+        .navigationTitle("Your listening space")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// How the screens are laid out and what the now playing bar does.
+    private var display: some View {
+        @Bindable var s = settings
+        return Form {
+            Section {
+                Picker("Size", selection: $s.nowPlayingRibbon) {
+                    ForEach(RibbonSize.allCases) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Toggle("In the side drawer", isOn: $s.nowPlayingInDrawer)
+                Toggle("Drag the bar to scrub", isOn: $s.scrubNowPlaying)
+            } header: {
+                Text("Now playing")
+            } footer: {
+                Text("Expanded shows the album art and the song's waveform to drag through, whenever the bar slides out. In the drawer, the bar waits at the edge until you open it; otherwise it sits under the machine.")
+            }
+            Section {
+                Toggle("Side keys in a drawer", isOn: $s.keysInDrawer)
+            } header: {
+                Text("2D player")
+            } footer: {
+                Text("Drawers give the machine the whole screen. Swipe in from the right edge, or tap the grip, for the keys.")
+            }
+            Section {
+                Picker("Layout", selection: $s.layoutMode) {
+                    ForEach(LayoutMode.allCases) { Text($0.name).tag($0) }
+                }
+                Toggle("Fold to play", isOn: $s.foldToPlay)
+                Toggle("Unfold to pause", isOn: $s.unfoldToPause)
+                Picker("Crate buttons when closed", selection: $s.crateControls) {
+                    ForEach(CrateControls.allCases) { Text($0.name).tag($0) }
+                }
+            } header: {
+                Text("iPhone Duo")
+            } footer: {
+                Text("Open, Spindle is a studio deck with your shelf beside it. Closed, the cover screen is a pocket player. Fold to play starts the tape when you shut the phone; it's never required.")
+            }
+            Section {
+                Toggle("Light follows tilt", isOn: $s.motionLighting)
+            }
+        }
+        .navigationTitle("Display & controls")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The deck's sound, its own noises and character, and the screen while it plays.
+    private var playback: some View {
+        @Bindable var s = settings
+        return Form {
+            Section("Deck") {
+                PercentSlider(title: "Tape volume", value: $s.volume)
+                Picker("Auto reverse", selection: $s.autoReverse) {
+                    ForEach(AutoReverseMode.allCases) { Text($0.name).tag($0) }
+                }
+            }
+            Section("Mechanical sounds") {
+                PercentSlider(title: "Level", value: $s.mechanicalSounds)
+                NavigationLink {
+                    SoundEffectsSettings()
+                } label: {
+                    LabeledContent("Sound effects", value: settings.mutedSounds.isEmpty ? "All on" : "\(SoundFX.catalogue.count - settings.mutedSounds.count) of \(SoundFX.catalogue.count) on")
+                }
+                Toggle("Key sounds suit the player", isOn: $s.soundsFollowPlayer)
+                Toggle("Haptics", isOn: $s.haptics)
+            }
+            Section {
+                PercentSlider(title: "Tape hiss & motor hum", value: $s.hiss)
+                PercentSlider(title: "Wow & flutter", value: $s.wowFlutter)
+                Toggle("Tape EQ (formulation colour)", isOn: $s.tapeEQ)
+            } header: {
+                Text("Tape character")
+            } footer: {
+                Text("Applied to imported audio files. Songs from the music library are played by iOS itself, so they sound clean.")
+            }
+            Section {
+                Toggle("Keep screen on while playing", isOn: $s.keepAwake)
+                Toggle("Pocket mode", isOn: $s.pocketMode)
+            } header: {
+                Text("Screen and Lock Screen")
+            } footer: {
+                Text("The song and its controls are always on the Lock Screen and in the Dynamic Island. Pocket mode keeps the phone from locking while a tape plays: after 20 seconds it fades to black, and a tap brings the player back. It uses more battery.")
+            }
+        }
+        .navigationTitle("Playback & sound")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Apple Music, which edition to record, and backups of everything.
+    private var music: some View {
+        @Bindable var s = settings
+        return Form {
+            MusicAccessSection()
+            Section {
+                Picker("Versions", selection: $s.versions) {
+                    ForEach(VersionPreference.allCases) { Text($0.name).tag($0) }
+                }
+            } header: {
+                Text("Recording from Apple Music")
+            } footer: {
+                Text("When an album or song comes both explicit and clean, search shows the one you prefer. \"Show both\" lists each, marked E or CLEAN.")
+            }
+            BackupSection()
+        }
+        .navigationTitle("Music & library")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The version, and the tip jar.
+    private var about: some View {
+        Form {
+            Section {
+                LabeledContent("Version", value: version)
+            }
+            TipJarSection()
+        }
+        .navigationTitle("About & support")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

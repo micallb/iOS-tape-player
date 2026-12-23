@@ -130,7 +130,7 @@ final class AppSettings {
     /// Drag across the now playing bar to wind through the song.
     var scrubNowPlaying = true
     /// How tall the now playing bar is when it slides out of the side drawer.
-    var nowPlayingRibbon: RibbonSize = .compact
+    var nowPlayingRibbon: RibbonSize = .expanded
 
     private let d = UserDefaults.standard
 
