@@ -577,13 +577,17 @@ struct TapeMenu: View {
     let actions: TapeActions
     @Environment(TapeLibrary.self) private var library
     @Environment(DeckController.self) private var deck
+    // One order everywhere: play or load, edit, contents, the tape's own extras, export,
+    // and delete last (it asks first).
     var body: some View {
+        Button { actions.load(tape, true) } label: { Label(actions.isLoaded(tape) ? "Play" : "Load & play", systemImage: "play.fill") }
         if actions.isLoaded(tape) {
             Button { actions.unload(tape) } label: { Label("Take out of the deck", systemImage: "eject") }
         } else {
             Button { actions.load(tape, false) } label: { Label("Put in the deck", systemImage: "square.and.arrow.down") }
         }
-        Button { actions.load(tape, true) } label: { Label(actions.isLoaded(tape) ? "Play" : "Load & play", systemImage: "play.fill") }
+        Button { actions.edit(tape) } label: { Label("Edit tape", systemImage: "pencil") }
+        Button { actions.liner(tape) } label: { Label("Liner notes", systemImage: "doc.richtext") }
         if tape.podcast != nil {
             Button { actions.moreEpisodes(tape) } label: { Label("More episodes of this show", systemImage: "dot.radiowaves.up.forward") }
         }
@@ -597,11 +601,9 @@ struct TapeMenu: View {
                 Label("Download in Apple Music", systemImage: "arrow.down.circle")
             }
         }
-        Button { actions.liner(tape) } label: { Label("Liner notes", systemImage: "doc.richtext") }
         Button { actions.imagine(tape) } label: {
             Label(tape.original?.imagined == true ? "Imagine the original again" : "Imagine the original", systemImage: "wand.and.stars")
         }
-        Button { actions.edit(tape) } label: { Label("Edit label & sides", systemImage: "pencil") }
         Menu {
             // Spindle Studio: each offers Studio first while it isn't unlocked.
             ForEach([StudioExportKind.jcardPDF, .artwork, .loopVideo]) { kind in

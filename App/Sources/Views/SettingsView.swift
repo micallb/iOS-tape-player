@@ -300,8 +300,10 @@ struct SoundEffectsSettings: View {
                             deck.fx.preview(item.id)
                         } label: {
                             Image(systemName: "speaker.wave.2.fill")
-                                .frame(width: 30, height: 30)
+                                .frame(width: 32, height: 32)
                                 .background(Circle().fill(.tint.opacity(0.12)))
+                                .frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Listen to \(item.name)")

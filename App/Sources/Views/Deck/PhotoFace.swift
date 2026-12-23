@@ -465,6 +465,9 @@ private struct RoundIcon: View {
                 .frame(width: 38, height: 38)
                 .background(Circle().fill(surface.chip))
                 .overlay(Circle().strokeBorder(surface.chipEdge))
+                // The circle stays 38 points and the header keeps its height; the place to
+                // tap reaches out to the full 44.
+                .contentShape(Rectangle().inset(by: -3))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
