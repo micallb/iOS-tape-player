@@ -35,7 +35,10 @@ struct EditorLayout: Equatable {
             let canvas = max(minimumColumn, min(size.width - minimumColumn - 20, size.width * 0.58))
             return EditorLayout(wide: true, canvas: canvas)
         }
-        let share: CGFloat = largeCanvas ? 0.64 : (largeText ? 0.34 : 0.42)
+        // The open Duo held upright gives the canvas half the height; the small cover
+        // screen about two fifths; large text leaves the controls more room.
+        let upright = size.width >= 560
+        let share: CGFloat = largeCanvas ? 0.64 : (largeText ? 0.34 : (upright ? 0.5 : 0.42))
         return EditorLayout(wide: false, canvas: max(200, size.height * share))
     }
 }

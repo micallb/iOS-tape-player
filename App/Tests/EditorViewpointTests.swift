@@ -93,6 +93,12 @@ final class EditorViewpointTests: XCTestCase {
         XCTAssertGreaterThan(large.canvas, fit.canvas)
     }
 
+    func testTheOpenDuoUprightGivesTheCanvasHalf() {
+        let fit = EditorLayout.fit(CGSize(width: 700, height: 1000), largeCanvas: false, largeText: false)
+        XCTAssertFalse(fit.wide)
+        XCTAssertEqual(fit.canvas / 1000, 0.5, accuracy: 0.01)
+    }
+
     func testLargeTextStacksEvenWhenWide() {
         let fit = EditorLayout.fit(CGSize(width: 1000, height: 700), largeCanvas: false, largeText: true)
         XCTAssertFalse(fit.wide)

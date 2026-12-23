@@ -93,7 +93,11 @@ struct TapeCanvas: View {
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { geo in
+                // The object at about four fifths of the canvas, never clipped by it; the
+                // J-card's inside and back use the whole canvas to stay readable.
+                let k: CGFloat = view == .inside || view == .back ? 1 : 0.86
                 stage
+                    .frame(width: geo.size.width * k, height: geo.size.height * k)
                     .frame(width: geo.size.width, height: geo.size.height)
                     .scaleEffect(inspectable ? zoom : 1)
                     .offset(inspectable ? pan : .zero)

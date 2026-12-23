@@ -27,7 +27,9 @@ def check(ok, what):
 
 settings_model = read("App/Sources/Model/AppSettings.swift")
 settings_view = read("App/Sources/Views/SettingsView.swift")
-editor = read("App/Sources/Views/Editor/TapeEditor.swift")
+# The designer is split into its shell and one inspector file per workspace.
+editor = "\n".join(read(f"App/Sources/Views/Editor/{name}.swift") for name in
+                   ["TapeEditor", "TapeEditor+Cassette", "TapeEditor+Packaging", "TapeEditor+Contents"])
 workbench = read("App/Sources/Views/Editor/TapeWorkbench.swift")
 design = read("App/Sources/Views/Support/DesignSystem.swift")
 
@@ -66,12 +68,12 @@ covered = set()
 for a, b, body in groups:
     covered |= set(re.findall(r"\.(\w+)", body))
 check(covered >= {"label", "shell", "packaging", "details", "sound"}, f"Editor groups without a workspace: { {'label','shell','packaging','details','sound'} - covered }")
-check("private var designsSheet" in editor and "Form { presetsGroup }" in editor, "Saved looks (Designs) lost their sheet")
+check("var designsSheet" in editor and "Form { presetsGroup }" in editor, "Saved looks (Designs) lost their sheet")
 check(".id(part)" not in editor and ".id(draft)" not in editor, "The designer remounts its preview on edits")
 check("func show(" not in editor and "previewPart" not in editor, "The canvas still follows edits by itself")
 assignments = re.findall(r"canvasView = ([^\n]+)", editor)
 check(all(a.strip() in ("EditorViewpoint.start(of: w)", "EditorViewpoint.view(canvasView, keptIn: workspace)", "face") for a in assignments)
-      and re.search(r"private func showFace\(_ face: LookPart\) \{\n        canvasView = face", editor)
+      and re.search(r"func showFace\(_ face: LookPart\) \{\n        canvasView = face", editor)
       and editor.count("showFace(") == 2,
       f"The canvas view is changed somewhere other than an explicit pick: {assignments}")
 check('Button("Discard changes", role: .destructive)' in editor and "if draft != opened" in editor,
@@ -131,6 +133,16 @@ for rel in ["App/Sources/Views/BackupViews.swift", "App/Sources/Studio/StudioExp
     check("StatusRow(state:" in read(rel), f"{rel} doesn't report its state in place")
 check("guard recording[ep.id] == nil, recorded(ep) == nil" in pods, "An episode can be recorded twice")
 check("within: inner.height" in read("App/Sources/Views/Deck/PhotoFace.swift"), "The expanded bar ignores the space it has")
+
+# The inspector, one module per workspace; essentials first, the rest one tap away.
+for name, marker in [("TapeEditor+Cassette", "var labelGroup"), ("TapeEditor+Cassette", "var shellGroup"),
+                     ("TapeEditor+Packaging", "var packagingGroup"), ("TapeEditor+Contents", "var detailsGroup"),
+                     ("TapeEditor+Contents", "var soundGroup")]:
+    check(marker in read(f"App/Sources/Views/Editor/{name}.swift"), f"{marker} isn't in {name}.swift")
+check('DisclosureGroup("Paper, colours and side words"' in editor and 'DisclosureGroup("Hubs, tape, window and screws"' in editor,
+      "The label and shell no longer keep their finer controls one tap away")
+for named in ["Palette", "Readable lettering", "Soft backing", "Copy side B's label"]:
+    check(f'step("{named}' in editor, f"{named} isn't one named undo step")
 
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")

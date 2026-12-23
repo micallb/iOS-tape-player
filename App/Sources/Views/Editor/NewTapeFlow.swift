@@ -427,6 +427,8 @@ struct AppleMusicSearch: View {
     @State private var opening: Int?
     @State private var problem: String?
     @State private var canStream: Bool?
+    /// Try again after an offline search.
+    @State private var attempt = 0
 
     var body: some View {
         List {
@@ -438,7 +440,7 @@ struct AppleMusicSearch: View {
                 }
             }
             if let problem {
-                Section { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+                Section { StatusRow(state: .problem(problem)) }
             }
             if !results.artists.isEmpty {
                 Section {
@@ -486,7 +488,12 @@ struct AppleMusicSearch: View {
         .overlay {
             if results.isEmpty {
                 if searching {
-                    ProgressView()
+                    StatusRow(state: .working("Searching Apple Music…")).padding(ChromeSpace.xl)
+                } else if !searched.isEmpty, !Availability.shared.online {
+                    // Not "no results": the search couldn't reach Apple Music at all.
+                    StatusRow(state: .problem("You're offline", remedy: "Searching Apple Music needs a connection."),
+                              retry: { attempt += 1 })
+                        .padding(ChromeSpace.xl)
                 } else if !searched.isEmpty {
                     ContentUnavailableView.search(text: searched)
                 } else {
@@ -498,7 +505,7 @@ struct AppleMusicSearch: View {
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
         .autocorrectionDisabled()
         .navigationTitle("Apple Music")
-        .task(id: "\(query)|\(scope.rawValue)|\(settings.versions.rawValue)") {
+        .task(id: "\(query)|\(scope.rawValue)|\(settings.versions.rawValue)|\(attempt)") {
             let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !q.isEmpty else {
                 results = AppleMusicCatalog.Results(); searched = ""; searching = false
