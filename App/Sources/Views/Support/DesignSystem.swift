@@ -124,6 +124,19 @@ struct ChromeAccent: ShapeStyle {
     }
 }
 
+/// The accent for software controls on the tabletop (the crate's rail, its tabs, its
+/// buttons): the room's pale sage where a room look is on, otherwise the warm tabletop
+/// orange the crate has always used, now one token instead of a colour per button.
+struct TableAccent: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.roomAppearance?.onDarkSage ?? Color(red: 1, green: 0.58, blue: 0.0)
+    }
+}
+
+extension ShapeStyle where Self == TableAccent {
+    static var tableAccent: TableAccent { TableAccent() }
+}
+
 extension ShapeStyle where Self == ChromeAccent {
     static func chromeAccent(onDark: Bool = true) -> ChromeAccent { ChromeAccent(onDark: onDark) }
 }

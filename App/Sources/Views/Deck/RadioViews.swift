@@ -104,7 +104,8 @@ struct FunctionSwitch: View {
                 .foregroundStyle(.white.opacity(on ? 0.85 : 0.35))
         }
         .frame(width: 34, height: 34)
-        .contentShape(Rectangle())
+        // The switch stays its size; the place to tap reaches the full 44.
+        .contentShape(Rectangle().inset(by: -5))
         .onTapGesture { deck.setFunction(radio: !on) }
         .gesture(DragGesture(minimumDistance: 6).onEnded { g in
             if abs(g.translation.height) > 6 { deck.setFunction(radio: g.translation.height > 0) }

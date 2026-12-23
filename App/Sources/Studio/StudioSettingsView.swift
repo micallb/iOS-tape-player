@@ -37,7 +37,8 @@ struct StudioSettingsSection: View {
 
 struct StudioSettingsView: View {
     @State private var studio = Studio.shared
-    @State private var message: String?
+    /// How Restore Purchases went, shown in place.
+    @State private var restored: StatusRow.Status?
 
     var body: some View {
         Form {
@@ -56,16 +57,25 @@ struct StudioSettingsView: View {
                         Label("See Spindle Studio", systemImage: "sparkles")
                     }
                 }
-                Button("Restore Purchases") {
+                Button {
+                    restored = nil
                     Task { @MainActor in
                         switch await studio.restore() {
-                        case .restored: message = "Spindle Studio is restored."
-                        case .nothingToRestore: message = "There's no Spindle Studio purchase to restore for this Apple Account."
-                        case .failed(let why): message = why
+                        case .restored: restored = .done("Spindle Studio is restored.")
+                        case .nothingToRestore: restored = .info("There's no Spindle Studio purchase to restore for this Apple Account.")
+                        case .failed(let why): restored = .problem("Couldn't restore", remedy: why)
                         }
                     }
+                } label: {
+                    Label("Restore Purchases", systemImage: ChromeSymbol.retry)
+                        .frame(minHeight: ChromeMetrics.hit)
                 }
                 .disabled(studio.busy)
+                if studio.busy {
+                    StatusRow(state: .working("Checking with the App Store…"))
+                } else if let restored {
+                    StatusRow(state: restored)
+                }
             } footer: {
                 Text("A one-time purchase, kept for good. Restore Purchases brings it to a new iPhone or back after a reinstall. Tips are separate and never unlock Studio.")
             }
@@ -73,7 +83,7 @@ struct StudioSettingsView: View {
             Section("Included") {
                 ForEach(StudioFeatureGroup.allCases) { g in
                     HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: g.symbol).frame(width: 26).foregroundStyle(.tint)
+                        Image(systemName: g.symbol).frame(width: 28).foregroundStyle(.chromeAccent()).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(g.title)
                             Text(g.detail).font(.caption).foregroundStyle(.secondary)
@@ -83,18 +93,17 @@ struct StudioSettingsView: View {
             }
 
             Section {
-                NavigationLink("Listening journal") {
+                NavigationLink {
                     ListeningJournalView()
+                } label: {
+                    SettingsNavRow(symbol: "book.closed", title: "Listening journal", summary: "Time spent with each tape")
                 }
             } footer: {
-                Text("Rooms, lighting and crates are in Settings › Look; cassettes in each tape's editor; players in Settings › Player; exports in a tape's menu on the shelf.")
+                Text("Rooms, players, lighting and crates are in Settings › Your listening space; cassettes and saved Designs in each tape's editor; exports in a tape's menu on the shelf.")
             }
         }
         .navigationTitle("Spindle Studio")
         .navigationBarTitleDisplayMode(.inline)
         .task { await studio.refresh() }
-        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("OK", role: .cancel) {}
-        }
     }
 }

@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(AppSettings.self) var settings
     @Environment(DeckController.self) var deck
     @Environment(MotionLight.self) var light
+    @State private var search = ""
 
     // Settings as a control center: the room and the player as pictures at the top, then
     // six pages by intention, each one tap away. Every preference that was here is on
@@ -43,7 +44,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    ForEach(SettingsRoute.allCases) { route in
+                    ForEach(shownRoutes) { route in
                         NavigationLink { page(route) } label: {
                             SettingsNavRow(symbol: route.symbol, title: route.title, summary: summary(route))
                         }
@@ -67,6 +68,8 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            // Optional: find a page by what it holds, old names included.
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search settings")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
@@ -86,6 +89,15 @@ struct SettingsView: View {
         .onChange(of: settings.haptics) { _, _ in deck.applySettings() }
         .onChange(of: settings.pocketMode) { _, _ in deck.applySettings() }
         .onChange(of: settings.playerID) { _, _ in deck.applySettings() }
+    }
+
+    /// The pages, or those matching the search by name, an old name or what's on them.
+    private var shownRoutes: [SettingsRoute] {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return SettingsRoute.allCases }
+        return SettingsRoute.allCases.filter { r in
+            ([r.title, summary(r)] + r.formerNames + r.searchTerms).contains { $0.lowercased().contains(q) }
+        }
     }
 
     /// Each page, by its route.
@@ -186,7 +198,7 @@ struct SettingsView: View {
             } header: {
                 Text("Now playing")
             } footer: {
-                Text("Expanded shows the album art and the song's waveform to drag through, whenever the bar slides out. In the drawer, the bar waits at the edge until you open it; otherwise it sits under the machine.")
+                Text("Expanded shows the album art and the song's waveform to drag through whenever the bar is in the drawer: it waits at the edge until you open it, and opening it is always up to you. Out of the drawer the bar sits under the machine at its compact size, and the 3D player keeps its own compact bar.")
             }
             Section {
                 Toggle("Side keys in a drawer", isOn: $s.keysInDrawer)

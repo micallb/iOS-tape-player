@@ -171,7 +171,8 @@ private struct SkipButton: View {
             .background(Circle().fill(Color.white.opacity(pressed ? 0.24 : 0.1)))
             .overlay(Circle().strokeBorder(Color.white.opacity(0.14)))
             .scaleEffect(pressed ? 0.9 : 1)
-            .contentShape(Circle())
+            // The key stays 30 points; the place to press reaches the full 44.
+            .contentShape(Circle().inset(by: -7))
             .onPress(down: {
                 guard !pressed else { return }
                 pressed = true

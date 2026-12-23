@@ -244,6 +244,9 @@ struct PodcastShowView: View {
     }
 
     private func record(_ ep: Podcasts.Episode) {
+        // One recording per episode: a second tap while it records, or once it's on a
+        // tape, does nothing.
+        guard recording[ep.id] == nil, recorded(ep) == nil else { return }
         failed.remove(ep.id)
         recording[ep.id] = 0
         deck.fx.play(.keyDown)

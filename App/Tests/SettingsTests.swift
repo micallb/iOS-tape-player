@@ -32,6 +32,14 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(AppSettings(defaults: defaults).nowPlayingRibbon, .expanded)
     }
 
+    func testARestoreWithoutTheSettingReadsExpanded() {
+        let s = AppSettings(defaults: defaults)
+        s.nowPlayingRibbon = .compact
+        defaults.removeObject(forKey: "nowPlayingRibbon")
+        s.reload()
+        XCTAssertEqual(s.nowPlayingRibbon, .expanded)
+    }
+
     func testChoicesSurviveSaveAndReload() {
         let s = AppSettings(defaults: defaults)
         s.nowPlayingRibbon = .compact
@@ -78,5 +86,16 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(onPages.count, Set(onPages).count, "A preference is on two pages")
         let appKeys = saved.subtracting(SettingsRoute.bookkeeping)
         XCTAssertEqual(appKeys.subtracting(onPages), [], "Preferences with no page")
+    }
+}
+
+/// The expanded bar's height follows the space it has, within what its layout needs.
+final class NowPlayingHeightTests: XCTestCase {
+    func testExpandedHeightFollowsTheSpace() {
+        XCTAssertEqual(FaceMetrics.stripHeight(expanded: true), 150)
+        XCTAssertEqual(FaceMetrics.stripHeight(expanded: true, within: 2000), 150)
+        XCTAssertEqual(FaceMetrics.stripHeight(expanded: true, within: 300), 120)
+        XCTAssertEqual(FaceMetrics.stripHeight(expanded: true, within: 600), 132, accuracy: 0.5)
+        XCTAssertEqual(FaceMetrics.stripHeight(expanded: false, within: 600), FaceMetrics.strip)
     }
 }

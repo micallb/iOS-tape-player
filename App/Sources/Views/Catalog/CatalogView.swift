@@ -178,6 +178,8 @@ struct CatalogView: View {
                 Group {
                     if shelf == .podcasts && filtered.isEmpty && query.isEmpty {
                         emptyPodcasts
+                    } else if filtered.isEmpty && !query.isEmpty {
+                        noResults
                     } else {
                         switch mode {
                         case .rack, .cases:
@@ -362,7 +364,7 @@ struct CatalogView: View {
                             .font(room?.windowText(11.5, bold: true) ?? .system(size: 11, weight: .heavy, design: .monospaced))
                             .tracking(room == nil ? 2 : 1.4)
                             .foregroundStyle(.tableInk(s == shelf ? 0.9 : (room == nil ? 0.4 : 0.6)))
-                        Capsule().fill(s == shelf ? (room?.onDarkSage ?? Color.orange) : .clear).frame(width: 26, height: 2.5)
+                        Capsule().fill(s == shelf ? AnyShapeStyle(TableAccent()) : AnyShapeStyle(Color.clear)).frame(width: 26, height: 2.5)
                     }
                 }
                 .buttonStyle(.plain)
@@ -374,6 +376,23 @@ struct CatalogView: View {
         .accessibilityLabel("Crates")
     }
 
+    /// A search that found nothing: say so, and offer the way back, without a new-tape card.
+    private var noResults: some View {
+        VStack(spacing: ChromeSpace.m) {
+            Image(systemName: "magnifyingglass").font(.system(size: 34, weight: .light)).accessibilityHidden(true)
+            Text("No tapes or songs match \u{201C}\(query)\u{201D}").font(.headline).multilineTextAlignment(.center)
+            Text("Try a title, an artist or a song name.").font(.subheadline)
+            Button("Clear the search") { query = "" }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(TableAccent())
+                .frame(minHeight: ChromeMetrics.hit)
+        }
+        .foregroundStyle(.tableInk(0.7))
+        .padding(ChromeSpace.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+    }
+
     private var emptyPodcasts: some View {
         VStack(spacing: 12) {
             Image(systemName: "dot.radiowaves.up.forward").font(.system(size: 38, weight: .light))
@@ -382,7 +401,8 @@ struct CatalogView: View {
                 .font(.subheadline).multilineTextAlignment(.center)
             Button { showPodcasts = true } label: { Label("Find a podcast", systemImage: "magnifyingglass") }
                 .buttonStyle(.borderedProminent)
-                .tint(.orange)
+                .tint(TableAccent())
+                .frame(minHeight: ChromeMetrics.hit)
             PodcastLinkPaste()
         }
         .foregroundStyle(.tableInk(0.7))
@@ -425,7 +445,12 @@ struct CatalogView: View {
                 .foregroundStyle(.tableInk())
                 .focused($searchFocused)
             if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tableInk(0.5)) }
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.tableInk(0.5))
+                        .frame(minWidth: 30, minHeight: 38)
+                        .contentShape(Rectangle().inset(by: -3))
+                }
+                .accessibilityLabel("Clear the search")
             }
         }
         .padding(.horizontal, 12)
@@ -445,7 +470,8 @@ struct CatalogView: View {
                 withAnimation(.easeOut(duration: 0.2)) { searching = false }
             }
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.orange)
+            .foregroundStyle(TableAccent())
+            .frame(minHeight: ChromeMetrics.hit)
         }
         .padding(.horizontal, 16)
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -468,7 +494,9 @@ struct CatalogView: View {
                 .frame(width: 38, height: 38)
                 .background(RoundedRectangle(cornerRadius: 12).fill(sort == .shelf && !sortReversed ? surface.chip : Color.black.opacity(0.7)))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(surface.chipEdge))
-                .foregroundStyle(sort == .shelf && !sortReversed ? AnyShapeStyle(.tableInk(0.9)) : AnyShapeStyle(Color.orange))
+                .foregroundStyle(sort == .shelf && !sortReversed ? AnyShapeStyle(.tableInk(0.9)) : AnyShapeStyle(TableAccent()))
+                // The key stays 38 points; the place to tap reaches the full 44.
+                .contentShape(Rectangle().inset(by: -3))
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -483,6 +511,7 @@ struct CatalogView: View {
                 .background(RoundedRectangle(cornerRadius: 12).fill(surface.chip))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(surface.chipEdge))
                 .foregroundStyle(.tableInk(0.9))
+                .contentShape(Rectangle().inset(by: -3))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(shelf == .podcasts ? "Record a podcast" : "Record a new tape")
@@ -527,8 +556,9 @@ struct CatalogView: View {
                 .font(.system(size: 15, weight: .bold))
                 .frame(width: 38, height: 38)
                 .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(on ? 0.7 : 0.4)))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Color.orange.opacity(0.7) : .clear, lineWidth: 1))
-                .foregroundStyle(on ? Color.orange : .white.opacity(0.9))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? AnyShapeStyle(TableAccent().opacity(0.7)) : AnyShapeStyle(Color.clear), lineWidth: 1))
+                .foregroundStyle(on ? AnyShapeStyle(TableAccent()) : AnyShapeStyle(Color.white.opacity(0.9)))
+                .contentShape(Rectangle().inset(by: -3))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -1610,7 +1640,7 @@ struct PodcastLinkPaste: View {
             }
             .buttonBorderShape(.capsule)
             .labelStyle(.titleAndIcon)
-            .tint(.orange)
+            .tint(TableAccent())
             Text(note ?? "Copy an episode's link in Apple Podcasts, then paste it here to record it")
                 .font(.caption2)
                 .foregroundStyle(.tableInk(0.5))

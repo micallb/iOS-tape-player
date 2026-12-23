@@ -241,6 +241,16 @@ struct TapeEditor: View {
                     Button(isNew ? "Save" : "Done") { save() }
                         .disabled(allTracks.isEmpty)
                 }
+                // While typing: put the keyboard away to see the whole tape, or just finish.
+                ToolbarItemGroup(placement: .keyboard) {
+                    Button("View preview") {
+                        endTyping()
+                        canvasLarge = true
+                    }
+                    Spacer()
+                    Button("Done") { endTyping() }
+                        .fontWeight(.semibold)
+                }
             }
             .onAppear {
                 if draft.minutesPerSide < neededMinutes {
@@ -445,6 +455,12 @@ struct TapeEditor: View {
         offerView(of: edit)
     }
 
+    /// Put the keyboard away; the field's run of typing ends as one step.
+    private func endTyping() {
+        history.endRun()
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     /// One action as one step under its own name. Nothing is recorded if it changed nothing.
     private func step(_ name: String, _ change: () -> Void) {
         let before = draft
@@ -546,7 +562,9 @@ struct TapeEditor: View {
                         Menu {
                             ForEach(others) { t in
                                 Button(t.title.isEmpty ? "Untitled" : t.title) {
-                                    AppearancePreset(name: "", from: t).apply(to: &draft)
+                                    step("Look of \u{201C}\(t.title.isEmpty ? "Untitled" : t.title)\u{201D}") {
+                                        AppearancePreset(name: "", from: t).apply(to: &draft)
+                                    }
                                 }
                             }
                         } label: {
@@ -566,7 +584,13 @@ struct TapeEditor: View {
 
     private func presetRow(_ p: AppearancePreset) -> some View {
         let isDefault = presets.defaultID == p.id
-        return HStack {
+        return HStack(spacing: ChromeSpace.m) {
+            // The look on this tape, drawn live: what Use would give it.
+            CassetteView(tape: applied(p), side: .a)
+                .aspectRatio(CassetteGeometry.width / CassetteGeometry.height, contentMode: .fit)
+                .frame(width: 64)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.name)
                 if isDefault {
@@ -765,7 +789,7 @@ struct TapeEditor: View {
                                     : "The pattern is busy behind the words",
                       systemImage: "exclamationmark.triangle")
                     .font(.subheadline)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(ChromeRole.warning.color(nil))
                 HStack(spacing: 8) {
                     if let s = r.suggestion {
                         Button("Use readable lettering") { sideField(\.lettering).wrappedValue = s }

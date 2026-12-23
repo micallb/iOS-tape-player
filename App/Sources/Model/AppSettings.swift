@@ -187,7 +187,11 @@ final class AppSettings {
         if d.object(forKey: "keysInDrawer") != nil { keysInDrawer = d.bool(forKey: "keysInDrawer") }
         if d.object(forKey: "nowPlayingInDrawer") != nil { nowPlayingInDrawer = d.bool(forKey: "nowPlayingInDrawer") }
         if d.object(forKey: "scrubNowPlaying") != nil { scrubNowPlaying = d.bool(forKey: "scrubNowPlaying") }
-        if let v = d.string(forKey: "nowPlayingRibbon").flatMap(RibbonSize.init(rawValue:)) { nowPlayingRibbon = v }
+        // Expanded unless a size is stored: a missing or unknown value (a new install, or a
+        // backup from before the setting) reads as Expanded every time. A stored Compact is
+        // kept, chosen or not: older versions saved their Compact default too, and there's
+        // no telling those apart from a real choice.
+        nowPlayingRibbon = d.string(forKey: "nowPlayingRibbon").flatMap(RibbonSize.init(rawValue:)) ?? .expanded
         // The Studio look (crate material, lighting) and personal rooms, from the same
         // defaults (so a restored backup brings them back).
         StudioLook.shared.reload()

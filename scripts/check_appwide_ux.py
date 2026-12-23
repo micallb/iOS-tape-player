@@ -33,7 +33,7 @@ design = read("App/Sources/Views/Support/DesignSystem.swift")
 
 # Expanded now playing for anyone without a stored choice; a stored one is kept.
 check("var nowPlayingRibbon: RibbonSize = .expanded" in settings_model, "Now playing doesn't default to Expanded")
-check('d.string(forKey: "nowPlayingRibbon").flatMap(RibbonSize.init(rawValue:))' in settings_model,
+check('nowPlayingRibbon = d.string(forKey: "nowPlayingRibbon").flatMap(RibbonSize.init(rawValue:)) ?? .expanded' in settings_model,
       "A stored now playing size is no longer read back")
 check("if s.nowPlayingInDrawer {\n                        Picker(\"Now playing bar\"" not in settings_view,
       "The now playing size should show whether or not the bar is in the drawer")
@@ -54,7 +54,7 @@ for effect in ["settings.hiss", "settings.volume", "settings.tapeEQ", "settings.
                "settings.soundsFollowPlayer", "settings.haptics", "settings.pocketMode", "settings.playerID"]:
     check(f".onChange(of: {effect})" in settings_view, f"Settings no longer applies {effect} live")
 routes = read("App/Sources/Views/SettingsRoutes.swift")
-check("ForEach(SettingsRoute.allCases)" in settings_view, "Settings' root doesn't list its pages from the route list")
+check("ForEach(shownRoutes)" in settings_view and "SettingsRoute.allCases" in settings_view, "Settings' root doesn't list its pages from the route list")
 settings_view = settings_view + routes
 for page in ["Your listening space", "Display & controls", "Playback & sound", "Music & library",
              "Spindle Studio", "About & support"]:
@@ -115,6 +115,22 @@ for reset in ["Reset label", "Reset shell", "Reset packaging", "Reset sound", "L
     check(f'step("{reset}")' in editor, f"{reset} isn't one named step")
 check("hiddenChangeHint" in editor and 'Button("View \\(workspace.name(change.face).lowercased())")' in editor,
       "No hint offers a face that changed off screen")
+
+# The rest of the plan: one tabletop accent, a way to see the tape while typing, the
+# booklet's pages by tap, a search that found nothing, Settings search, in-place status.
+catalog = read("App/Sources/Views/Catalog/CatalogView.swift")
+check("Color.orange" not in catalog and ".tint(.orange)" not in catalog, "The crate still uses one-off orange")
+check('Button("View preview")' in editor, "No way to see the tape while the keyboard is up")
+booklet = read("App/Sources/Views/Catalog/Booklet.swift")
+check('accessibilityLabel("Next page")' in booklet and "accessibilityAdjustableAction" in booklet,
+      "The booklet can only be turned by swiping")
+check("noResults" in catalog, "A search that finds nothing shows the new-tape card")
+check(".searchable(text: $search" in read("App/Sources/Views/SettingsView.swift"), "Settings has no search")
+for rel in ["App/Sources/Views/BackupViews.swift", "App/Sources/Studio/StudioExports.swift",
+            "App/Sources/Studio/StudioUpsell.swift", "App/Sources/Views/Catalog/ImagineView.swift"]:
+    check("StatusRow(state:" in read(rel), f"{rel} doesn't report its state in place")
+check("guard recording[ep.id] == nil, recorded(ep) == nil" in pods, "An episode can be recorded twice")
+check("within: inner.height" in read("App/Sources/Views/Deck/PhotoFace.swift"), "The expanded bar ignores the space it has")
 
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")

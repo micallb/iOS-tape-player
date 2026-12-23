@@ -50,6 +50,18 @@ enum SettingsRoute: String, CaseIterable, Identifiable, Hashable {
     /// Keys AppSettings writes that no control sets directly: bookkeeping, not choices.
     static let bookkeeping: Set<String> = ["lastFreePlayerID", "cleanByDefault"]
 
+    /// What's on the page, in words someone might search for.
+    var searchTerms: [String] {
+        switch self {
+        case .listeningSpace: ["crate", "3D", "2D", "lighting", "material", "icon", "match room appearance"]
+        case .display: ["now playing", "expanded", "compact", "drawer", "scrub", "keys", "fold", "unfold", "tilt", "layout"]
+        case .playback: ["volume", "auto reverse", "hiss", "wow", "flutter", "EQ", "haptics", "keep awake", "pocket", "sound effects"]
+        case .music: ["library", "versions", "backup", "restore", "import"]
+        case .studio: ["purchase", "restore purchases", "unlock", "journal"]
+        case .about: ["tip", "support", "version"]
+        }
+    }
+
     /// Words people may look for that changed name in the control center.
     var formerNames: [String] {
         switch self {

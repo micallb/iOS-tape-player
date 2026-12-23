@@ -58,7 +58,8 @@ struct StudioUpsellView: View {
     let item: StudioItem?
     let close: (_ unlocked: Bool) -> Void
     @State private var studio = Studio.shared
-    @State private var message: String?
+    /// How the last purchase or restore went, shown in place under the buttons.
+    @State private var outcome: StatusRow.Status?
     @State private var unlockedHere = false
 
     private let gold = Color(red: 0.86, green: 0.72, blue: 0.46)
@@ -66,24 +67,25 @@ struct StudioUpsellView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 22) {
+                VStack(spacing: ChromeSpace.xl) {
                     header
                     if let item {
                         Label("\(item.title) is part of Spindle Studio.", systemImage: item.symbol)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(gold)
+                            .font(ChromeType.control)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(gold.opacity(0.1)))
+                            .padding(ChromeSpace.m)
+                            .background(RoundedRectangle(cornerRadius: ChromeMetrics.groupRadius).fill(Color.primary.opacity(0.06)))
                     }
                     StudioPreviewStrip()
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: ChromeSpace.l) {
                         ForEach(StudioFeatureGroup.allCases) { g in
-                            HStack(alignment: .top, spacing: 12) {
+                            HStack(alignment: .top, spacing: ChromeSpace.m) {
+                                // The gold stays a small accent: the mark and the one button.
                                 Image(systemName: g.symbol)
                                     .font(.title3)
-                                    .foregroundStyle(gold)
+                                    .foregroundStyle(.secondary)
                                     .frame(width: 30)
+                                    .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(g.title).font(.body.weight(.semibold))
                                     Text(g.detail).font(.footnote).foregroundStyle(.secondary)
@@ -97,7 +99,7 @@ struct StudioUpsellView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     actions
                 }
-                .padding(20)
+                .padding(ChromeSpace.xl - 4)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -107,9 +109,6 @@ struct StudioUpsellView: View {
                 }
             }
             .task { await studio.loadProduct() }
-            .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-                Button("OK", role: .cancel) {}
-            }
             .onChange(of: studio.access) { _, now in
                 // Unlocked from elsewhere while this was open (an Ask to Buy approval).
                 if now == .unlocked, !unlockedHere { unlockedHere = true; close(true) }
@@ -139,7 +138,7 @@ struct StudioUpsellView: View {
     }
 
     @ViewBuilder private var actions: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: ChromeSpace.m) {
             switch studio.access {
             case .unlocked:
                 Label("Studio is unlocked. Thank you!", systemImage: "checkmark.seal.fill")
@@ -156,16 +155,18 @@ struct StudioUpsellView: View {
             case .unknown, .free:
                 unlockButton
             }
+            if let outcome { StatusRow(state: outcome) }
             Button {
+                outcome = nil
                 Task { @MainActor in
                     switch await studio.restore() {
                     case .restored:
                         unlockedHere = true
                         close(true)
                     case .nothingToRestore:
-                        message = "There's no Spindle Studio purchase to restore for this Apple Account."
+                        outcome = .info("There's no Spindle Studio purchase to restore for this Apple Account.")
                     case .failed(let why):
-                        message = why
+                        outcome = .problem("Couldn't restore", remedy: why)
                     }
                 }
             } label: {
@@ -183,28 +184,25 @@ struct StudioUpsellView: View {
     @ViewBuilder private var unlockButton: some View {
         switch studio.product {
         case .loading:
-            ProgressView().frame(height: 50)
+            StatusRow(state: .working("Getting the price from the App Store…")).frame(minHeight: 50)
         case .unavailable:
-            VStack(spacing: 8) {
-                Text("Spindle Studio isn't available from the App Store right now.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Button("Try again") { Task { @MainActor in await studio.loadProduct() } }
-            }
+            StatusRow(state: .problem("Spindle Studio isn't available from the App Store right now.",
+                                      remedy: "Check the connection; nothing has been charged."),
+                      retry: { Task { @MainActor in await studio.loadProduct() } })
         case .ready(let price):
             Button {
+                outcome = nil
                 Task { @MainActor in
                     switch await studio.purchase() {
                     case .unlocked:
                         unlockedHere = true
                         close(true)
                     case .pending:
-                        message = "Your purchase is waiting for approval. Studio unlocks as soon as it's approved."
+                        outcome = .info("Your purchase is waiting for approval. Studio unlocks as soon as it's approved.")
                     case .cancelled:
                         break
                     case .failed(let why):
-                        message = why
+                        outcome = .problem("The purchase didn't go through", remedy: why)
                     }
                 }
             } label: {

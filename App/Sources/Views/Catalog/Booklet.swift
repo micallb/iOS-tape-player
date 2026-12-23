@@ -66,19 +66,30 @@ struct Booklet: View {
         let pages = BookletPage.pages(for: tape, lyrics: withLyrics)
         GeometryReader { geo in
             let w = max(220, min(geo.size.width - 28, 640))
-            let h = max(300, geo.size.height - 16)
-            PageCurlBook(count: pages.count, index: $index) { n in
-                AnyView(
-                    BookletPageView(page: pages[min(n, pages.count - 1)], tape: tape)
-                        .environment(library)
-                        .environment(deck)
-                        .environment(light)
-                )
+            let h = max(300, geo.size.height - 16 - ChromeMetrics.hit)
+            VStack(spacing: ChromeSpace.s) {
+                PageCurlBook(count: pages.count, index: $index) { n in
+                    AnyView(
+                        BookletPageView(page: pages[min(n, pages.count - 1)], tape: tape)
+                            .environment(library)
+                            .environment(deck)
+                            .environment(light)
+                    )
+                }
+                .frame(width: w, height: h)
+                .shadow(color: .black.opacity(0.55), radius: 16, y: 10)
+                .id(tape.id)
+                .accessibilityElement(children: .contain)
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: turn(1, of: pages.count)
+                    case .decrement: turn(-1, of: pages.count)
+                    @unknown default: break
+                    }
+                }
+                pageControls(count: pages.count)
             }
-            .frame(width: w, height: h)
-            .shadow(color: .black.opacity(0.55), radius: 16, y: 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .id(tape.id)
         }
         .task(id: tape.id) {
             var found = Set<UUID>()
@@ -87,6 +98,35 @@ struct Booklet: View {
             }
             withLyrics = found
         }
+    }
+
+    /// Where you are in the booklet, with keys to turn back and on: the same as swiping
+    /// the page, for anyone who'd rather tap or can't swipe.
+    private func pageControls(count: Int) -> some View {
+        HStack(spacing: ChromeSpace.l) {
+            Button { turn(-1, of: count) } label: {
+                Image(systemName: "chevron.left").frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+            }
+            .disabled(index == 0)
+            .accessibilityLabel("Previous page")
+            Text("Page \(min(index, max(count - 1, 0)) + 1) of \(max(count, 1))")
+                .font(ChromeType.numeric)
+                .foregroundStyle(.white.opacity(0.75))
+                .accessibilityHidden(true)
+            Button { turn(1, of: count) } label: {
+                Image(systemName: "chevron.right").frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+            }
+            .disabled(index >= count - 1)
+            .accessibilityLabel("Next page")
+        }
+        .foregroundStyle(.white.opacity(0.85))
+        .buttonStyle(PressDim())
+        .frame(height: ChromeMetrics.hit)
+    }
+
+    private func turn(_ by: Int, of count: Int) {
+        guard count > 0 else { return }
+        index = min(max(index + by, 0), count - 1)
     }
 }
 

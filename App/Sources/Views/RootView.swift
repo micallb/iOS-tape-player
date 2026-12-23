@@ -295,7 +295,7 @@ private struct StudioLayout: View {
         // One layout that turns with the screen, so turning the opened Duo keeps the same
         // tape browser (its search, the tape you were on) rather than building a new one.
         let keysIn = flat && settings.keysInDrawer, stripIn = flat && settings.nowPlayingInDrawer
-        let ribbon = FaceMetrics.stripHeight(expanded: settings.nowPlayingRibbon == .expanded)
+        let ribbon = FaceMetrics.stripHeight(expanded: settings.nowPlayingRibbon == .expanded, within: size.height)
         let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height, keysInDrawer: keysIn, stripInDrawer: stripIn, ribbon: ribbon), size.width * 0.36), size.width * 0.64) }
             // A photographed machine gets the width its shape needs at full height.
             ?? (family == .portable ? min(size.width * faceShare, size.height * 0.78) : size.width * faceShare)
