@@ -69,10 +69,8 @@ enum StudioExports {
                 .environment(deck)
                 .preferredColorScheme(.dark)
         )
-        if let sheet = host.sheetPresentationController {
-            sheet.detents = [.medium(), .large()]
-            sheet.prefersGrabberVisible = true
-        }
+        // The whole screen, with no room showing round its edges (MB).
+        host.modalPresentationStyle = .fullScreen
         top.present(host, animated: true)
     }
 
@@ -606,29 +604,35 @@ struct JCardFlapPrint: View {
         VStack(alignment: .leading, spacing: size * 0.3) {
             if layout == .detailsFirst {
                 Text(tape.title)
-                    .font(.system(size: size * 1.25, weight: .heavy))
+                    .font(JCardType.title(size * 1.3))
+                    .tracking(JCardType.titleTracking(size * 1.3))
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                 if !tape.artist.isEmpty {
-                    Text(tape.artist).font(.system(size: size, weight: .medium)).lineLimit(1).opacity(0.75)
+                    Text(tape.artist.uppercased())
+                        .font(JCardType.artist(size * 0.72))
+                        .tracking(JCardType.artistTracking(size * 0.72))
+                        .lineLimit(1)
+                        .opacity(0.7)
                 }
                 detailLines(details, size: size, accent: c.accent)
                     .padding(.bottom, size * 0.5)
             }
             ForEach([Side.a, .b], id: \.self) { side in
+                if side == .b { JCardRule(ink: c.ink).padding(.vertical, size * 0.35) }
                 sideBlock(side, size: size, accent: c.accent, room: max(1, room / 2), layout: layout)
-                    .padding(.top, side == .b ? size * 0.5 : 0)
             }
             Spacer(minLength: 0)
             if layout != .detailsFirst {
                 detailLines(details, size: size, accent: c.accent)
             }
+            JCardRule(ink: c.ink)
             Text(tape.lengthName)
-                .font(.system(size: size, weight: .heavy))
+                .font(JCardType.figure(size * 0.9))
                 .opacity(0.6)
         }
         .foregroundStyle(c.ink)
-        .padding(16)
+        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(c.paper)
     }
@@ -638,33 +642,37 @@ struct JCardFlapPrint: View {
         VStack(alignment: .leading, spacing: size * 0.3) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("SIDE \(side.letter)")
-                    .font(.system(size: size * 1.1, weight: .black))
-                    .tracking(size * 0.1)
+                    .font(JCardType.label(size * 0.85))
+                    .tracking(JCardType.labelTracking(size * 0.85))
                     .foregroundStyle(accent)
                 Spacer(minLength: 2)
                 Text(tape.musicLength(side).mmss)
-                    .font(.system(size: size * 0.9, weight: .semibold).monospacedDigit())
-                    .opacity(0.6)
+                    .font(JCardType.figure(size * 0.8))
+                    .opacity(0.55)
             }
             if let name = tape.look?.sideTitle(side) {
-                Text(name).font(.system(size: size, weight: .semibold)).italic().lineLimit(1)
+                Text(name).font(JCardType.title(size)).lineLimit(1)
             }
             if layout == .simple {
                 Text(tracks.count == 1 ? "1 song" : "\(tracks.count) songs")
-                    .font(.system(size: size, weight: .medium))
+                    .font(JCardType.song(size))
                     .opacity(0.75)
             } else {
                 let shown = tracks.count > room ? max(0, room - 1) : tracks.count
                 ForEach(Array(tracks.prefix(shown).enumerated()), id: \.element.id) { i, t in
-                    Text("\(i + 1). \(t.title)")
-                        .font(.system(size: size, weight: .medium))
-                        .lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: size * 0.35) {
+                        Text(String(format: "%02d", i + 1))
+                            .font(JCardType.figure(size * 0.72))
+                            .opacity(0.45)
+                        Text(t.title)
+                            .font(JCardType.song(size))
+                            .lineLimit(1)
+                    }
                 }
                 if shown < tracks.count {
                     Text("and \(tracks.count - shown) more")
-                        .font(.system(size: size, weight: .medium))
-                        .italic()
-                        .opacity(0.7)
+                        .font(JCardType.note(size * 0.9))
+                        .opacity(0.65)
                 }
             }
         }
@@ -673,10 +681,10 @@ struct JCardFlapPrint: View {
     @ViewBuilder private func detailLines(_ details: [String], size: CGFloat, accent: Color) -> some View {
         if !details.isEmpty {
             VStack(alignment: .leading, spacing: size * 0.2) {
-                Rectangle().fill(accent.opacity(0.6)).frame(width: size * 2.4, height: 1.5)
+                JCardAccentRule(accent: accent.opacity(0.8), width: size * 2.2)
                 ForEach(details, id: \.self) { d in
                     Text(d)
-                        .font(.system(size: size * 0.85, weight: .semibold))
+                        .font(JCardType.song(size * 0.85))
                         .lineLimit(2)
                         .minimumScaleFactor(0.8)
                         .opacity(0.8)
@@ -709,27 +717,28 @@ struct JCardInsidePrint: View {
         let room = Int(free / (size * 1.45))
         VStack(alignment: .leading, spacing: size * 0.35) {
             Text(tape.title)
-                .font(.custom(LabelFont.printBold, size: 44))
+                .font(JCardType.title(44))
+                .tracking(JCardType.titleTracking(44))
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
             if !tape.artist.isEmpty {
-                Text(tape.artist)
-                    .font(.custom(LabelFont.print, size: 26))
+                Text(tape.artist.uppercased())
+                    .font(JCardType.artist(18))
+                    .tracking(JCardType.artistTracking(18))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .opacity(0.7)
             }
-            Rectangle().fill(c.accent).frame(height: 3).padding(.vertical, 6)
+            JCardAccentRule(accent: c.accent, width: 56).padding(.vertical, 8)
             ForEach([Side.a, .b], id: \.self) { side in
                 sideBlock(side, size: size, c: c, room: max(1, room / 2))
                     .padding(.bottom, size * 0.4)
             }
             Spacer(minLength: 0)
             if let dedication, hasDedication {
-                Rectangle().fill(c.accent.opacity(0.6)).frame(width: 60, height: 2)
+                JCardRule(ink: c.ink)
                 Text(dedication)
-                    .font(.custom(LabelFont.print, size: max(16, size)))
-                    .italic()
+                    .font(JCardType.note(max(16, size)))
                     .lineLimit(4)
                     .minimumScaleFactor(0.8)
                     .opacity(0.85)
@@ -748,41 +757,40 @@ struct JCardInsidePrint: View {
         return VStack(alignment: .leading, spacing: size * 0.25) {
             HStack(alignment: .firstTextBaseline) {
                 Text("SIDE \(side.letter)")
-                    .font(.system(size: size * 0.8, weight: .black))
-                    .tracking(size * 0.18)
+                    .font(JCardType.label(size * 0.72))
+                    .tracking(JCardType.labelTracking(size * 0.72))
                     .foregroundStyle(c.accent)
                 Spacer()
                 Text(tape.musicLength(side).mmss)
-                    .font(.system(size: size * 0.75, weight: .semibold).monospacedDigit())
+                    .font(JCardType.figure(size * 0.7))
                     .opacity(0.55)
             }
             if let name = tape.look?.sideTitle(side) {
-                Text(name).font(.custom(LabelFont.printBold, size: size * 1.15)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(name).font(JCardType.title(size * 1.1)).lineLimit(1).minimumScaleFactor(0.8)
             }
             if let note = tape.look?.sideNote(side) {
-                Text(note).font(.system(size: size * 0.8)).italic().lineLimit(2).opacity(0.65)
+                Text(note).font(JCardType.note(size * 0.8)).lineLimit(2).opacity(0.65)
             }
             if tracks.isEmpty {
-                Text("Blank").font(.system(size: size)).opacity(0.45)
+                Text("Blank").font(JCardType.song(size)).opacity(0.45)
             }
             ForEach(Array(tracks.prefix(shown).enumerated()), id: \.element.id) { i, t in
                 HStack(alignment: .firstTextBaseline, spacing: size * 0.4) {
                     Text(String(format: "%02d", i + 1))
-                        .font(.system(size: size * 0.75, weight: .bold).monospacedDigit())
+                        .font(JCardType.figure(size * 0.7))
                         .opacity(0.45)
                     Text(t.title)
-                        .font(.system(size: size))
+                        .font(JCardType.song(size))
                         .lineLimit(1)
                     Spacer(minLength: size * 0.5)
                     Text(t.duration.mmss)
-                        .font(.system(size: size * 0.75, weight: .medium).monospacedDigit())
+                        .font(JCardType.figure(size * 0.7))
                         .opacity(0.55)
                 }
             }
             if shown < tracks.count {
                 Text("and \(tracks.count - shown) more")
-                    .font(.system(size: size * 0.85))
-                    .italic()
+                    .font(JCardType.note(size * 0.85))
                     .opacity(0.65)
             }
         }
@@ -861,13 +869,9 @@ struct StudioExportSheet: View {
             }
             .navigationTitle(tape.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Close") {
-                        cancelRequested = true
-                        close()
-                    }
-                }
+            .sheetBottom {
+                cancelRequested = true
+                close()
             }
         }
     }

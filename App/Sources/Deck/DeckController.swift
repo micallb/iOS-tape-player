@@ -431,6 +431,22 @@ final class DeckController {
         }
     }
 
+    /// Play the tape in the deck from the very start of side A, at once: no rewinding to
+    /// sit through (MB: a tape picked from the crate starts at the beginning).
+    func playFromStart() {
+        wake()
+        guard tape != nil else { return }
+        if transport != .stopped { halt() }
+        if doorOpen { closeDoor() }
+        faceUp = .a
+        direction = .forward
+        motion.x = 0
+        persist()
+        if let t = tape.flatMap({ library.tape($0.id) }) { tape = t }
+        loadSide()
+        pressPlay()
+    }
+
     func eject() {
         if transport != .stopped { fx.play(.stop); halt() }
         openDoor()

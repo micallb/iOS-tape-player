@@ -54,8 +54,10 @@ struct RoomAppearance: Equatable {
 
     static let listeningRoom = RoomAppearance(
         id: "listeningRoom",
-        serif: "CormorantGaramond-Regular",
-        serifItalic: "CormorantGaramond-Italic",
+        // Libre Baskerville (1.29.94): a sturdier book serif than Cormorant Garamond,
+        // whose hairlines thinned out at small sizes (MB asked for a better serif).
+        serif: "LibreBaskerville-Regular",
+        serifItalic: "LibreBaskerville-Italic",
         sans: "DMSans-Regular",
         sansBold: "DMSans-Bold",
         mono: "IBMPlexMono-Regular",
@@ -90,8 +92,11 @@ struct RoomAppearance: Equatable {
 
     /// A prominent heading, scaling with Dynamic Type from its style.
     func heading(_ size: CGFloat = 30, relativeTo style: Font.TextStyle = .title) -> Font {
-        .custom(serif, size: size, relativeTo: style)
+        // Libre Baskerville sets larger and wider than the Cormorant these sizes were
+        // chosen for: scaled so headings keep the same footprint.
+        .custom(serif, size: size * Self.serifScale, relativeTo: style)
     }
+    static let serifScale: CGFloat = 0.8
 
     /// Body text and labels, scaling with Dynamic Type.
     func body(_ size: CGFloat = 16, bold: Bool = false, relativeTo style: Font.TextStyle = .body) -> Font {

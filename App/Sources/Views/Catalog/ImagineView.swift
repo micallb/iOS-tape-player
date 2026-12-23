@@ -41,9 +41,7 @@ struct ImagineView: View {
             }
             .navigationTitle("Imagined original")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .bottomBar) { Button("Close") { dismiss() } }
-            }
+            .sheetBottom { dismiss() }
         }
     }
 
@@ -284,9 +282,7 @@ struct PackageTapePicker: View {
             .searchable(text: $query, prompt: "Title or artist")
             .navigationTitle("Which tape?")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .bottomBar) { Button("Cancel") { onPick(nil) } }
-            }
+            .sheetBottom(close: "Cancel") { onPick(nil) }
         }
     }
 

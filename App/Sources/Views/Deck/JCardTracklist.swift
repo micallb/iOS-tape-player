@@ -114,8 +114,7 @@ struct JCardInside: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(text)
-                    .font(.custom(LabelFont.print, size: large ? 22 : 16))
-                    .italic()
+                    .font(JCardType.note(large ? 20 : 15))
                     .foregroundStyle(c.ink.opacity(0.85))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -134,15 +133,17 @@ struct JCardInside: View {
                         Lettering(text: tape.artist, style: tape.ink, size: 17, opacity: 0.75).lineLimit(1)
                     }
                 } else {
-                    Text(tape.title.uppercased())
-                        .font(.custom(LabelFont.printBold, size: 30))
-                        .tracking(1.2)
+                    // In the app's own type (JCardType).
+                    Text(tape.title)
+                        .font(JCardType.title(26))
+                        .tracking(JCardType.titleTracking(26))
                         .lineLimit(2)
                         .minimumScaleFactor(0.6)
                         .foregroundStyle(c.ink)
                     if !tape.artist.isEmpty {
-                        Text(tape.artist)
-                            .font(.custom(LabelFont.print, size: 19))
+                        Text(tape.artist.uppercased())
+                            .font(JCardType.artist(12))
+                            .tracking(JCardType.artistTracking(12))
                             .lineLimit(1)
                             .foregroundStyle(c.ink.opacity(0.65))
                     }
@@ -151,11 +152,11 @@ struct JCardInside: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
                 Text(tape.lengthName)
-                    .font(.custom(LabelFont.printBold, size: 26))
+                    .font(JCardType.figure(20))
                     .foregroundStyle(c.ink)
-                Text(tape.typeLabel)
-                    .font(.system(size: 9, weight: .heavy))
-                    .tracking(1.6)
+                Text(tape.typeLabel.uppercased())
+                    .font(JCardType.label(8.5))
+                    .tracking(JCardType.labelTracking(8.5))
                     .foregroundStyle(c.paper)
                     .padding(.horizontal, 6).padding(.vertical, 2.5)
                     .background(Capsule().fill(c.accent))
@@ -163,8 +164,12 @@ struct JCardInside: View {
         }
         .padding(.bottom, 2)
         .overlay(alignment: .bottom) {
-            // A printed rule in the accent, under the title block.
-            Rectangle().fill(c.accent).frame(height: 2).offset(y: 10)
+            // A hairline under the title block, the accent's short rule at its start.
+            ZStack(alignment: .leading) {
+                JCardRule(ink: c.ink)
+                JCardAccentRule(accent: c.accent, width: 32)
+            }
+            .offset(y: 10)
         }
         .padding(.bottom, 10)
     }
@@ -175,39 +180,38 @@ struct JCardInside: View {
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(side.letter)
-                    .font(.custom(LabelFont.printBold, size: 15))
+                    .font(JCardType.label(12))
                     .foregroundStyle(c.paper)
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(playingHere ? c.accent : c.ink.opacity(0.75)))
                 Text("SIDE \(side.letter)")
-                    .font(.system(size: 10, weight: .black))
-                    .tracking(2.4)
+                    .font(JCardType.label(10))
+                    .tracking(JCardType.labelTracking(10))
                     .foregroundStyle(c.ink.opacity(0.6))
                 Spacer(minLength: 4)
                 Text(tape.musicLength(side).mmss)
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .font(JCardType.figure(10))
                     .foregroundStyle(c.ink.opacity(0.45))
             }
             .padding(.bottom, 6)
             // The side's own name and line (Studio).
             if let name = tape.look?.sideTitle(side) {
                 Text(name)
-                    .font(.custom(LabelFont.printBold, size: 15))
+                    .font(JCardType.title(15))
                     .foregroundStyle(c.ink)
                     .lineLimit(2)
                     .padding(.bottom, 1)
             }
             if let note = tape.look?.sideNote(side) {
                 Text(note)
-                    .font(.system(size: 12))
-                    .italic()
+                    .font(JCardType.note(12))
                     .foregroundStyle(c.ink.opacity(0.62))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 5)
             }
             if tracks.isEmpty {
                 Text("Blank")
-                    .font(.custom(LabelFont.print, size: 15))
+                    .font(JCardType.song(15))
                     .foregroundStyle(c.ink.opacity(0.45))
             }
             ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
@@ -228,7 +232,7 @@ struct JCardInside: View {
     private func row(_ i: Int, _ t: TrackRef, current: Bool, _ c: (paper: Color, ink: Color, accent: Color)) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(String(format: "%02d", i + 1))
-                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                .font(JCardType.figure(10.5))
                 .foregroundStyle(current ? c.accent : c.ink.opacity(0.4))
                 .frame(width: 20, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
@@ -236,7 +240,7 @@ struct JCardInside: View {
                     Lettering(text: t.title, style: tape.ink, size: 17).lineLimit(1)
                 } else {
                     Text(t.title)
-                        .font(.system(size: 15, weight: current ? .semibold : .regular))
+                        .font(JCardType.song(15, current: current))
                         .foregroundStyle(c.ink)
                         .lineLimit(1)
                 }
@@ -254,7 +258,7 @@ struct JCardInside: View {
                 .frame(height: 1)
                 .frame(minWidth: 8)
             Text(t.duration.mmss)
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .font(JCardType.figure(10.5))
                 .foregroundStyle(c.ink.opacity(0.55))
         }
         .padding(.vertical, 5)
@@ -280,10 +284,11 @@ struct JCardInside: View {
             Text((tape.original?.summary ?? (tape.look?.backDetails ?? []).joined(separator: " · ")).uppercased())
                 .lineLimit(1)
         }
-        .font(.system(size: 8, weight: .bold))
-        .tracking(0.8)
+        .font(JCardType.label(8))
+        .tracking(JCardType.labelTracking(8))
         .foregroundStyle(ink.opacity(0.45))
         .padding(.top, 6)
+        .overlay(alignment: .top) { JCardRule(ink: ink).offset(y: -2) }
     }
 
     /// The card: its paper, the accent down the spine edge, the crease where the flap folds

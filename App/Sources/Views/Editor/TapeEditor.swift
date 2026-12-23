@@ -76,12 +76,31 @@ struct TapeEditor: View {
     @State var importingZip = false
     @State var zipNote: String?
     @State var coverPick: PhotosPickerItem?
+    @Environment(\.scenePhase) var scenePhase
+    /// The keyboard is up: the editor's own bar steps aside, so each control shows once
+    /// and nothing sits half under the keyboard (MB's review of the J-card tab).
+    @State var keyboardUp = false
+    /// Where to pick up from, if iOS ended Spindle with this tape open in the designer.
+    var restore: EditorRestore?
 
-    init(draft: Tape, isNew: Bool, onDone: (() -> Void)? = nil) {
-        _draft = State(initialValue: draft)
-        _opened = State(initialValue: draft)
-        self.isNew = isNew
+    init(draft: Tape, isNew: Bool, onDone: (() -> Void)? = nil, restore: EditorRestore? = nil) {
+        _draft = State(initialValue: restore?.draft ?? draft)
+        _opened = State(initialValue: restore?.opened ?? draft)
+        _openedFitted = State(initialValue: restore != nil)
+        if let restore {
+            _canvasView = State(initialValue: LookPart(rawValue: restore.canvasView) ?? .cassette)
+            _previewSide = State(initialValue: restore.side)
+        }
+        self.isNew = restore?.isNew ?? isNew
         self.onDone = onDone
+        self.restore = restore
+    }
+
+    /// Keep the designer's place for when Spindle comes back (see EditorRestore).
+    func keepPlace() {
+        EditorRestore.save(EditorRestore(draft: draft, opened: opened, isNew: isNew, workspace: workspaceRaw,
+                                         canvasView: canvasView.rawValue, side: previewSide,
+                                         labelMore: labelMore, shellMore: shellMore))
     }
 
     var allTracks: [TrackRef] { draft.sideA + draft.sideB }
@@ -230,10 +249,10 @@ struct TapeEditor: View {
 
     var body: some View {
         withPrompts
-            .navigationTitle(isNew ? "Label your tape" : "Edit tape")
+            .navigationTitle(isNew ? "Label your tape" : "Customize tape")
             .navigationBarTitleDisplayMode(.inline)
             // In a room with its own look: the editor as a calm paper workbench.
-            .roomStationery(title: isNew ? "Label your tape" : "Edit tape")
+            .roomStationery(title: isNew ? "Label your tape" : "Customize tape")
             // No bar along the top and nothing to drag: Cancel and Done sit in the bar at
             // the bottom, pinned outside the scrolling, in reach of the hand (MB's review:
             // the bar scrolled away, the sheet could be dragged half shut, and the
@@ -241,18 +260,43 @@ struct TapeEditor: View {
             .toolbar(.hidden, for: .navigationBar)
             .interactiveDismissDisabled()
             .toolbar {
-                // While typing: put the keyboard away to see the whole tape, or just finish.
+                // While typing, the editor's bar steps aside and these two sit on the
+                // keyboard instead: once each, as real buttons, never over another.
                 ToolbarItemGroup(placement: .keyboard) {
-                    Button("View preview") {
+                    Button {
                         endTyping()
                         canvasLarge = true
+                    } label: {
+                        Label("View preview", systemImage: "eye").labelStyle(.titleAndIcon)
                     }
+                    .buttonStyle(.bordered)
                     Spacer()
-                    Button("Done") { endTyping() }
+                    Button("Done typing") { endTyping() }
                         .fontWeight(.semibold)
+                        .buttonStyle(.borderedProminent)
                 }
             }
+            .onChange(of: scenePhase) { _, p in
+                switch p {
+                case .background, .inactive: keepPlace()
+                // Still open in memory: nothing to restore on a later launch.
+                case .active: EditorRestore.clear()
+                @unknown default: break
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                keyboardUp = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                keyboardUp = false
+            }
             .onAppear {
+                if let restore {
+                    workspaceRaw = restore.workspace
+                    if let m = restore.labelMore { labelMore = m }
+                    if let m = restore.shellMore { shellMore = m }
+                    EditorRestore.clear()
+                }
                 if draft.minutesPerSide < neededMinutes {
                     // Fitting the length on opening isn't an edit you'd undo.
                     let before = draft
@@ -269,7 +313,7 @@ struct TapeEditor: View {
                 Button("Discard changes", role: .destructive) { finish() }
                 Button("Keep editing", role: .cancel) {}
             }
-            .sheet(isPresented: $showingDesigns) { designsSheet }
+            .fullScreenCover(isPresented: $showingDesigns) { designsSheet }
             .onReceive(NotificationCenter.default.publisher(for: .imaginedOriginalArrived)) { n in
                 // ChatGPT's zip was opened with Spindle while this tape was open here.
                 guard let t = n.object as? Tape, t.id == draft.id else { return }
@@ -313,7 +357,9 @@ struct TapeEditor: View {
                     form
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar(compact: geo.size.width < 560) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !keyboardUp { bottomBar(compact: geo.size.width < 560) }
+            }
         }
         .onChange(of: draft) { old, new in
             // A new sound character you picked: hear it at once, without changing the deck's
@@ -359,7 +405,7 @@ struct TapeEditor: View {
             } message: {
                 Text("The two sides have different labels. The one you keep goes on both sides, and Undo brings the other back.")
             }
-            .sheet(item: $cropping) { job in
+            .fullScreenCover(item: $cropping) { job in
                 CoverCropper(image: job.image, onUse: { img in
                     useCover(img, job: job)
                     cropping = nil
@@ -442,9 +488,7 @@ struct TapeEditor: View {
             Form { presetsGroup }
                 .navigationTitle("Designs")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .bottomBar) { Button("Done") { showingDesigns = false } }
-                }
+                .sheetBottom(close: "Done") { showingDesigns = false }
                 .alert("Save this look", isPresented: $savingPreset) {
                     TextField("Name", text: $presetName)
                     Button("Save") { _ = presets.add(presetName, from: draft) }
@@ -819,6 +863,7 @@ struct TapeEditor: View {
     }
 
     func finish() {
+        EditorRestore.clear()
         if Imagine.reopenDraft == draft.id { Imagine.reopenDraft = nil }
         if let onDone { onDone() } else { dismiss() }
     }

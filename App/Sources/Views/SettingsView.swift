@@ -77,16 +77,10 @@ struct SettingsView: View {
             .navigationDestination(isPresented: $showingPlayers) { PlayerPicker(onPick: { dismiss() }) }
             // Optional: find a page by what it holds, old names included.
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search settings")
-            .toolbar {
-                // Done is at the bottom, in reach of the hand holding the phone (MB's
-                // review), not in the top corner.
-                ToolbarItem(placement: .bottomBar) {
-                    Button { dismiss() } label: {
-                        Text("Done").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: ChromeMetrics.hit)
-                    }
-                }
-            }
         }
+        // The round close key in the lower-right corner, in reach, on every page of
+        // Settings (MB: no small centred Done at the foot).
+        .sheetBottom(close: "Done") { dismiss() }
         .tint(ChromeAccent())
         .onChange(of: settings.motionLighting) { _, on in if on { light.start() } else { light.stop() } }
         .onDisappear {
@@ -217,19 +211,35 @@ struct SettingsView: View {
                     ForEach(RibbonSize.allCases) { Text($0.name).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Toggle("In the side drawer", isOn: $s.nowPlayingInDrawer)
+                Toggle("Out of the way until asked", isOn: $s.nowPlayingInDrawer)
                 Toggle("Drag the bar to scrub", isOn: $s.scrubNowPlaying)
             } header: {
                 Text("Now playing")
             } footer: {
-                Text("Expanded shows the album art and the song's waveform to drag through whenever the bar is in the drawer: it waits at the edge until you open it, and opening it is always up to you. Out of the drawer the bar sits under the machine at its compact size, and the 3D player keeps its own compact bar.")
+                Text("Out of the way, the bar waits for its button in the control column (or sits under the machine when the keys are on its face). Expanded shows the album art and the song's waveform to drag through. Otherwise the bar sits under the machine at its compact size, and the 3D player keeps its own compact bar.")
             }
             Section {
-                Toggle("Side keys in a drawer", isOn: $s.keysInDrawer)
+                Toggle("Side keys in the control column", isOn: $s.keysInDrawer)
             } header: {
                 Text("2D player")
             } footer: {
-                Text("Drawers give the machine the whole screen. Swipe in from the right edge, or tap the grip, for the keys.")
+                Text("A machine whose keys are on its side can have them as round buttons in the column down the right edge, giving the machine the whole screen. Off: they stand beside it.")
+            }
+            Section {
+                Toggle("Show the playing tape in 3D", isOn: $s.playingTapeIn3D)
+                Toggle("Just Listen fills the screen", isOn: $s.justListenFillsScreen)
+            } header: {
+                Text("Opened Duo")
+            } footer: {
+                Text("Put a tape in and play it, and the left screen shows it in 3D, to turn over and open; the crate is a tap away in the control column. Just Listen can give the player the whole unfolded screen.")
+            }
+            Section {
+                Toggle("Show hints again", isOn: $s.showHints)
+                    .onChange(of: settings.showHints) { _, on in if on { Hints.reset() } }
+            } header: {
+                Text("Hints")
+            } footer: {
+                Text("Each hint shows once, the first time it can help, and then stays out of the way. Switch this on to see them all again.")
             }
             Section {
                 Picker("Layout", selection: $s.layoutMode) {
@@ -254,11 +264,16 @@ struct SettingsView: View {
     private var playback: some View {
         @Bindable var s = settings
         return Form {
-            Section("Deck") {
+            Section {
                 PercentSlider(title: "Tape volume", value: $s.volume)
                 Picker("Auto reverse", selection: $s.autoReverse) {
                     ForEach(AutoReverseMode.allCases) { Text($0.name).tag($0) }
                 }
+                Toggle("Pick up where the tape stopped", isOn: $s.resumeTapes)
+            } header: {
+                Text("Deck")
+            } footer: {
+                Text("A tape you play from the crate starts at the beginning of side A. Switch this on to carry on from where it was last played instead. Picking a song always plays that song.")
             }
             Section("Mechanical sounds") {
                 // Letting go of the slider plays a key at the new level, so you hear what

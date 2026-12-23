@@ -83,8 +83,8 @@ targets:
           - Caveat_400Regular.ttf
           - Caveat_700Bold.ttf
           # The Listening Room's typography (SIL OFL 1.1; licences beside them).
-          - CormorantGaramond-Regular.ttf
-          - CormorantGaramond-Italic.ttf
+          - LibreBaskerville-Regular.ttf
+          - LibreBaskerville-Italic.ttf
           - DMSans-Regular.ttf
           - DMSans-Bold.ttf
           - IBMPlexMono-Regular.ttf

@@ -177,6 +177,67 @@ Typewriter, Rub-on, Precision print, Ballpoint and Felt tip letterings. The draw
 fallback face (used only when a player has no photo) still has its two buttons in its
 own header.
 
+## MB's change list for 1.29.94
+
+1. The Listening Room serif is Libre Baskerville (SIL OFL), for the lettering and the
+   room's headings, in place of Cormorant Garamond and New York.
+2. Players drawn without a photo have Settings, the tapes and Just Listen in the same
+   right-hand column as every other player, not in their top strip.
+3. The slide-out drawer is gone. Every control is a round key in one column down the
+   right edge: Settings, the tapes, Just Listen, then (opened Duo) search, record, the
+   four crate views and sort, then the machine's keys when they aren't on its face, and
+   the now playing key, which brings the bar up over the foot of the face.
+4. Settings is the top key, the tapes below it.
+5. The 3D tape. Git history shows no version that switched to it by itself: the 3D view
+   of the loaded tape was the crate's "Cassette, J-card and booklet" view, and on the
+   opened Duo the switcher for it sat at the top of the tapes pane, squeezed to nothing
+   once the pane got narrow (layoutPriority(-1), Dec 15, f29cd92); the 3D crate also
+   stopped being the default that day (b8ae522). Now, on the opened Duo, a tape put in
+   and played comes up in 3D on the left screen, once per tape; the crate is a key away.
+   Settings › Display › Show the playing tape in 3D turns it off.
+6. Hints (take the tape out, turn the 3D player, the 3D case, crop, reorder a mix, turn
+   a label) show once each. Settings › Display › Show hints again brings them back.
+7. A tape played from the crate starts at the very start of side A, at once. Settings ›
+   Playback › Pick up where the tape stopped restores the old way. Picking a song still
+   plays that song.
+8. Unfolding closes the cover screen's crate sheet, so no faded second crate is left
+   over the open layout; the layout rebuilds from the open rules.
+9. The J-cards (front strip, back panel, inside, liner notes) are set in the app's type:
+   a semibold title, the artist in tracked capitals, side labels in the accent,
+   monospaced figures, hairline rules and even margins. Studio families keep their own
+   curated designs; the tape's chosen lettering still writes the words where asked.
+10. More room between a pulled spine and the title under it.
+11. The tape in the player has an "In player" tag on its spine (and on its case), with
+    the spine's print moved over for it, in place of the orange dot.
+12. Play, Liner notes and More are one height (ChromeMetrics.pairedHeight, 48), drawn
+    alike.
+13. A long press on a spine never moves the cover screen's crate sheet; it steps down
+    only when a tape is dragged to the shelf's foot.
+14. The tape menu: Play, Rewind to start of side A, Take out of the deck (or Put in the
+    deck); Liner notes, Customize tape, Imagine the original; Export; Delete tape, apart.
+15. A round More key beside Play and Liner notes opens the same menu.
+16. On the opened Duo, sort, record and the crate views are in the control column.
+17. With the keyboard up the designer's own bar steps aside; View preview and Done typing
+    sit on the keyboard once each, as real buttons.
+18. The designer's place is kept: switching apps no longer rebuilds the layout (the fold
+    is only measured while Spindle is on screen), and on going to the background the
+    draft, the tape as opened, the workspace, the view, the side and the open sections
+    are saved; if iOS ends Spindle, the designer opens again as it was. Undo steps
+    survive a trip away; after iOS ends Spindle the edits are kept, the steps start afresh.
+19. Every sheet and pane has a round close key in its lower-right corner, and its main
+    action (Add, Use this crop, Next, Use this room) as a full-width filled button.
+20. Doors: the P-170 tilts down from its bottom edge; the P-190's lid hangs from the
+    controls' edge. The others were checked against the hinges and latches in their
+    plates and kept as they were; none of them has been seen on a phone yet.
+21. What shows through a door opening is trimmed to the body's outline, so no square
+    corner of the bay shows past a rounded body (the P-180, and any other).
+22, 23. On every player the cassette is one whole tape seated in its well, the same size
+    before, while and after the door moves; only the door moves in front of it.
+24. Settings › Display › Just Listen fills the screen (off by default).
+25. Settings and every other pane cover the whole screen (full-screen panes), so no room
+    shows round their edges. The cover screen's crate keeps its half-height sheet, which
+    it needs for carrying a tape to the player.
+
 ## Route table
 
 Surface: T tabletop, W paper workbench, S native sheet or form, H hardware (the machine
@@ -186,7 +247,7 @@ K locked, S selected.
 | Route | Surface | Shared parts | States | Notes and exceptions |
 | --- | --- | --- | --- | --- |
 | Deck (2D photographed, 3D) | H, T | table keys 44 pt | O (offline mark, grows with text) | Machines, labels and mechanics unchanged |
-| Side keys and now playing drawers | H, T | EdgeDrawer grip | | Open or closed as the listener leaves them; VoiceOver open and escape |
+| Control column | H, T | Round keys down the right edge | | Settings, tapes, Just Listen, crate keys (opened Duo), the machine's keys, now playing |
 | Now playing (compact, expanded, radio) | H | skip keys 44 pt, function switch 44 pt | O, radio | Expanded height follows the space |
 | Just Listen | T | Leave Just Listen key | | Explicit exit, nothing trapped |
 | Crate: rack, cases, list, podcasts | T | rail keys 44 pt, TableAccent | E (new tape card, podcasts), no results with Clear, O (dimmed tapes) | Drag and 3D picking untouched |

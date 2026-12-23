@@ -47,15 +47,15 @@ struct CoverCropper: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
+                        .onceHint(.cropCover)
                     Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .navigationTitle("Crop the cover")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .bottomBar) { Button("Cancel") { onCancel() } }
-                ToolbarItem(placement: .bottomBar) { Button("Use") { onUse(cropped()) }.fontWeight(.semibold) }
+            .sheetBottom(close: "Cancel", primary: SheetAction(title: "Use this crop", symbol: "checkmark") { onUse(cropped()) }) {
+                onCancel()
             }
         }
     }

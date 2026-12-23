@@ -45,6 +45,7 @@ struct TapeObjectViewer: View {
                         .foregroundStyle(.tableInk(0.55))
                         .multilineTextAlignment(.center)
                         .allowsHitTesting(false)
+                        .onceHint(.caseObjects)
                     controls
                 }
                 .padding(.bottom, 6)

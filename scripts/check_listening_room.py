@@ -149,7 +149,7 @@ for role in ("serif", "serifItalic", "sans", "sansBold", "mono"):
         continue
     check(postscript_name(path) == ps, f"{ps}.ttf's PostScript name is {postscript_name(path)!r}")
     check(re.search(rf"^\s*- {re.escape(ps)}\.ttf\s*$", project, re.M) is not None, f"{ps}.ttf isn't in UIAppFonts (project.yml)")
-for lic in ("Cormorant-Garamond-OFL.txt", "DM-Sans-OFL.txt", "IBM-Plex-Mono-OFL.txt"):
+for lic in ("Libre-Baskerville-OFL.txt", "DM-Sans-OFL.txt", "IBM-Plex-Mono-OFL.txt"):
     check(os.path.exists(os.path.join(ROOT, "App/Resources/Fonts", lic)), f"Missing licence App/Resources/Fonts/{lic}")
 
 # The setting: stored on its own, read back at launch.
@@ -164,7 +164,9 @@ pane = re.search(r"private struct JustListenPane: View \{(.*?)\n\}\n", root, re.
 check(layout is not None and ".opacity(listening ? 0 : 1)" in layout.group(1) and ".allowsHitTesting(!listening)" in layout.group(1),
       "Just Listen should hide the tapes' pane, not remove it")
 check(layout is not None and "p == .background { listening = false }" in layout.group(1), "Just Listen doesn't end when the app leaves")
-check(pane is not None and 'accessibilityLabel("Leave Just Listen")' in pane.group(1), "Just Listen has no labelled way back")
+key = re.search(r"private struct JustListenLeaveKey: View \{(.*?)\n\}\n", root, re.S)
+check(pane is not None and "JustListenLeaveKey(" in pane.group(1) and key is not None
+      and 'accessibilityLabel("Leave Just Listen")' in key.group(1), "Just Listen has no labelled way back")
 for body in filter(None, [layout and layout.group(1), pane and pane.group(1)]):
     for call in ("deck.pressPlay", "deck.insert(", "deck.skip(", "deck.setVolume", "deck.stop"):
         if call in body and "dropDestination" not in body.split(call)[0][-400:]:

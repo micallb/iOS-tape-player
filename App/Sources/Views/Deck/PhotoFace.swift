@@ -46,6 +46,10 @@ struct PlateAssets {
 
     /// Its tape counter and level meters, where the photograph has them.
     var instruments: InstrumentSpec? = nil
+    /// The body's outline, openings filled in: what shows through the door opening is
+    /// trimmed to it.
+    var silhouette: UIImage? = nil
+    private static var silhouetteCache: [String: UIImage] = [:]
 
     private static var capCache: [String: [UIImage]] = [:]
 
@@ -71,8 +75,57 @@ struct PlateAssets {
             }
         }
         let door = mech.door.flatMap { $0.count == 4 ? $0 : nil } ?? doorRect(layout, plate: img)
+        let body: UIImage?
+        if let cached = silhouetteCache[m.id] {
+            body = cached
+        } else {
+            body = silhouette(of: img)
+            if let body { silhouetteCache[m.id] = body }
+        }
         return PlateAssets(plate: img, layout: layout, keys: keys, keyLayout: keyLayout,
-                           door: door, mechanics: mech, caps: caps, instruments: InstrumentSpec.find(m.id))
+                           door: door, mechanics: mech, caps: caps, instruments: InstrumentSpec.find(m.id),
+                           silhouette: body)
+    }
+
+    /// The plate's outline as an opaque shape: everything inside its outer edge, the
+    /// window and key openings included (only the transparent outside is left out).
+    /// Worked out on a small copy and scaled up.
+    static func silhouette(of plate: UIImage) -> UIImage? {
+        guard let cg = plate.cgImage else { return nil }
+        let k = max(1, max(cg.width, cg.height) / 360)
+        let w = max(1, cg.width / k), h = max(1, cg.height / k)
+        var alpha = [UInt8](repeating: 0, count: w * h)
+        let drawn: Bool = alpha.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue)
+            else { return false }
+            ctx.interpolationQuality = .low
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard drawn else { return nil }
+        // Flood the outside in from the edges: transparent pixels reachable from the border.
+        var outside = [Bool](repeating: false, count: w * h)
+        var stack: [Int] = []
+        func push(_ i: Int) { if !outside[i] && alpha[i] < 128 { outside[i] = true; stack.append(i) } }
+        for x in 0..<w { push(x); push((h - 1) * w + x) }
+        for y in 0..<h { push(y * w); push(y * w + w - 1) }
+        while let i = stack.popLast() {
+            let x = i % w, y = i / w
+            if x > 0 { push(i - 1) }
+            if x < w - 1 { push(i + 1) }
+            if y > 0 { push(i - w) }
+            if y < h - 1 { push(i + w) }
+        }
+        var rgba = [UInt8](repeating: 0, count: w * h * 4)
+        for i in 0..<(w * h) where !outside[i] {
+            rgba[i * 4] = 255; rgba[i * 4 + 1] = 255; rgba[i * 4 + 2] = 255; rgba[i * 4 + 3] = 255
+        }
+        let image: CGImage? = rgba.withUnsafeMutableBytes { buf in
+            CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        }
+        return image.map { UIImage(cgImage: $0) }
     }
 
     /// As much of the plate round the window as makes a believable door: clear of the
@@ -200,141 +253,140 @@ struct PhotoFace: View {
     @Environment(\.tableSurface) private var surface
     @Environment(\.roomAppearance) private var room
 
+    /// The opened Duo, where the tapes' pane beside the player has its controls in the
+    /// player's column.
+    var crateControls = false
+
+    /// How the machine is laid out in a space, and whether its keys go to the column.
+    private struct Parts {
+        var plan: FacePlan
+        /// The keys have no place on the face (they used to wait in a drawer): they're
+        /// round buttons in the control column instead.
+        var keysInColumn: Bool
+    }
+
+    private func parts(_ size: CGSize, spatial: Bool) -> Parts {
+        let m = settings.player
+        let inner = CGSize(width: size.width - FaceMetrics.hPad(fullBleed) * 2,
+                           height: size.height - FaceMetrics.header - FaceMetrics.vPad(fullBleed))
+        let canLieDown = m.family == .portable && !["first87", "playroom80"].contains(m.id)
+        let expanded = settings.nowPlayingRibbon == .expanded
+        let plan = FacePlan.best(for: assets, portable: canLieDown, in: inner,
+                                 keysInDrawer: settings.keysInDrawer, stripInDrawer: settings.nowPlayingInDrawer,
+                                 ribbon: FaceMetrics.stripHeight(expanded: expanded))
+        let column = !spatial && plan.keysAside && settings.keysInDrawer && assets.keys != nil && assets.keyLayout != nil
+        return Parts(plan: plan, keysInColumn: column)
+    }
+
     var body: some View {
         // The machine as a solid, to spin round and look at closely: chosen in Settings.
         let spatial = settings.playerStyle == .threeD
-        let m = settings.player
-        HStack(spacing: 0) {
-        GeometryReader { geo in
-            let inner = CGSize(width: geo.size.width - FaceMetrics.hPad(fullBleed) * 2,
-                               height: geo.size.height - FaceMetrics.header - FaceMetrics.vPad(fullBleed))
-            // Handheld players may lie on their side; ones with a carrying handle stand up.
-            let canLieDown = m.family == .portable && !["first87", "playroom80"].contains(m.id)
-            // In 2D the side keys and the now playing bar can wait in drawers at the edges
-            // (Settings), leaving the room they took to the machine.
-            let keysDrawer = settings.keysInDrawer
-            let stripDrawer = settings.nowPlayingInDrawer
-            let expanded = settings.nowPlayingRibbon == .expanded
-            let ribbonH = FaceMetrics.stripHeight(expanded: expanded)
-            let plan = FacePlan.best(for: assets, portable: canLieDown, in: inner,
-                                     keysInDrawer: keysDrawer, stripInDrawer: stripDrawer, ribbon: ribbonH)
-            // The right-hand drawer holds the keys; the now playing bar joins them there
-            // only when they're in it. Otherwise it sits under the machine, at its size.
-            let keysHere = plan.keysAside && keysDrawer && assets.keys != nil && assets.keyLayout != nil
-            let barWidth = min(max(300, inner.width - FaceMetrics.column - 56), 560)
-            VStack(spacing: FaceMetrics.gap) {
-                header(m).frame(height: FaceMetrics.header - FaceMetrics.gap)
-                Group {
-                    if spatial {
-                        VStack(spacing: FaceMetrics.gap) {
-                            PlayerSpace(model: m, onEmptyWindow: showTapes ?? {})
-                            SourceStrip(style: m.display, plate: true).frame(height: FaceMetrics.strip)
-                        }
-                        .transition(.opacity)
-                    } else if plan.keysAside, !keysDrawer, assets.keys != nil, let layout = assets.keyLayout {
-                        HStack(alignment: .center, spacing: FaceMetrics.gap + 4) {
-                            VStack(spacing: FaceMetrics.gap) {
-                                plate(plan)
-                                SourceStrip(style: m.display, plate: true, expanded: stripDrawer && expanded)
-                                    .frame(width: max(plan.plate.width, 280),
-                                           height: stripDrawer ? ribbonH : FaceMetrics.strip)
-                            }
-                            PhotoKeyColumn(assets: assets)
-                                .frame(width: FaceMetrics.column, height: min(inner.height, FaceMetrics.columnHeight(layout)))
-                        }
-                    } else {
-                        VStack(spacing: FaceMetrics.gap) {
-                            plate(plan)
-                            if !stripDrawer {
-                                SourceStrip(style: m.display, plate: true)
-                                    .frame(maxWidth: plan.keysAside ? plan.plate.width : .infinity)
-                                    .frame(height: FaceMetrics.strip)
-                            }
-                            if plan.keysBelow {
-                                if assets.keys != nil, let layout = assets.keyLayout {
-                                    PhotoKeys(assets: assets)
-                                        .aspectRatio(layout.aspect, contentMode: .fit)
-                                        .frame(height: FaceMetrics.keyRow)
-                                } else {
-                                    TransportKeys().frame(height: 70)
-                                }
-                            }
-                            // No keys in a drawer to keep it company: the bar goes under
-                            // the machine and its keys, compact or expanded as set.
-                            if stripDrawer && !keysHere {
-                                SourceStrip(style: m.display, plate: true, expanded: expanded)
-                                    .frame(maxWidth: min(inner.width, max(plan.plate.width, 320)))
-                                    .frame(height: ribbonH)
-                            }
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .padding(.horizontal, FaceMetrics.hPad(fullBleed))
-            .padding(.top, fullBleed ? 8 : 4)
-            .padding(.bottom, fullBleed ? 10 : 4)
-            .frame(width: geo.size.width, height: geo.size.height)
-            .overlay {
-                // One drawer at the right edge: the side keys (where the machine has them),
-                // and the Now Playing button, which slides the bar out beside them.
-                if !spatial, keysHere {
-                    EdgeDrawer(side: .trailing, depth: FaceMetrics.column + 26,
-                               label: "Transport keys",
-                               hint: "Swipe in from the right edge, or double-tap, to show the play, stop and wind keys",
-                               topInset: FaceMetrics.header + (fullBleed ? 8 : 4) + (listening ? 0 : railHeight),
-                               edgeOutset: (fullBleed ? 0 : FaceMetrics.studioInset) + (listening ? 0 : Self.railWidth(fullBleed)),
-                               accessory: stripDrawer
-                                   ? AnyView(SourceStrip(style: m.display, plate: true, expanded: expanded)
-                                       .frame(width: barWidth, height: ribbonH))
-                                   : nil,
-                               accessoryOpen: $nowPlayingOut) {
-                        VStack(spacing: 10) {
-                            if let layout = assets.keyLayout {
-                                PhotoKeyColumn(assets: assets)
-                                    .frame(width: FaceMetrics.column,
-                                           height: min(inner.height - (stripDrawer ? 70 : 0), FaceMetrics.columnHeight(layout)))
-                            }
-                            if stripDrawer {
-                                NowPlayingButton(open: $nowPlayingOut)
-                            }
-                        }
-                    }
+        GeometryReader { outer in
+            let columnW = ControlColumn.width(fullBleed)
+            let withColumn = parts(CGSize(width: outer.size.width - columnW, height: outer.size.height), spatial: spatial)
+            // In Just Listen the column steps aside, unless it holds the machine's keys.
+            let showColumn = !listening || withColumn.keysInColumn
+            let faceW = outer.size.width - (showColumn ? columnW : 0)
+            let p = showColumn ? withColumn : parts(CGSize(width: faceW, height: outer.size.height), spatial: spatial)
+            let stripInColumn = p.keysInColumn && settings.nowPlayingInDrawer
+            HStack(spacing: 0) {
+                face(p, size: CGSize(width: faceW, height: outer.size.height), spatial: spatial, stripInColumn: stripInColumn)
+                    .frame(width: faceW, height: outer.size.height)
+                if showColumn {
+                    ControlColumn(fullBleed: fullBleed,
+                                  showTapes: listening ? nil : showTapes,
+                                  justListen: listening ? nil : justListen,
+                                  showSettings: listening ? nil : showSettings,
+                                  crateControls: crateControls && !listening,
+                                  transport: p.keysInColumn ? assets.mechanics : nil,
+                                  nowPlaying: stripInColumn ? $nowPlayingOut : nil)
+                        .frame(width: columnW, height: outer.size.height)
                 }
             }
-        }
-            // The machine's keys and menus in reach: down the right edge, below the camera
-            // and the island, not along the top (MB's review: interactions belong in the
-            // backwards L a hand holds, the right edge and the bottom).
-            if !listening { controlRail }
         }
         // On the cover screen the machine takes the whole width, edge to edge.
         .ignoresSafeArea(.container, edges: fullBleed ? .horizontal : [])
         .animation(.easeInOut(duration: 0.35), value: spatial)
     }
 
-    /// The keys that used to sit in the header, stacked down the right edge from just
-    /// under the header row: the tapes (cover screen), Just Listen (opened Duo), Settings.
-    /// In Just Listen they step aside; the way back is beside the tapes.
-    private var controlRail: some View {
-        VStack(spacing: ChromeSpace.s) {
-            if let showTapes { RoundIcon(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
-            if let justListen { RoundIcon(symbol: "headphones", label: "Just Listen", action: justListen) }
-            RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
-            Spacer(minLength: 0)
+    @ViewBuilder
+    private func face(_ p: Parts, size: CGSize, spatial: Bool, stripInColumn: Bool) -> some View {
+        let m = settings.player
+        let inner = CGSize(width: size.width - FaceMetrics.hPad(fullBleed) * 2,
+                           height: size.height - FaceMetrics.header - FaceMetrics.vPad(fullBleed))
+        // In 2D the side keys and the now playing bar can wait off the face (Settings),
+        // leaving the room they took to the machine.
+        let keysDrawer = settings.keysInDrawer
+        let stripDrawer = settings.nowPlayingInDrawer
+        let expanded = settings.nowPlayingRibbon == .expanded
+        let ribbonH = FaceMetrics.stripHeight(expanded: expanded)
+        let plan = p.plan
+        let barWidth = min(max(300, inner.width - 24), 560)
+        VStack(spacing: FaceMetrics.gap) {
+            header(m).frame(height: FaceMetrics.header - FaceMetrics.gap)
+            Group {
+                if spatial {
+                    VStack(spacing: FaceMetrics.gap) {
+                        PlayerSpace(model: m, onEmptyWindow: showTapes ?? {})
+                        SourceStrip(style: m.display, plate: true).frame(height: FaceMetrics.strip)
+                    }
+                    .transition(.opacity)
+                } else if plan.keysAside, !keysDrawer, assets.keys != nil, let layout = assets.keyLayout {
+                    HStack(alignment: .center, spacing: FaceMetrics.gap + 4) {
+                        VStack(spacing: FaceMetrics.gap) {
+                            plate(plan)
+                            SourceStrip(style: m.display, plate: true, expanded: stripDrawer && expanded)
+                                .frame(width: max(plan.plate.width, 280),
+                                       height: stripDrawer ? ribbonH : FaceMetrics.strip)
+                        }
+                        PhotoKeyColumn(assets: assets)
+                            .frame(width: FaceMetrics.column, height: min(inner.height, FaceMetrics.columnHeight(layout)))
+                    }
+                } else {
+                    VStack(spacing: FaceMetrics.gap) {
+                        plate(plan)
+                        if !stripDrawer {
+                            SourceStrip(style: m.display, plate: true)
+                                .frame(maxWidth: plan.keysAside ? plan.plate.width : .infinity)
+                                .frame(height: FaceMetrics.strip)
+                        }
+                        if plan.keysBelow {
+                            if assets.keys != nil, let layout = assets.keyLayout {
+                                PhotoKeys(assets: assets)
+                                    .aspectRatio(layout.aspect, contentMode: .fit)
+                                    .frame(height: FaceMetrics.keyRow)
+                            } else {
+                                TransportKeys().frame(height: 70)
+                            }
+                        }
+                        // The keys aren't in the column to keep it company: the bar goes
+                        // under the machine and its keys, compact or expanded as set.
+                        if stripDrawer && !stripInColumn {
+                            SourceStrip(style: m.display, plate: true, expanded: expanded)
+                                .frame(maxWidth: min(inner.width, max(plan.plate.width, 320)))
+                                .frame(height: ribbonH)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.top, FaceMetrics.header + (fullBleed ? 8 : 4))
-        .padding(.trailing, fullBleed ? 8 : 0)
-        .frame(width: Self.railWidth(fullBleed))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Player controls")
+        .padding(.horizontal, FaceMetrics.hPad(fullBleed))
+        .padding(.top, fullBleed ? 8 : 4)
+        .padding(.bottom, fullBleed ? 10 : 4)
+        .frame(width: size.width, height: size.height)
+        .overlay(alignment: .bottom) {
+            // The now playing bar, out on request from its button in the column: over the
+            // foot of the face, put away by the same button.
+            if stripInColumn && nowPlayingOut && !spatial {
+                SourceStrip(style: m.display, plate: true, expanded: expanded)
+                    .frame(width: barWidth, height: ribbonH)
+                    .padding(.bottom, fullBleed ? 14 : 8)
+                    .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
     }
-
-    /// The rail's column, and how far down the right edge its keys reach (the side
-    /// drawer's edge starts below them, so the two never compete for one swipe).
-    static func railWidth(_ fullBleed: Bool) -> CGFloat { fullBleed ? 50 : 42 }
-    private var railKeys: Int { 1 + (showTapes == nil ? 0 : 1) + (justListen == nil ? 0 : 1) }
-    private var railHeight: CGFloat { CGFloat(railKeys) * 38 + CGFloat(railKeys - 1) * ChromeSpace.s + ChromeSpace.m }
 
     private func header(_ m: PlayerModel) -> some View {
         HStack(spacing: 10) {
@@ -476,28 +528,6 @@ struct FacePlan {
     }
 }
 
-private struct RoundIcon: View {
-    let symbol: String
-    let label: String
-    let action: () -> Void
-    @Environment(\.tableSurface) private var surface
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.tableInk(0.8))
-                .frame(width: 38, height: 38)
-                .background(Circle().fill(surface.chip))
-                .overlay(Circle().strokeBorder(surface.chipEdge))
-                // The circle stays 38 points and the header keeps its height; the place to
-                // tap reaches out to the full 44.
-                .contentShape(Rectangle().inset(by: -3))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-    }
-}
-
 /// The plate itself with the tape (and keys) behind its cut-outs. The door is the
 /// panel that opens on the real machine, hung from its own hinge; the tape rides in it,
 /// or stays on the transport while only the lid lifts away.
@@ -509,27 +539,38 @@ struct PhotoPlate: View {
     var body: some View {
         let mech = assets.mechanics
         let hinge = assets.hinge
-        let carried = mech.carry == .door
+        // The tape always stays seated in its well; only the door moves in front of it
+        // (MB: on every player the cassette is one solid object, never carried off in the
+        // door's window or cropped by it).
         let logic = KeyLogic(deck: deck, mechanics: mech)
         GeometryReader { geo in
             let s = geo.size
             // Grow the openings a little so the plate's bezel always overlaps their edges.
             let win = frac(assets.layout.window, in: s).insetBy(dx: -3, dy: -3)
             let door = frac(assets.door, in: s)
+            let well = Self.well(window: win, door: door)
             ZStack(alignment: .topLeading) {
-                // The recessed bay the door closes over, seen when it opens.
-                Self.backing(mech)
-                    .frame(width: door.width, height: door.height)
-                    .clipped()
-                    .offset(x: door.minX, y: door.minY)
-                if !carried {
-                    // The tape sits on the spindles; the lid lifts off it.
-                    Color.black
-                        .frame(width: win.width, height: win.height)
-                        .offset(x: win.minX, y: win.minY)
+                // The recessed bay the door closes over, seen when it opens, and the whole
+                // cassette seated in it: the same tape, at the same size, before, while and
+                // after the door moves. The window only ever shows part of it. Both are
+                // trimmed to the body's own outline, so no square corner of the bay shows
+                // past a rounded body (MB: the strip at the P-180's corners).
+                ZStack(alignment: .topLeading) {
+                    Self.backing(mech)
+                        .frame(width: door.width, height: door.height)
+                        .clipped()
+                        .offset(x: door.minX, y: door.minY)
                     CassetteBay(onEmptyTap: onEmptyTap, bare: true)
-                        .frame(width: win.width, height: win.height)
-                        .offset(x: win.minX, y: win.minY)
+                        .frame(width: well.width, height: well.height)
+                        .offset(x: well.minX, y: well.minY)
+                }
+                .frame(width: s.width, height: s.height, alignment: .topLeading)
+                .mask {
+                    if let body = assets.silhouette {
+                        Image(uiImage: body).resizable().frame(width: s.width, height: s.height)
+                    } else {
+                        Rectangle()
+                    }
                 }
                 if let k = assets.layout.keys {
                     let slot = frac(k, in: s).insetBy(dx: -3, dy: -3)
@@ -563,17 +604,9 @@ struct PhotoPlate: View {
                     PlateInstrumentsView(spec: spec)
                         .frame(width: s.width, height: s.height)
                 }
-                // The door: its piece of the plate (and, on a holder, the tape behind
-                // its window), turning on its hinge when the deck ejects.
+                // The door: its piece of the plate, turning on its hinge when the deck
+                // ejects, in front of the tape (which stays where it is).
                 ZStack(alignment: .topLeading) {
-                    if carried {
-                        Color.black
-                            .frame(width: win.width, height: win.height)
-                            .offset(x: win.minX - door.minX, y: win.minY - door.minY)
-                        CassetteBay(onEmptyTap: onEmptyTap, bare: true)
-                            .frame(width: win.width, height: win.height)
-                            .offset(x: win.minX - door.minX, y: win.minY - door.minY)
-                    }
                     Image(uiImage: assets.plate)
                         .resizable()
                         .frame(width: s.width, height: s.height)
@@ -600,7 +633,7 @@ struct PhotoPlate: View {
                     // A damped holder glides open instead of springing.
                     if mech.damped, t.animation != nil { t.animation = .easeInOut(duration: 0.65) }
                 }
-                .allowsHitTesting(carried)
+                .allowsHitTesting(false)
                 .offset(x: door.minX, y: door.minY)
                 // Keys that are part of the plate's own artwork: printed on the face, or
                 // the bumps along an edge.
@@ -639,6 +672,27 @@ struct PhotoPlate: View {
         }
     }
 
+    /// The cassette's place in the bay: the whole tape, centred on the window and turned
+    /// the way the window shows it, at the size the window has always shown (so the shut
+    /// deck looks as it did), made smaller only if the bay itself is smaller.
+    static func well(window win: CGRect, door: CGRect) -> CGRect {
+        let ratio = CassetteGeometry.width / CassetteGeometry.height
+        let upright = win.height > win.width
+        let winLong = upright ? win.height : win.width
+        let winShort = upright ? win.width : win.height
+        let seen = max(winLong, winShort * ratio) * 1.02
+        let bayLong = upright ? door.height : door.width
+        let bayShort = upright ? door.width : door.height
+        let long = max(20, min(seen, bayLong * 0.98, bayShort * 0.98 * ratio, max(winLong, winShort * ratio) * 1.02))
+        let w = upright ? long / ratio : long
+        let h = upright ? long : long / ratio
+        var x = win.midX - w / 2, y = win.midY - h / 2
+        // Seated inside the bay, never hanging over its edge.
+        if door.width >= w { x = min(max(x, door.minX), door.maxX - w) }
+        if door.height >= h { y = min(max(y, door.minY), door.maxY - h) }
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
     /// How far the door turns on screen: the real opening, eased a little so a lid
     /// that lifts right up still reads as a lid rather than vanishing edge-on.
     static func swing(_ m: PlayerMechanics, _ hinge: PlayerMechanics.Edge) -> Double {
@@ -672,7 +726,7 @@ struct PhotoPlate: View {
 }
 
 /// What each key does, and whether the mechanism holds it down.
-private struct KeyLogic {
+struct KeyLogic {
     let deck: DeckController
     let mechanics: PlayerMechanics
 
@@ -888,33 +942,3 @@ private struct PlatePress: View {
 }
 
 
-/// The button in the side drawer that slides the now playing bar out beside it.
-struct NowPlayingButton: View {
-    @Binding var open: Bool
-    @Environment(DeckController.self) var deck
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The room's sans and sage for the drawer's own label (Match room appearance).
-    @Environment(\.roomAppearance) private var room
-
-    var body: some View {
-        Button {
-            deck.fx.play(.click, gain: 0.5)
-            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.86)) { open.toggle() }
-        } label: {
-            VStack(spacing: 4) {
-                // The same art as the bar it opens: the tape's cover, the song's, or a note.
-                NowPlayingArt(side: 30, corner: 5)
-                Text(open ? "HIDE" : "NOW")
-                    .font(room?.windowText(9, bold: true) ?? .system(size: 8, weight: .heavy))
-                    .tracking(1.2)
-            }
-            .foregroundStyle(open ? (room?.onDarkSage ?? Color(red: 1, green: 0.55, blue: 0.2)) : (room?.onDark ?? Color.white.opacity(0.9)))
-            .frame(width: 58, height: 58)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(open ? 0.16 : 0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.12)))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(open ? "Hide now playing" : "Now playing")
-        .accessibilityHint("The song, the tape and radio switch and skip")
-    }
-}

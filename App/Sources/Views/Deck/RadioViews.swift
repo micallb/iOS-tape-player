@@ -158,7 +158,7 @@ struct TunerDial: View {
         .frame(height: 46)
         .sensoryFeedback(.selection, trigger: Int((radio.frequency * 5).rounded()))
         .sensoryFeedback(.impact(weight: .medium, intensity: 0.8), trigger: radio.tuned?.id)
-        .sheet(isPresented: $showStations) { RadioStationsView() }
+        .fullScreenCover(isPresented: $showStations) { RadioStationsView() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Tuning dial")
         .accessibilityValue(String(format: "%.1f megahertz", radio.frequency) + (radio.tuned.map { ", \($0.name)" } ?? ", static"))
@@ -351,8 +351,8 @@ struct RadioStationsView: View {
             }
             .navigationTitle("Stations")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .bottomBar) { Button("Done") { dismiss() } } }
-            .sheet(isPresented: $addingStream) {
+            .sheetBottom(close: "Done") { dismiss() }
+            .fullScreenCover(isPresented: $addingStream) {
                 AddStreamView { add($0) }
             }
         }
@@ -434,17 +434,10 @@ private struct AddStreamView: View {
             }
             .navigationTitle("Internet radio")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .bottomBar) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .bottomBar) {
-                    if checking {
-                        ProgressView()
-                    } else {
-                        Button("Add") { check() }
-                            .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                }
-            }
+            .sheetBottom(close: "Cancel",
+                         primary: SheetAction(title: "Add", symbol: "plus",
+                                              disabled: address.trimmingCharacters(in: .whitespaces).isEmpty,
+                                              busy: checking, action: check)) { dismiss() }
         }
     }
 

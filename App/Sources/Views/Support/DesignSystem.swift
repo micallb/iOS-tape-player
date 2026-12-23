@@ -24,6 +24,9 @@ enum ChromeMetrics {
     static let hit: CGFloat = 44
     /// A row's minimum height.
     static let row: CGFloat = 48
+    /// Buttons that stand side by side as a pair or a set (Play, Liner notes, More; Back
+    /// to the tapes): all one height, so none stands taller than its neighbour.
+    static let pairedHeight: CGFloat = 48
     /// Corners: paper groups, small tiles.
     static let groupRadius: CGFloat = 10
     static let tileRadius: CGFloat = 7
@@ -543,5 +546,76 @@ struct Toast: View {
 extension View {
     func chromeAnimation<V: Equatable>(_ value: V, reduceMotion: Bool) -> some View {
         animation(reduceMotion ? nil : ChromeMetrics.transition, value: value)
+    }
+}
+
+// MARK: - The foot of a sheet
+
+/// A sheet's one main action, shown as a full-width filled button at its foot.
+struct SheetAction {
+    let title: String
+    var symbol: String? = nil
+    var disabled = false
+    var busy = false
+    let action: () -> Void
+}
+
+/// The round close key every sheet and pane has, in its lower-right corner where the hand
+/// is (MB: no small centred text buttons, underlined by Button Shapes, at the foot of a
+/// sheet; one round close key in the reach zone, the same everywhere).
+struct SheetCloseButton: View {
+    var label = "Close"
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(.primary)
+                .frame(width: ChromeMetrics.pairedHeight + 4, height: ChromeMetrics.pairedHeight + 4)
+                .background(Circle().fill(.regularMaterial))
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.14), lineWidth: 1))
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressDim())
+        .accessibilityLabel(label)
+    }
+}
+
+/// The foot of a sheet: its main action (if it has one) as a full-width filled button,
+/// and the round close key at the right, pinned over the content.
+private struct SheetBottom: ViewModifier {
+    let closeLabel: String
+    let close: () -> Void
+    let primary: SheetAction?
+    var closeDisabled = false
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack(alignment: .center, spacing: ChromeSpace.m) {
+                if let primary {
+                    ActionButton(title: primary.title, symbol: primary.symbol, kind: .primary, busy: primary.busy,
+                                 action: primary.action)
+                        .frame(height: ChromeMetrics.pairedHeight)
+                        .disabled(primary.disabled)
+                } else {
+                    Spacer(minLength: 0)
+                }
+                SheetCloseButton(label: closeLabel, action: close)
+                    .disabled(closeDisabled)
+            }
+            .padding(.horizontal, ChromeSpace.l)
+            .padding(.top, ChromeSpace.s)
+            .padding(.bottom, ChromeSpace.s)
+        }
+    }
+}
+
+extension View {
+    /// A sheet's way out, and its main action if it has one, at its foot (see SheetBottom).
+    func sheetBottom(close label: String = "Close", disabled: Bool = false, primary: SheetAction? = nil,
+                     action: @escaping () -> Void) -> some View {
+        modifier(SheetBottom(closeLabel: label, close: action, primary: primary, closeDisabled: disabled))
     }
 }

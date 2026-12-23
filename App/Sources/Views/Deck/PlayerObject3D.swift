@@ -1375,12 +1375,11 @@ struct PlayerObjectViewer: View {
             await PlateRelief.prepare(model.id)
             rig = await PlayerRig(model: model, tape: deck.tape, side: deck.faceUp, library: library)
         }
-        .sheet(isPresented: $choosing) {
-            TapeChooser { tape in
+        .fullScreenCover(isPresented: $choosing) {
+            TapeChooser(pick: { tape in
                 choosing = false
                 deck.insert(tape, autoplay: false)
-            }
-            .presentationDetents([.medium, .large])
+            }, close: { choosing = false })
         }
     }
 }
@@ -1388,6 +1387,7 @@ struct PlayerObjectViewer: View {
 /// A short list of your tapes, most recently played first, to put one in.
 struct TapeChooser: View {
     let pick: (Tape) -> Void
+    var close: () -> Void = {}
     @Environment(TapeLibrary.self) private var library
 
     var body: some View {
@@ -1403,6 +1403,7 @@ struct TapeChooser: View {
             .navigationTitle("Put a tape in")
             .navigationBarTitleDisplayMode(.inline)
         }
+        .sheetBottom(action: close)
     }
 }
 
@@ -1731,6 +1732,7 @@ struct PlayerSpace: View {
     var onDone: (() -> Void)?
     @Environment(DeckController.self) private var deck
     @Environment(TapeLibrary.self) private var library
+    @Environment(AppSettings.self) private var settings
     @Environment(\.tableSurface) private var surface
     @State private var rig: PlayerRig?
     @State private var resets = 0
@@ -1738,6 +1740,9 @@ struct PlayerSpace: View {
     @State private var hints = 0
 
     private func flashHint() {
+        // A hint: once, then never again unless Settings bring hints back.
+        guard settings.showHints || Hints.shows(.takeTapeOut) else { return }
+        Hints.seen(.takeTapeOut)
         hints += 1
         let mine = hints
         deck.haptics.tap()
@@ -1763,7 +1768,13 @@ struct PlayerSpace: View {
                 ProgressView().tint(surface.isLight ? surface.ink : .white).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack(spacing: 8) {
-                Text(hint ? "Hold the tape, then slide it out" : "Drag to turn · pinch to zoom · press its keys")
+                Group {
+                    if hint {
+                        Text("Hold the tape, then slide it out")
+                    } else {
+                        Text("Drag to turn · pinch to zoom · press its keys").onceHint(.turnPlayer)
+                    }
+                }
                     .font(.caption2)
                     .foregroundStyle(.tableInk(0.55))
                     .lineLimit(1)

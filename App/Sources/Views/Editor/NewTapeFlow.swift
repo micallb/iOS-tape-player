@@ -68,13 +68,9 @@ struct NewTapeFlow: View {
             }
             .navigationTitle("Record a tape")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Cancel") {
-                        Imagine.reopenDraft = nil
-                        dismiss()
-                    }
-                }
+            .sheetBottom(close: "Cancel") {
+                Imagine.reopenDraft = nil
+                dismiss()
             }
             .navigationDestination(for: Route.self) { route in
                 switch route {
@@ -228,16 +224,18 @@ struct LooseTrackPicker: View {
             }
         }
         .navigationTitle("Pick songs")
-        .toolbar {
-            ToolbarItem(placement: .bottomBar) {
-                Button("Next") {
-                    let tracks = chosen.compactMap { id in library.looseTracks.first { $0.id == id } }
-                    let artists = Set(tracks.map(\.artist))
-                    onPick(TapeDraftSource(title: "Mixtape", artist: artists.count == 1 ? (artists.first ?? "") : "Various",
-                                           tracks: tracks.map { var t = $0; t.id = UUID(); return t }, source: .files, artwork: nil))
-                }
-                .disabled(chosen.isEmpty)
+        // Next, full width at the foot, in reach (no small text button).
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ActionButton(title: "Next", symbol: "arrow.right", kind: .primary) {
+                let tracks = chosen.compactMap { id in library.looseTracks.first { $0.id == id } }
+                let artists = Set(tracks.map(\.artist))
+                onPick(TapeDraftSource(title: "Mixtape", artist: artists.count == 1 ? (artists.first ?? "") : "Various",
+                                       tracks: tracks.map { var t = $0; t.id = UUID(); return t }, source: .files, artwork: nil))
             }
+            .frame(height: ChromeMetrics.pairedHeight)
+            .disabled(chosen.isEmpty)
+            .padding(.horizontal, ChromeSpace.l)
+            .padding(.vertical, ChromeSpace.s)
         }
     }
 }
@@ -336,14 +334,16 @@ struct MusicLibraryPicker: View {
             }
         }
         .navigationTitle("Music library")
-        .toolbar {
+        // Select (or stop selecting), a real button at the foot, in reach.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if state == .ready {
-                ToolbarItem(placement: .bottomBar) {
-                    Button(selecting ? "Cancel" : "Select") {
-                        selecting.toggle()
-                        if !selecting { chosen = [] }
-                    }
+                ActionButton(title: selecting ? "Stop selecting" : "Select several", symbol: selecting ? "xmark" : "checkmark.circle") {
+                    selecting.toggle()
+                    if !selecting { chosen = [] }
                 }
+                .frame(height: ChromeMetrics.pairedHeight)
+                .padding(.horizontal, ChromeSpace.l)
+                .padding(.vertical, ChromeSpace.s)
             }
         }
         .onChange(of: mode) { _, _ in chosen = [] }

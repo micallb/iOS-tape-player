@@ -108,7 +108,7 @@ struct MixtapeBuilder: View {
             } header: {
                 Text(mix.tracks.isEmpty ? "On the tape" : "On the tape · \(mix.tracks.count) songs · \(mix.length.mmss)")
             } footer: {
-                if !mix.tracks.isEmpty { Text("Drag to change the order, swipe to take a song off.") }
+                if !mix.tracks.isEmpty { Text("Drag to change the order, swipe to take a song off.").onceHint(.reorderMix) }
             }
         }
         .environment(\.editMode, .constant(mix.tracks.isEmpty ? .inactive : .active))
@@ -125,7 +125,7 @@ struct MixtapeBuilder: View {
         }
         .navigationTitle("Make a mixtape")
         // Next is the button pinned at the bottom (no second one at the top).
-        .sheet(item: $adding) { what in
+        .fullScreenCover(item: $adding) { what in
             NavigationStack {
                 switch what {
                 case .search: MixtapeSongSearch(mix: mix)
@@ -236,10 +236,8 @@ private struct MixtapeSongSearch: View {
         .autocorrectionDisabled()
         .navigationTitle("Add songs")
         .navigationBarTitleDisplayMode(.inline)
+        .sheetBottom(close: "Done") { dismiss() }
         .toolbar {
-            ToolbarItem(placement: .bottomBar) {
-                Button("Done") { dismiss() }
-            }
             ToolbarItem(placement: .status) {
                 Text("\(mix.tracks.count) on the tape · \(mix.length.mmss)").font(.caption).foregroundStyle(.secondary)
             }
@@ -300,8 +298,8 @@ private struct MixtapePlaylists: View {
         }
         .navigationTitle("Your playlists")
         .navigationBarTitleDisplayMode(.inline)
+        .sheetBottom(close: "Done") { dismiss() }
         .toolbar {
-            ToolbarItem(placement: .bottomBar) { Button("Done") { dismiss() } }
             ToolbarItem(placement: .status) {
                 Text("\(mix.tracks.count) on the tape · \(mix.length.mmss)").font(.caption).foregroundStyle(.secondary)
             }

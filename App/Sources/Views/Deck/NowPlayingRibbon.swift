@@ -29,7 +29,7 @@ struct ExpandedNowPlaying: View {
             }
         }
         .animation(.easeInOut(duration: 0.22), value: deck.radio.isOn)
-        .sheet(isPresented: $showTape) { TapeInHandSheet() }
+        .fullScreenCover(isPresented: $showTape) { TapeInHandSheet() }
     }
 
     /// Narrow: art and song in the top row, then the waveform with skip either side

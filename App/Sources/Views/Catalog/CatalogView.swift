@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum BrowserMode: String, CaseIterable, Identifiable {
     case rack, cases, list, now, booklet
@@ -133,11 +134,19 @@ struct CatalogView: View {
     @AppStorage("catalogFocus") var savedFocus = ""
     @State var showNew = false
     @State var editing: Tape?
+    /// The designer's place from before iOS ended Spindle, to open it again as it was.
+    @State var restoringEditor: EditorRestore?
     @State var liner: Tape?
     @State var imagining: Tape?
     @State var confirmDelete: Tape?
     /// With the controls down the side, search opens its own row on demand.
     @State var searching = false
+    /// The opened Duo: the tape in the deck, shown in 3D on this screen while it plays
+    /// (MB: "when you load and play a tape, it starts displaying the tape as 3D on the
+    /// left side"). Any view picked in the control column puts the crate back.
+    @State var showingPlaying3D = false
+    /// The tape the 3D view last came up for, so it comes up once per tape played.
+    @State var shown3DFor: UUID?
     @FocusState var searchFocused: Bool
 
     private var filtered: [Tape] {
@@ -163,7 +172,7 @@ struct CatalogView: View {
             }
             // Beside the player the player's header shows it; over it, the sheet does.
             if !studio { OfflineIndicator() }
-            if [BrowserMode.rack, .cases, .list].contains(mode) { shelfTabs }
+            if [BrowserMode.rack, .cases, .list].contains(mode) && !(studio && showingPlaying3D) { shelfTabs }
             if let rec = PodcastRecorder.shared.status {
                 HStack(spacing: 6) {
                     Image(systemName: "record.circle.fill").foregroundStyle(.red).symbolEffect(.pulse)
@@ -173,53 +182,57 @@ struct CatalogView: View {
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Capsule().fill(surface.chip))
             }
-            switch mode {
-            case .rack, .cases, .list:
-                Group {
-                    if shelf == .podcasts && filtered.isEmpty && query.isEmpty {
-                        emptyPodcasts
-                    } else if filtered.isEmpty && !query.isEmpty {
-                        noResults
-                    } else {
-                        switch mode {
-                        case .rack, .cases:
-                            if settings.crateStyle == .topDown {
-                                TapeRack(tapes: filtered, focused: $focused, actions: actions)
+            if studio, showingPlaying3D, let t = deck.tape {
+                playing3D(t)
+            } else {
+                switch mode {
+                case .rack, .cases, .list:
+                    Group {
+                        if shelf == .podcasts && filtered.isEmpty && query.isEmpty {
+                            emptyPodcasts
+                        } else if filtered.isEmpty && !query.isEmpty {
+                            noResults
+                        } else {
+                            switch mode {
+                            case .rack, .cases:
+                                if settings.crateStyle == .topDown {
+                                    TapeRack(tapes: filtered, focused: $focused, actions: actions)
+                                        .simultaneousGesture(crateSwipe)
+                                } else if filtered.isEmpty {
+                                    NewTapeCard { showNew = true }
+                                        .frame(width: 180, height: 280)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                } else if studio && portraitShelf {
+                                    // Swiped sideways to browse the cases, so the tabs (not a
+                                    // sideways swipe) change between tapes and podcasts here.
+                                    TapeCrate(tapes: filtered, focused: $focused, actions: actions,
+                                              arrangement: .shelf)
+                                } else {
+                                    TapeCrate(tapes: filtered, focused: $focused, actions: actions,
+                                              onSideways: { dir in switchShelf(by: dir) })
+                                }
+                            default:
+                                TapeList(tapes: filtered, actions: actions)
                                     .simultaneousGesture(crateSwipe)
-                            } else if filtered.isEmpty {
-                                NewTapeCard { showNew = true }
-                                    .frame(width: 180, height: 280)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            } else if studio && portraitShelf {
-                                // Swiped sideways to browse the cases, so the tabs (not a
-                                // sideways swipe) change between tapes and podcasts here.
-                                TapeCrate(tapes: filtered, focused: $focused, actions: actions,
-                                          arrangement: .shelf)
-                            } else {
-                                TapeCrate(tapes: filtered, focused: $focused, actions: actions,
-                                          onSideways: { dir in switchShelf(by: dir) })
                             }
-                        default:
-                            TapeList(tapes: filtered, actions: actions)
-                                .simultaneousGesture(crateSwipe)
                         }
                     }
-                }
-                .id(shelf)
-                .transition(.push(from: shelfEdge))
-            case .now:
-                JCardTracklist().padding(.horizontal, 4)
-            case .booklet:
-                if let t = deck.tape {
-                    TapeObjectViewer(tape: library.tape(t.id) ?? t)
-                } else {
-                    VStack(spacing: 10) {
-                        Image(systemName: "book.pages").font(.system(size: 34, weight: .light))
-                        Text("No tape in the deck").font(.headline)
-                        Text("Put a tape in to look through its case while it plays.").font(.subheadline)
+                    .id(shelf)
+                    .transition(.push(from: shelfEdge))
+                case .now:
+                    JCardTracklist().padding(.horizontal, 4)
+                case .booklet:
+                    if let t = deck.tape {
+                        TapeObjectViewer(tape: library.tape(t.id) ?? t)
+                    } else {
+                        VStack(spacing: 10) {
+                            Image(systemName: "book.pages").font(.system(size: 34, weight: .light))
+                            Text("No tape in the deck").font(.headline)
+                            Text("Put a tape in to look through its case while it plays.").font(.subheadline)
+                        }
+                        .foregroundStyle(.tableInk(0.55))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .foregroundStyle(.tableInk(0.55))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
@@ -242,25 +255,32 @@ struct CatalogView: View {
             .ignoresSafeArea(.container, edges: column == nil ? [] : .horizontal)
         }
         .background { if !studio { CatalogBackground() } }
+        // The cover screen's shelf steps down out of the way only once a tape is really
+        // being carried toward the player: dragged to the foot of the shelf. A long press
+        // that opens the tape's menu never moves it (MB: the sheet slid halfway down).
+        .onDrop(of: [.plainText, .text], delegate: ShelfEdgeDrop(active: !studio))
         // Making and editing a tape take the whole screen: no drawer to drag half shut, no
         // margin of the table showing round it (MB's review).
         .fullScreenCover(isPresented: $showNew) { NewTapeFlow() }
-        .sheet(isPresented: $showPodcasts) { PodcastSearchView() }
-        .sheet(item: $podcastShow) { show in
+        // Panes cover the whole screen: no slivers of the room round their edges (MB).
+        .fullScreenCover(isPresented: $showPodcasts) { PodcastSearchView() }
+        .fullScreenCover(item: $podcastShow) { show in
             NavigationStack {
                 PodcastShowView(show: show)
-                    .toolbar { ToolbarItem(placement: .bottomBar) { Button("Done") { podcastShow = nil } } }
+                    .sheetBottom(close: "Done") { podcastShow = nil }
             }
         }
-        .fullScreenCover(item: $editing) { tape in NavigationStack { TapeEditor(draft: tape, isNew: false) } }
-        .sheet(item: $liner) { tape in LinerNotesView(tape: tape) }
+        .fullScreenCover(item: $editing, onDismiss: { restoringEditor = nil }) { tape in
+            NavigationStack { TapeEditor(draft: tape, isNew: false, restore: restoringEditor) }
+        }
+        .fullScreenCover(item: $liner) { tape in LinerNotesView(tape: tape) }
         .onReceive(NotificationCenter.default.publisher(for: .showLinerNotes)) { n in
             // An imagined original shared in from ChatGPT: show what it made. (With the
             // Imagine screen open, that screen opens them itself when it closes.)
             guard imagining == nil, liner == nil, editing == nil, let id = n.object as? UUID else { return }
             liner = library.tape(id)
         }
-        .sheet(item: $imagining) { tape in
+        .fullScreenCover(item: $imagining) { tape in
             ImagineView(tape: tape) { dressed in
                 let current = library.tape(dressed.id) ?? tape
                 if deck.tape?.id == dressed.id, deck.transport != .stopped {
@@ -294,16 +314,84 @@ struct CatalogView: View {
                 focused = id
             }
             if focused == nil { focused = deck.tape?.id ?? library.tapes.first?.id }
+            // iOS ended Spindle with a tape open in the designer: open it again as it was,
+            // with its unsaved edits (MB: switching apps lost the design).
+            if editing == nil, let r = EditorRestore.pending() {
+                restoringEditor = r
+                editing = r.draft
+            }
             // The 3D crate used to be its own button; it's the crate now, drawn as Settings say.
             if mode == .cases { mode = .rack }
         }
         .onChange(of: focused) { _, id in if let id { savedFocus = id.uuidString } }
+        // The player's control column, beside the tapes on the opened Duo.
+        .onReceive(NotificationCenter.default.publisher(for: .crateStartSearch)) { _ in
+            guard studio else { return }
+            showingPlaying3D = false
+            searchFocused = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .crateNewTape)) { _ in
+            guard studio else { return }
+            if shelf == .podcasts { showPodcasts = true } else { showNew = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .crateModeChosen)) { _ in
+            guard studio else { return }
+            withAnimation(.easeInOut(duration: 0.25)) { showingPlaying3D = false }
+        }
+        .onChange(of: deck.transport) { _, now in
+            // A tape put in and played on the opened Duo comes up in 3D here, once.
+            guard studio, settings.playingTapeIn3D, now == .playing,
+                  let id = deck.tape?.id, id != shown3DFor else { return }
+            shown3DFor = id
+            withAnimation(.easeInOut(duration: 0.3)) { showingPlaying3D = true }
+        }
+        .onChange(of: deck.tape?.id) { _, id in
+            if id == nil { showingPlaying3D = false }
+        }
+    }
+
+    /// The tape in the deck in 3D, to turn over, open and read while it plays, with the
+    /// way back to the crate under it (and in the control column).
+    private func playing3D(_ t: Tape) -> some View {
+        VStack(spacing: ChromeSpace.s) {
+            TapeObjectViewer(tape: library.tape(t.id) ?? t)
+                .transition(.opacity)
+            Button {
+                withAnimation(.easeInOut(duration: 0.25)) { showingPlaying3D = false }
+            } label: {
+                Label("Back to the tapes", systemImage: "square.stack.3d.down.right")
+                    .font(ChromeType.control)
+                    .lineLimit(1)
+                    .padding(.horizontal, ChromeSpace.l)
+                    .frame(height: ChromeMetrics.pairedHeight)
+                    .foregroundStyle(.tableInk(0.9))
+                    .background(Capsule().fill(surface.chip))
+                    .overlay(Capsule().strokeBorder(surface.chipEdge))
+            }
+            .buttonStyle(PressDim())
+            .padding(.bottom, ChromeSpace.s)
+        }
     }
 
     private var actions: TapeActions {
         TapeActions(
             load: { t, play in
-                if deck.tape?.id == t.id { if play { deck.pressPlay() } } else { deck.insert(t, autoplay: play) }
+                if play && !settings.resumeTapes {
+                    // From the very start of side A, at once, unless Settings say to pick
+                    // up where it stopped (MB: no rewinding or winding to sit through).
+                    if deck.tape?.id == t.id {
+                        deck.playFromStart()
+                    } else {
+                        var fresh = library.tape(t.id) ?? t
+                        fresh.wound = 0; fresh.faceUp = .a; fresh.reversed = false
+                        library.update(fresh)
+                        deck.insert(fresh, autoplay: true)
+                    }
+                } else if deck.tape?.id == t.id {
+                    if play { deck.pressPlay() }
+                } else {
+                    deck.insert(t, autoplay: play)
+                }
                 onPicked()
             },
             edit: { editing = $0 },
@@ -421,16 +509,21 @@ struct CatalogView: View {
     private var toolbar: some View {
         HStack(spacing: 10) {
             searchField
-            Picker("View", selection: $mode) {
-                ForEach(BrowserMode.offered) { m in
-                    Image(systemName: m.symbol).tag(m).accessibilityLabel(m.name)
+            // Beside the player, the views, sort and record keys are in the player's one
+            // column of controls down the right side (MB: one column, not a split between
+            // the top and the side). The search field stays here, over the tapes it finds.
+            if !studio {
+                Picker("View", selection: $mode) {
+                    ForEach(BrowserMode.offered) { m in
+                        Image(systemName: m.symbol).tag(m).accessibilityLabel(m.name)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 172)
+                .layoutPriority(-1)
+                sortMenu
+                newButton
             }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 172)
-            .layoutPriority(-1)
-            sortMenu
-            newButton
         }
         .padding(.horizontal, 16)
         // The search field's hint and the view switcher are system controls: on a light
@@ -466,14 +559,16 @@ struct CatalogView: View {
     private var searchRow: some View {
         HStack(spacing: 10) {
             searchField
-            Button("Done") {
+            // A real round key, not a bare word (Button Shapes underlined the word).
+            Button {
                 query = ""
                 searchFocused = false
                 withAnimation(.easeOut(duration: 0.2)) { searching = false }
+            } label: {
+                ColumnFace(symbol: "xmark")
             }
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(TableAccent())
-            .frame(minHeight: ChromeMetrics.hit)
+            .buttonStyle(PressDim())
+            .accessibilityLabel("Close the search")
         }
         .padding(.horizontal, 16)
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -610,52 +705,65 @@ struct TapeActions {
     var moreEpisodes: (Tape) -> Void = { _ in }
 }
 
+/// A tape's options, in groups (MB's order): playing it, looking at and changing it,
+/// sharing it, and deleting it last and apart. iOS adds Ask Siri under them.
 struct TapeMenu: View {
     let tape: Tape
     let actions: TapeActions
     @Environment(TapeLibrary.self) private var library
     @Environment(DeckController.self) private var deck
-    // One order everywhere: play or load, edit, contents, the tape's own extras, export,
-    // and delete last (it asks first).
+
     var body: some View {
-        Button { actions.load(tape, true) } label: { Label(actions.isLoaded(tape) ? "Play" : "Load & play", systemImage: "play.fill") }
-        if actions.isLoaded(tape) {
-            Button { actions.unload(tape) } label: { Label("Take out of the deck", systemImage: "eject") }
-        } else {
-            Button { actions.load(tape, false) } label: { Label("Put in the deck", systemImage: "square.and.arrow.down") }
-        }
-        Button { actions.edit(tape) } label: { Label("Edit tape", systemImage: "pencil") }
-        Button { actions.liner(tape) } label: { Label("Liner notes", systemImage: "doc.richtext") }
-        if tape.podcast != nil {
-            Button { actions.moreEpisodes(tape) } label: { Label("More episodes of this show", systemImage: "dot.radiowaves.up.forward") }
-        }
-        if tape.allTracks.contains(where: { $0.storeID != nil }) {
-            Button { Task { await OfflineMusic.keep(tape) } } label: {
-                Label("Add songs to my library", systemImage: "plus.circle")
+        // Playback
+        Section {
+            Button { actions.load(tape, true) } label: { Label("Play", systemImage: "play.fill") }
+            Button { actions.rewind(tape) } label: { Label("Rewind to start of side A", systemImage: "backward.end.alt") }
+            if actions.isLoaded(tape) {
+                Button { actions.unload(tape) } label: { Label("Take out of the deck", systemImage: "eject") }
+            } else {
+                Button { actions.load(tape, false) } label: { Label("Put in the deck", systemImage: "square.and.arrow.down") }
             }
         }
-        if OfflineMusic.applies(to: tape) {
-            Button { Task { await OfflineMusic.openInMusic(tape) } } label: {
-                Label("Download in Apple Music", systemImage: "arrow.down.circle")
+        // Look and read
+        Section {
+            Button { actions.liner(tape) } label: { Label("Liner notes", systemImage: "doc.richtext") }
+            Button { actions.edit(tape) } label: { Label("Customize tape", systemImage: "paintbrush") }
+            Button { actions.imagine(tape) } label: {
+                Label(tape.original?.imagined == true ? "Imagine the original again" : "Imagine the original", systemImage: "wand.and.stars")
             }
-        }
-        Button { actions.imagine(tape) } label: {
-            Label(tape.original?.imagined == true ? "Imagine the original again" : "Imagine the original", systemImage: "wand.and.stars")
-        }
-        Menu {
-            // Spindle Studio: each offers Studio first while it isn't unlocked.
-            ForEach([StudioExportKind.jcardPDF, .artwork, .loopVideo]) { kind in
-                Button {
-                    StudioExports.open(kind, tape: tape, library: library, deck: deck)
-                } label: {
-                    Label(Studio.shared.allows(kind.item) ? kind.title : "\(kind.title) · Studio", systemImage: kind.symbol)
+            if tape.podcast != nil {
+                Button { actions.moreEpisodes(tape) } label: { Label("More episodes of this show", systemImage: "dot.radiowaves.up.forward") }
+            }
+            if tape.allTracks.contains(where: { $0.storeID != nil }) {
+                Button { Task { await OfflineMusic.keep(tape) } } label: {
+                    Label("Add songs to my library", systemImage: "plus.circle")
                 }
             }
-        } label: {
-            Label("Export", systemImage: "square.and.arrow.up")
+            if OfflineMusic.applies(to: tape) {
+                Button { Task { await OfflineMusic.openInMusic(tape) } } label: {
+                    Label("Download in Apple Music", systemImage: "arrow.down.circle")
+                }
+            }
         }
-        Button { actions.rewind(tape) } label: { Label("Rewind to start of side A", systemImage: "backward.end.alt") }
-        Button(role: .destructive) { actions.delete(tape) } label: { Label("Delete tape", systemImage: "trash") }
+        // Share
+        Section {
+            Menu {
+                // Spindle Studio: each offers Studio first while it isn't unlocked.
+                ForEach([StudioExportKind.jcardPDF, .artwork, .loopVideo]) { kind in
+                    Button {
+                        StudioExports.open(kind, tape: tape, library: library, deck: deck)
+                    } label: {
+                        Label(Studio.shared.allows(kind.item) ? kind.title : "\(kind.title) · Studio", systemImage: kind.symbol)
+                    }
+                }
+            } label: {
+                Label("Export", systemImage: "square.and.arrow.up")
+            }
+        }
+        // Destructive, last and apart (it asks first).
+        Section {
+            Button(role: .destructive) { actions.delete(tape) } label: { Label("Delete tape", systemImage: "trash") }
+        }
     }
 }
 
@@ -702,10 +810,10 @@ struct TapeDetails: View {
                     Image(systemName: "play.fill")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 46, height: 46)
-                        .background(Circle().fill(Color(red: 0.91, green: 0.42, blue: 0.18)))
+                        .frame(width: ChromeMetrics.pairedHeight, height: ChromeMetrics.pairedHeight)
+                        .background(Circle().fill(Self.playColour))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressDim())
                 // One action: Play puts the tape in the deck and plays it. Putting it in
                 // without playing stays in the tape's menu ("Put in the deck").
                 .accessibilityLabel("Play")
@@ -713,7 +821,28 @@ struct TapeDetails: View {
             // The liner notes say so in words: a bare page icon read as a cassette or a
             // J-card and nobody knew what it did (MB's review).
             linerNotesButton(ink: ink)
+            moreButton(ink: ink)
         }
+    }
+
+    static let playColour = Color(red: 0.91, green: 0.42, blue: 0.18)
+
+    /// More (…): every option for this tape, the same menu a long press on its spine
+    /// opens, so the options are there to find (MB). The same height as Play and Liner notes.
+    private func moreButton(ink: Color) -> some View {
+        Menu {
+            TapeMenu(tape: tape, actions: actions)
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(ink.opacity(0.85))
+                .frame(width: ChromeMetrics.pairedHeight, height: ChromeMetrics.pairedHeight)
+                .background(Circle().fill(ink.opacity(0.1)))
+                .contentShape(Circle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(PressDim())
+        .accessibilityLabel("More options for \(tape.title)")
     }
 
     /// Liner notes: the songs, the notes and the J-card, named in words beside its icon.
@@ -725,8 +854,8 @@ struct TapeDetails: View {
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(ink.opacity(0.85))
-                .padding(.horizontal, ChromeSpace.m)
-                .frame(minHeight: ChromeMetrics.hit)
+                .padding(.horizontal, ChromeSpace.l)
+                .frame(height: ChromeMetrics.pairedHeight)
                 .background(Capsule().fill(ink.opacity(0.1)))
         }
         .buttonStyle(PressDim())
@@ -759,23 +888,69 @@ struct TapeDetails: View {
                 if Availability.shared.isUnavailable(tape) {
                     OfflinePlayButton(tape: tape)
                 } else {
+                    // One height for the three (MB: Play stood taller than Liner notes),
+                    // drawn alike rather than by two different system button styles.
                     Button { actions.load(tape, true) } label: {
                         Label("Play", systemImage: "play.fill")
+                            .labelStyle(.titleAndIcon)
                             .font(ChromeType.control)
                             .lineLimit(1)
                             .fixedSize()
-                            .padding(.horizontal, ChromeSpace.l)
-                            .frame(minHeight: ChromeMetrics.hit)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, ChromeSpace.xl)
+                            .frame(height: ChromeMetrics.pairedHeight)
+                            .background(Capsule().fill(Self.playColour))
                     }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .tint(Color(red: 0.91, green: 0.42, blue: 0.18))
+                    .buttonStyle(PressDim())
                     .accessibilityHint(loaded ? "" : "Puts this tape in the deck and plays it")
                 }
                 linerNotesButton(ink: ink)
+                moreButton(ink: ink)
             }
+            .frame(height: ChromeMetrics.pairedHeight)
             .padding(.top, ChromeSpace.s)
         }
+    }
+}
+
+/// A tape carried over the shelf: near its foot, the shelf is asked to step down so the
+/// player behind it is in reach. Nothing is dropped here.
+private struct ShelfEdgeDrop: DropDelegate {
+    let active: Bool
+    func validateDrop(info: DropInfo) -> Bool { false }
+    func dropEntered(info: DropInfo) { check(info) }
+    func dropUpdated(info: DropInfo) -> DropProposal? { check(info); return DropProposal(operation: .forbidden) }
+    func performDrop(info: DropInfo) -> Bool { false }
+    private func check(_ info: DropInfo) {
+        guard active else { return }
+        let height = UIScreen.main.bounds.height
+        if info.location.y > height * 0.72 {
+            NotificationCenter.default.post(name: .tapeDragNearPlayer, object: nil)
+        }
+    }
+}
+
+/// "In player": the tag on the spine of the tape that's in the deck.
+struct InPlayerTag: View {
+    var height: CGFloat = 18
+    @Environment(\.roomAppearance) private var room
+
+    var body: some View {
+        HStack(spacing: height * 0.22) {
+            Image(systemName: "play.fill").font(.system(size: height * 0.42, weight: .bold))
+            Text("IN PLAYER")
+                .font(room?.windowText(height * 0.5, bold: true) ?? .system(size: height * 0.48, weight: .heavy))
+                .tracking(0.6)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, height * 0.4)
+        .frame(height: height)
+        .background(Capsule().fill(TapeDetails.playColour))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.35), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+        .accessibilityLabel("In the player")
     }
 }
 
@@ -871,8 +1046,10 @@ private struct RackSlot: View {
                 }
                 .contextMenu { TapeMenu(tape: tape, actions: actions) }
             if pulled {
+                // Clear of the spine above it: the title doesn't touch the case's edge (MB).
                 TapeDetails(tape: tape, actions: actions)
-                    .padding(.vertical, 12)
+                    .padding(.top, 22)
+                    .padding(.bottom, 12)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -891,10 +1068,15 @@ struct TapeSpine: View {
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
+            // The tape in the player says so in words, in a tag at the spine's right end;
+            // the spine's own print moves over for it rather than being covered (MB: the
+            // orange dot sat on the C60 and didn't say what it meant).
+            let tagW: CGFloat = loaded ? min(max(h * 1.9, 72), geo.size.width * 0.3) : 0
             ZStack {
-                SpineCard(tape: tape, width: geo.size.width, height: h)
+                SpineCard(tape: tape, width: geo.size.width - tagW, height: h)
                     .padding(.vertical, h * 0.14)
-                    .padding(.horizontal, h * 0.1)
+                    .padding(.leading, h * 0.1)
+                    .padding(.trailing, loaded ? tagW : h * 0.1)
                     .allowsHitTesting(false)
                 // Clear case edge: two ridges, a highlight that follows tilt, dark ends.
                 VStack(spacing: 0) {
@@ -916,9 +1098,9 @@ struct TapeSpine: View {
                 if loaded {
                     HStack {
                         Spacer()
-                        Circle().fill(Color(red: 1, green: 0.35, blue: 0.15)).frame(width: 7, height: 7)
-                            .shadow(color: .orange, radius: 4)
-                            .padding(.trailing, 10)
+                        InPlayerTag(height: max(16, h * 0.4))
+                            .frame(width: tagW - h * 0.16)
+                            .padding(.trailing, h * 0.12)
                     }
                 }
             }
@@ -1286,13 +1468,8 @@ struct TapeCaseView: View {
                              inset: EdgeInsets(top: loaded ? 34 : 8, leading: 8, bottom: 8, trailing: 8))
             .overlay(alignment: .topTrailing) {
                 if loaded {
-                    Text("IN DECK")
-                        .font(.system(size: 9, weight: .heavy))
-                        .tracking(1.2)
-                        .padding(.horizontal, 7).padding(.vertical, 4)
-                        .background(Capsule().fill(Color(red: 0.91, green: 0.42, blue: 0.18)))
-                        .foregroundStyle(.white)
-                        .padding(8)
+                    // The same "In player" tag as on the spines, one marker everywhere.
+                    InPlayerTag(height: 18).padding(8)
                 }
             }
         }
@@ -1365,15 +1542,23 @@ private struct CaseCardText: View {
 
     var body: some View {
         let printed = tape.label.isPrinted
-        VStack(alignment: .leading, spacing: 2) {
+        let ink = printed ? pal.ink : Color.black
+        // In the app's own type (JCardType): title, the artist in tracked capitals, a
+        // short accent rule, and the length and type set small along the foot.
+        VStack(alignment: .leading, spacing: w * 0.012) {
             if printed {
-                Text(tape.artist.uppercased())
-                    .font(.system(size: w * 0.075, weight: .black))
-                    .lineLimit(1)
                 Text(tape.title)
-                    .font(.system(size: w * 0.06, weight: .semibold))
+                    .font(JCardType.title(w * 0.072))
+                    .tracking(JCardType.titleTracking(w * 0.072))
                     .lineLimit(2)
-                    .opacity(0.85)
+                    .minimumScaleFactor(0.7)
+                if !tape.artist.isEmpty {
+                    Text(tape.artist.uppercased())
+                        .font(JCardType.artist(w * 0.036))
+                        .tracking(JCardType.artistTracking(w * 0.036))
+                        .lineLimit(1)
+                        .opacity(0.7)
+                }
             } else {
                 Lettering(text: tape.title, style: tape.ink, size: w * 0.08)
                     .lineLimit(2)
@@ -1382,18 +1567,25 @@ private struct CaseCardText: View {
                         .lineLimit(1)
                 }
             }
+            JCardAccentRule(accent: printed ? pal.accent : Color(hex: 0xC8452B), width: w * 0.09)
+                .padding(.top, w * 0.014)
             Spacer(minLength: 0)
-            HStack {
-                Text("\(tape.lengthName) · \(tape.typeLabel)")
+            JCardRule(ink: ink)
+            HStack(alignment: .firstTextBaseline) {
+                Text(tape.lengthName).font(JCardType.figure(max(7, w * 0.032)))
+                Text(tape.typeLabel.uppercased())
+                    .font(JCardType.label(max(6.5, w * 0.028)))
+                    .tracking(JCardType.labelTracking(max(6.5, w * 0.028)))
                 Spacer()
                 Text(tape.original?.label?.uppercased() ?? "")
+                    .font(JCardType.label(max(6.5, w * 0.028)))
+                    .tracking(JCardType.labelTracking(max(6.5, w * 0.028)))
                     .lineLimit(1)
             }
-            .font(.system(size: max(7, w * 0.035), weight: .heavy))
-            .opacity(0.55)
+            .opacity(0.6)
         }
-        .foregroundStyle(printed ? pal.ink : Color.black)
-        .padding(w * 0.055)
+        .foregroundStyle(ink)
+        .padding(JCardType.margin(w))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
             if printed {

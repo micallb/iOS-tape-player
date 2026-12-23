@@ -211,7 +211,10 @@ struct LookPreview: View {
             cassette(zoom: 1, at: .center)
                 .onTapGesture { withAnimation { side = side.flipped } }
                 .overlay(alignment: .bottom) {
-                    Text("Side \(side.letter) · tap to turn it over").font(.caption2).foregroundStyle(.secondary)
+                    VStack(spacing: 0) {
+                        Text("Side \(side.letter)").font(.caption2).foregroundStyle(.secondary)
+                        Text("Tap to turn it over").font(.caption2).foregroundStyle(.secondary).onceHint(.turnCassette)
+                    }
                 }
                 .accessibilityHint("Double-tap to turn the cassette over.")
         case .label:

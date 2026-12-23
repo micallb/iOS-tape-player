@@ -41,9 +41,7 @@ struct NewPersonalRoomSheet: View {
                     }
                     .navigationTitle("New room")
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .bottomBar) { Button("Cancel") { dismiss() } }
-                    }
+                    .sheetBottom(close: "Cancel") { dismiss() }
                 }
             }
         }
@@ -164,9 +162,12 @@ struct PersonalRoomEditor: View {
         }
         .navigationTitle(isNew ? "Frame your room" : (room?.name ?? "Room"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if isNew {
-                ToolbarItem(placement: .bottomBar) { Button("Use this room") { save(); onDone?() } }
+                ActionButton(title: "Use this room", symbol: "checkmark", kind: .primary) { save(); onDone?() }
+                    .frame(height: ChromeMetrics.pairedHeight)
+                    .padding(.horizontal, ChromeSpace.l)
+                    .padding(.vertical, ChromeSpace.s)
             }
         }
         .onAppear {

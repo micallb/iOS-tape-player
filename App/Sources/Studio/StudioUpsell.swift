@@ -23,11 +23,8 @@ enum StudioUpsell {
             })
             .preferredColorScheme(.dark)
         )
-        host.modalPresentationStyle = .pageSheet
-        if let sheet = host.sheetPresentationController {
-            sheet.detents = [.large()]
-            sheet.prefersGrabberVisible = true
-        }
+        // The whole screen, with no room showing round its edges (MB).
+        host.modalPresentationStyle = .fullScreen
         top.present(host, animated: true)
     }
 
@@ -102,12 +99,7 @@ struct StudioUpsellView: View {
                 .padding(ChromeSpace.xl - 4)
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Not now") { close(false) }
-                        .disabled(studio.busy)
-                }
-            }
+            .sheetBottom(close: "Not now", disabled: studio.busy) { close(false) }
             .task { await studio.loadProduct() }
             .onChange(of: studio.access) { _, now in
                 // Unlocked from elsewhere while this was open (an Ask to Buy approval).

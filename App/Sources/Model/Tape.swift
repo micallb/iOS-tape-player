@@ -235,9 +235,10 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
     /// value is not "ballpoint": that was a pre-1.6 ink, and those tapes still read as typed.
     case precisionPrint, ballpoint = "ballpointPen", feltTip
     /// The Listening Room's serif, free on any label: set in upper and lower case as
-    /// written, like a title on a quiet printed card. Since 1.29.93 it's Apple's New York
-    /// at a medium weight, slightly tracked (Cormorant's hairlines looked cheap at label
-    /// size, MB's review); the stored value is unchanged.
+    /// written, like a title on a quiet printed card. Since 1.29.94 it's Libre Baskerville,
+    /// a sturdy book serif made for reading at small sizes (Cormorant's hairlines looked
+    /// cheap at label size, and New York read the same; MB asked for another typeface).
+    /// The stored value is unchanged.
     case listeningRoom
     var id: String { rawValue }
 
@@ -281,7 +282,7 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
         case .precisionPrint: .custom(LabelFont.printBold, size: size * 0.82)
         case .ballpoint: .custom(LabelFont.hand, size: size * 1.12)
         case .feltTip: .custom(LabelFont.handBold, size: size * 1.12)
-        case .listeningRoom: .system(size: size * 0.9, weight: .medium, design: .serif)
+        case .listeningRoom: .custom(RoomAppearance.listeningRoom.serif, size: size * 0.82)
         }
     }
     /// Transfer sheets and the compact print only came in capitals.

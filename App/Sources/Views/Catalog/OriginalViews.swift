@@ -16,9 +16,7 @@ struct LinerNotesView: View {
             .onFelt()
             .navigationTitle(tape.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .bottomBar) { Button("Done") { dismiss() } }
-            }
+            .sheetBottom(close: "Done") { dismiss() }
         }
     }
 }

@@ -3,7 +3,7 @@
 Two free signature rooms with one optional matching look: the Spindle website's warm
 walnut listening lounge, by day (`listeningRoom`, "Warm walnut · afternoon light") and in
 the evening (`listeningRoomAfterHours`, "After Hours", "Warm walnut · evening lamp").
-Cormorant Garamond headings, DM Sans for functional text, IBM Plex Mono for numbers. No
+Libre Baskerville headings (Cormorant Garamond until 1.29.94), DM Sans for functional text, IBM Plex Mono for numbers. No
 Studio item, no purchase, no hidden prerequisite: chosen by hand in Settings › Look ›
 Room (never switched by the clock), first in the list, and they stay chosen offline,
 after relaunch and whatever Studio's state.
@@ -40,7 +40,7 @@ setting stored, colour contrast); the Build IPA workflow runs it.
 | Light | `StageLighting`: day, warm key from the right (800), amber fill (150), shadow 0.40; After Hours, a lower warmer key (745), less fill (125), stronger neutral rim (255), shadow 0.47, room 0.83. Starting points for tuning on the Duo |
 | Look (type, colours) | `RoomAppearance.listeningRoom` (Model/RoomAppearance.swift), handed down as `\.roomAppearance` by `onTable(_:matched:)` |
 | Match room appearance | `AppSettings.matchRoomAppearance` (UserDefaults `matchRoomAppearance`, default on), shown in Settings › Look › Room when the chosen room has a look |
-| Fonts | `App/Resources/Fonts` (`CormorantGaramond-Regular/Italic`, `DMSans-Regular/Bold`, `IBMPlexMono-Regular`, SIL OFL 1.1 licences beside them), registered in `UIAppFonts` |
+| Fonts | `App/Resources/Fonts` (`LibreBaskerville-Regular/Italic`, `DMSans-Regular/Bold`, `IBMPlexMono-Regular`, SIL OFL 1.1 licences beside them), registered in `UIAppFonts` |
 | Lettering | `InkStyle.listeningRoom` ("Listening Room serif"): free in the tape editor's Lettering list, per side |
 
 Off, the room keeps its photographs, light and walnut crate, with the ivory-on-wash table
@@ -70,11 +70,11 @@ same strip views. All windows come from one place, `SourceStrip` → `TrackStrip
 | `PhotoFace.header` model label | Printed on the table | All | "SPINDLE P-100" DM Sans Bold 13.5 pt, tracking 1.2; "Hotline · 1979" DM Sans 11.5 pt, tracking 0.5 (name no longer forced to capitals). |
 | `PlayerFace.FaceHeader` | Engraved on the drawn machine | Drawn faces | Protected. |
 | `PlayerObject3D` rating plate | Printed on the 3D machine's back | 3D | Protected. |
-| `NowPlayingButton` NOW / HIDE | Software drawer key | 2D with the bar in the drawer | DM Sans Bold, parchment, sage-light when open. |
+| Now playing key | Round key in the control column | 2D with the bar out of the way | Same round face as the other column keys. |
 | Folded portable with no bar showing | E: no bar | P-100, P-180 folded, etc. | No bar added; the drawer key and model label take the look. |
 | `RunningText` | Marquee in digital readouts | B-330 radio | Reduce Motion now stands it still with an ellipsis (VoiceOver reads it whole). |
 
-Shelf (`CatalogView`): the selected tape's name as a Cormorant heading (27 pt, scales
+Shelf (`CatalogView`): the selected tape's name as a Libre Baskerville heading (27 pt, scales
 with Dynamic Type), the dense row in DM Sans Bold, details in DM Sans, the TAPES /
 PODCASTS tabs in DM Sans Bold with a sage-light mark. Settings, the editor and other
 system sheets keep iOS's own type and controls.
@@ -87,7 +87,7 @@ look), J-cards and exports.
 
 With a room look on, `roomStationery(title:)` sets a sheet on the room's paper: parchment
 page, light controls for that sheet only (`.environment(\.colorScheme, .light)`, never
-the app's own setting), olive accents, the title as a Cormorant heading in the bar.
+the app's own setting), olive accents, the title as a Libre Baskerville heading in the bar.
 
 - Tape editor: the page, and the live preview strip on cream with olive part chips and
   ink keys. Every option, the preview, undo and redo, the prompts, pickers and Save /
@@ -119,5 +119,5 @@ from each room's `StageLighting` once, through `StageLook`, as before.
   standard iOS bars, and changing them would mean a global appearance override.
 - Window type sizes are fixed, as before (the windows are a fixed height); the shelf's
   heading and rows scale with Dynamic Type.
-- The lettering preset is one serif (Cormorant Garamond) for the title; a paired serif
+- The lettering preset is one serif (Libre Baskerville) for the title; a paired serif
   and sans would need the label renderer to take two fonts per line.

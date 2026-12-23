@@ -129,6 +129,17 @@ final class AppSettings {
     var scrubNowPlaying = true
     /// How tall the now playing bar is when it slides out of the side drawer.
     var nowPlayingRibbon: RibbonSize = .expanded
+    /// A tape picked from the crate and played starts from the very start of side A.
+    /// On: it picks up where it was last played, as before 1.29.94.
+    var resumeTapes = false
+    /// The little hints (what a gesture does, where a button went) show once each and
+    /// then never again. On brings every one of them back (MB: hints show once).
+    var showHints = false
+    /// The opened Duo: the tape you put in and play shows in 3D on the left screen.
+    var playingTapeIn3D = true
+    /// Just Listen on the opened Duo: the player takes the whole screen. Off: it keeps
+    /// its own size, beside the room.
+    var justListenFillsScreen = false
 
     private let d: UserDefaults
 
@@ -144,6 +155,10 @@ final class AppSettings {
         if let v = d.string(forKey: "autoReverse").flatMap(AutoReverseMode.init(rawValue:)) { autoReverse = v }
         if let v = d.string(forKey: "playerID") { playerID = PlayerModel.find(v).id }
         if d.object(forKey: "foldToPlay") != nil { foldToPlay = d.bool(forKey: "foldToPlay") }
+        if d.object(forKey: "resumeTapes") != nil { resumeTapes = d.bool(forKey: "resumeTapes") }
+        if d.object(forKey: "showHints") != nil { showHints = d.bool(forKey: "showHints") }
+        if d.object(forKey: "playingTapeIn3D") != nil { playingTapeIn3D = d.bool(forKey: "playingTapeIn3D") }
+        if d.object(forKey: "justListenFillsScreen") != nil { justListenFillsScreen = d.bool(forKey: "justListenFillsScreen") }
         if d.object(forKey: "unfoldToPause") != nil { unfoldToPause = d.bool(forKey: "unfoldToPause") }
         if d.object(forKey: "hiss") != nil { hiss = d.double(forKey: "hiss") }
         if d.object(forKey: "wowFlutter") != nil { wowFlutter = d.double(forKey: "wowFlutter") }
@@ -224,6 +239,10 @@ final class AppSettings {
         d.set(playerID, forKey: "playerID")
         if !PlayerModel.find(playerID).isStudio { d.set(playerID, forKey: "lastFreePlayerID") }
         d.set(foldToPlay, forKey: "foldToPlay")
+        d.set(resumeTapes, forKey: "resumeTapes")
+        d.set(showHints, forKey: "showHints")
+        d.set(playingTapeIn3D, forKey: "playingTapeIn3D")
+        d.set(justListenFillsScreen, forKey: "justListenFillsScreen")
         d.set(unfoldToPause, forKey: "unfoldToPause")
         d.set(hiss, forKey: "hiss")
         d.set(wowFlutter, forKey: "wowFlutter")

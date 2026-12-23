@@ -74,7 +74,9 @@ check("var designsSheet" in editor and "Form { presetsGroup }" in editor, "Saved
 check(".id(part)" not in editor and ".id(draft)" not in editor, "The designer remounts its preview on edits")
 check("func show(" not in editor and "previewPart" not in editor, "The canvas still follows edits by itself")
 assignments = re.findall(r"canvasView = ([^\n]+)", editor)
-check(all(a.strip() in ("EditorViewpoint.start(of: w)", "EditorViewpoint.view(canvasView, keptIn: workspace)", "face") for a in assignments)
+# The designer's place, restored after iOS ended Spindle (see EditorRestore), is a pick too.
+check(all(a.strip() in ("EditorViewpoint.start(of: w)", "EditorViewpoint.view(canvasView, keptIn: workspace)", "face",
+                        "State(initialValue: LookPart(rawValue: restore.canvasView) ?? .cassette)") for a in assignments)
       and re.search(r"func showFace\(_ face: LookPart\) \{\n        canvasView = face", editor)
       and editor.count("showFace(") == 2,
       f"The canvas view is changed somewhere other than an explicit pick: {assignments}")
@@ -124,7 +126,7 @@ check("hiddenChangeHint" in editor and 'Button("View \\(workspace.name(change.fa
 # booklet's pages by tap, a search that found nothing, Settings search, in-place status.
 catalog = read("App/Sources/Views/Catalog/CatalogView.swift")
 check("Color.orange" not in catalog and ".tint(.orange)" not in catalog, "The crate still uses one-off orange")
-check('Button("View preview")' in editor, "No way to see the tape while the keyboard is up")
+check('Label("View preview"' in editor, "No way to see the tape while the keyboard is up")
 booklet = read("App/Sources/Views/Catalog/Booklet.swift")
 check('accessibilityLabel("Next page")' in booklet and "accessibilityAdjustableAction" in booklet,
       "The booklet can only be turned by swiping")
@@ -175,10 +177,11 @@ for name, text in sources:
 editor_shell = read("App/Sources/Views/Editor/TapeEditor.swift")
 check(".toolbar(.hidden, for: .navigationBar)" in editor_shell and ".interactiveDismissDisabled()" in editor_shell,
       "The tape editor can still be dragged shut or keeps a bar along the top")
-check("safeAreaInset(edge: .bottom, spacing: 0) { bottomBar(" in editor_shell and "workbenchBar" not in editor_shell,
+check(re.search(r"safeAreaInset\(edge: \.bottom, spacing: 0\) \{\s*if !keyboardUp \{ bottomBar\(", editor_shell) is not None
+      and "workbenchBar" not in editor_shell,
       "The editor's Cancel and Done aren't pinned at the bottom")
 catalog = read("App/Sources/Views/Catalog/CatalogView.swift")
-check(".fullScreenCover(item: $editing)" in catalog and ".fullScreenCover(isPresented: $showNew)" in catalog,
+check(".fullScreenCover(item: $editing" in catalog and ".fullScreenCover(isPresented: $showNew)" in catalog,
       "Editing or making a tape still opens as a drawer")
 check('"Load & play"' not in catalog.split("struct TapeDetails")[1].split("// MARK: - Rack")[0]
       and 'Label("Liner notes", systemImage: "doc.richtext")' in catalog,
@@ -197,8 +200,9 @@ check("enum CrateControls" not in settings_model, "The crate buttons setting is 
 check('PercentSlider(title: "Level", value: $s.mechanicalSounds) {' in sv, "The Level slider doesn't play a preview")
 check("labelMaker" not in read("App/Sources/Views/Support/Lettering.swift"), "A label maker lettering is still drawn")
 check("Use the room's type and colours" in sv, "The room appearance toggle doesn't say what it does")
-check("controlRail" in read("App/Sources/Views/Deck/PhotoFace.swift"), "The player's buttons aren't in the side rail")
-check('placement: .bottomBar' in sv, "Settings' Done isn't at the bottom")
+check("ControlColumn(" in read("App/Sources/Views/Deck/PhotoFace.swift") and not os.path.exists(os.path.join(ROOT, "App/Sources/Views/Deck/EdgeDrawer.swift")),
+      "The player's controls aren't one column down the right side, or the slide-out drawer is back")
+check('.sheetBottom(close: "Done")' in sv, "Settings' Done isn't the round key at the bottom")
 
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")

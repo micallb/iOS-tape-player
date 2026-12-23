@@ -107,7 +107,7 @@ struct RoomPicker: View {
         }
         .navigationTitle("Room")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $adding) {
+        .fullScreenCover(isPresented: $adding) {
             NewPersonalRoomSheet { room in
                 personal.choose(room.id)
                 choose(.personal)

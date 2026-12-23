@@ -17,17 +17,27 @@ struct PlayerFace: View {
         Group {
             if let plate = PlateAssets.find(settings.player) {
                 PhotoFace(assets: plate, fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings,
-                          justListen: justListen, listening: listening)
+                          justListen: justListen, listening: listening, crateControls: justListen != nil)
             } else {
-                Group {
-                    switch settings.player.family {
-                    case .portable: PortableFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
-                    case .boombox: BoomboxFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
-                    case .homeDeck: HomeDeckFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                // A drawn machine (no photograph): its keys are on its face; Settings, the
+                // tapes and Just Listen are in the same column down the right side as on
+                // every other player, not in the machine's top strip (MB's review).
+                HStack(spacing: 0) {
+                    Group {
+                        switch settings.player.family {
+                        case .portable: PortableFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                        case .boombox: BoomboxFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                        case .homeDeck: HomeDeckFace(fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings)
+                        }
+                    }
+                    // A drawn machine carries its own dark housing under its words.
+                    .onFelt()
+                    if !listening {
+                        ControlColumn(fullBleed: fullBleed, showTapes: showTapes, justListen: justListen,
+                                      showSettings: showSettings, crateControls: justListen != nil)
+                            .frame(width: ControlColumn.width(fullBleed))
                     }
                 }
-                // A drawn machine carries its own dark housing under its words.
-                .onFelt()
             }
         }
         .id(settings.player.id)
@@ -258,10 +268,6 @@ private struct FaceHeader: View {
                 }
                 .font(.system(size: 8))
             }
-            if let showTapes {
-                EngravedButton(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes)
-            }
-            EngravedButton(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
         }
         .padding(.horizontal, 6)
         .clearOfOcclusions()
@@ -644,7 +650,7 @@ struct TrackStrip: View {
             }
             AMSRocker()
         }
-        .sheet(isPresented: $showTape) { TapeInHandSheet() }
+        .fullScreenCover(isPresented: $showTape) { TapeInHandSheet() }
     }
 
     /// The line of progress along the window's foot: the room's sage (lit sage behind
@@ -825,8 +831,8 @@ struct TapeInHandSheet: View {
                     .pickerStyle(.segmented)
                     .frame(width: 240)
                 }
-                ToolbarItem(placement: .bottomBar) { Button("Done") { dismiss() } }
             }
+            .sheetBottom(close: "Done") { dismiss() }
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.large])

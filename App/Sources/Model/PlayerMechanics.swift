@@ -73,6 +73,9 @@ struct PlayerMechanics {
 
     static func find(_ id: String) -> PlayerMechanics { table[id] ?? PlayerMechanics() }
 
+    // Every player keeps the cassette seated in its well while the door moves in front of
+    // it (MB, 1.29.93: a tape carried in the door looked flat and left the well empty),
+    // so every entry carries .transport.
     // Fitted to the plates in Resources/Skin. Hinges, angles and key orders follow
     // the research on the machines each design takes after; where the artwork shows
     // something (a latch, hinge knuckles, printed key labels) the artwork wins.
@@ -106,13 +109,17 @@ struct PlayerMechanics {
                                       spotSide: .front, depth: 0.42, backing: "bay_field"),
         "mirror85": PlayerMechanics(door: [0.03, 0.335, 0.94, 0.565], hinge: .bottom, angle: 65, carry: .transport,
                                     keys: [.stop, .rewind, .play, .fastForward]),
-        // Hinge knuckles along the top and a catch at the bottom: a lid lifted by hand.
-        "reporter80": PlayerMechanics(door: [0.041, 0.163, 0.537, 0.66], hinge: .top, angle: 85, carry: .transport,
+        // A front-loading deck: the cassette door hangs from its bottom edge and tilts
+        // down and forward, toward you (MB, 1.29.93: it lifted up from the top).
+        "reporter80": PlayerMechanics(door: [0.041, 0.163, 0.537, 0.66], hinge: .bottom, angle: 55, carry: .transport,
                                       keys: [.rewind, .fastForward, .play, .stop, .pause], depth: 0.29, backing: "bay_field"),
         // The whole panel above the seam is the cassette holder.
-        "titanium89": PlayerMechanics(door: [0.005, 0.005, 0.99, 0.635], hinge: .bottom, angle: 65, carry: .door,
+        "titanium89": PlayerMechanics(door: [0.005, 0.005, 0.99, 0.635], hinge: .bottom, angle: 65, carry: .transport,
                                       keys: [.rewind, .play, .fastForward, .stop], depth: 0.40),
-        "slim91": PlayerMechanics(door: [0.011, 0.084, 0.978, 0.887], hinge: .bottom, angle: 65, carry: .door,
+        // The slim lid hangs from the long edge with the controls (shown standing up, the
+        // left edge), as on the real slim players; it swung from the far edge before
+        // (MB, 1.29.93). The tape stays in its well while the lid opens over it.
+        "slim91": PlayerMechanics(door: [0.011, 0.084, 0.978, 0.887], hinge: .top, angle: 65, carry: .transport,
                                   keys: [.rewind, .play, .fastForward, .stop], depth: 0.19),
         // Spring hinge at the top centre, catch at the bottom; four keys on the top bumps.
         "clear98": PlayerMechanics(door: [0.02, 0.121, 0.963, 0.777], hinge: .top, angle: 60, carry: .transport,
@@ -121,27 +128,27 @@ struct PlayerMechanics {
                                            [0.53, 0.0, 0.107, 0.034], [0.663, 0.004, 0.09, 0.03]],
                                    spotSide: .top),
         // The whole blue holder, pull tab and all.
-        "first87": PlayerMechanics(door: [0.228, 0.302, 0.544, 0.476], hinge: .bottom, angle: 40, carry: .door,
+        "first87": PlayerMechanics(door: [0.228, 0.302, 0.544, 0.476], hinge: .bottom, angle: 40, carry: .transport,
                                    backing: "bay_boombox"),
         // Keys as labelled: STOP EJECT PLAY REWIND FORWARD (RECORD unfitted).
         "playroom80": PlayerMechanics(door: [0.124, 0.476, 0.746, 0.372], hinge: .top, angle: 65, carry: .transport,
                                       keys: [.stop, .eject, .play, .rewind, .fastForward, nil], backing: "bay_boombox"),
-        "chrome80": PlayerMechanics(door: [0.356, 0.525, 0.289, 0.303], hinge: .bottom, angle: 35, carry: .door,
+        "chrome80": PlayerMechanics(door: [0.356, 0.525, 0.289, 0.303], hinge: .bottom, angle: 35, carry: .transport,
                                     backing: "bay_boombox"),
         // Tape I's door (the plate shows a second deck; only one is wired up).
-        "giant83": PlayerMechanics(door: [0.347, 0.536, 0.149, 0.251], hinge: .bottom, angle: 35, carry: .door,
+        "giant83": PlayerMechanics(door: [0.347, 0.536, 0.149, 0.251], hinge: .bottom, angle: 35, carry: .transport,
                                    backing: "bay_boombox"),
-        "street85": PlayerMechanics(door: [0.35, 0.495, 0.295, 0.184], hinge: .bottom, angle: 35, carry: .door,
+        "street85": PlayerMechanics(door: [0.35, 0.495, 0.295, 0.184], hinge: .bottom, angle: 35, carry: .transport,
                                     backing: "bay_hifi"),
-        "bass93": PlayerMechanics(door: [0.258, 0.468, 0.242, 0.294], hinge: .bottom, angle: 35, carry: .door,
+        "bass93": PlayerMechanics(door: [0.258, 0.468, 0.242, 0.294], hinge: .bottom, angle: 35, carry: .transport,
                                   backing: "bay_boombox"),
-        "dragon82": PlayerMechanics(door: [0.111, 0.131, 0.317, 0.607], hinge: .bottom, angle: 33, carry: .door,
+        "dragon82": PlayerMechanics(door: [0.111, 0.131, 0.317, 0.607], hinge: .bottom, angle: 33, carry: .transport,
                                     depth: 0.67, damped: true, backing: "bay_hifi"),
         // The eject button left of the holder opens it; STOP only stops.
-        "silver79": PlayerMechanics(door: [0.08, 0.054, 0.318, 0.594], hinge: .bottom, angle: 38, carry: .door,
+        "silver79": PlayerMechanics(door: [0.08, 0.054, 0.318, 0.594], hinge: .bottom, angle: 38, carry: .transport,
                                     keys: [.rewind, .play, .fastForward, .pause, .stop],
                                     eject: [0.024, 0.4, 0.037, 0.067], backing: "bay_field"),
-        "es88": PlayerMechanics(door: [0.102, 0.118, 0.32, 0.724], hinge: .bottom, angle: 35, carry: .door,
+        "es88": PlayerMechanics(door: [0.102, 0.118, 0.32, 0.724], hinge: .bottom, angle: 35, carry: .transport,
                                 keys: [.rewind, .play, .fastForward, .stop, .pause],
                                 eject: [0.022, 0.54, 0.076, 0.084], depth: 0.75, damped: true, backing: "bay_hifi"),
 
@@ -149,14 +156,14 @@ struct PlayerMechanics {
         // keys being the ones printed on each face, in their printed order.
         // S-85: the whole brushed upper panel is the holder, the tape standing upright in
         // it; hung from its left edge (the latch side is the right). Keys stay on the base.
-        "s85": PlayerMechanics(door: [0.05509, 0.0027, 0.89605, 0.81431], hinge: .left, angle: 70, carry: .door,
+        "s85": PlayerMechanics(door: [0.05509, 0.0027, 0.89605, 0.81431], hinge: .left, angle: 70, carry: .transport,
                                keys: [.play, .stop, .rewind, .fastForward],
                                spots: [[0.06653, 0.87914, 0.22037, 0.08643], [0.29834, 0.87914, 0.21414, 0.08643],
                                        [0.51871, 0.87914, 0.2183, 0.08643], [0.7422, 0.87914, 0.19751, 0.08643]],
                                spotSide: .front, depth: 0.27),
         // D-82: the hinge knuckles show along the holder's bottom edge; a damped
         // front-loading holder. Keys left to right as printed: REW PLAY FF STOP.
-        "d82": PlayerMechanics(door: [0.12538, 0.0679, 0.43193, 0.59105], hinge: .bottom, angle: 33, carry: .door,
+        "d82": PlayerMechanics(door: [0.12538, 0.0679, 0.43193, 0.59105], hinge: .bottom, angle: 33, carry: .transport,
                                keys: [.rewind, .play, .fastForward, .stop],
                                spots: [[0.14278, 0.71759, 0.09877, 0.15895], [0.24411, 0.71759, 0.09621, 0.15895],
                                        [0.34442, 0.71759, 0.09672, 0.15895], [0.44319, 0.71759, 0.09621, 0.15895]],
