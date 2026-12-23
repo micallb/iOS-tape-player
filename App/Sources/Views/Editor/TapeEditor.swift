@@ -46,8 +46,10 @@ struct TapeEditor: View {
     @State private var canvasLarge = false
     @State private var showingDesigns = false
     @State private var confirmDiscard = false
-    /// The tape as it was when the editor opened, to tell whether anything changed.
+    /// The tape as it was when the editor opened (after its length is fitted), to tell
+    /// whether anything changed.
     @State private var opened: Tape
+    @State private var openedFitted = false
     // Undo and redo, for this visit to the editor.
     @State private var undoStack: [Tape] = []
     @State private var redoStack: [Tape] = []
@@ -238,6 +240,10 @@ struct TapeEditor: View {
             }
             .onAppear {
                 if draft.minutesPerSide < neededMinutes { fitLength() }
+                if !openedFitted {
+                    opened = draft
+                    openedFitted = true
+                }
                 if !workspace.views.contains(canvasView) { canvasView = workspace.views[0] }
             }
             .confirmationDialog("Discard your changes to this tape?", isPresented: $confirmDiscard, titleVisibility: .visible) {
