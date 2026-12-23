@@ -395,6 +395,20 @@ enum StudioExports {
     /// A high-resolution PNG of the cassette (side up, reels where the tape left them, glass
     /// with no tilt), a side's label, its spine, or a panel of its J-card. Transparent
     /// around the cassette and the labels.
+    /// What a picture export draws, at its full size: the same view the export sheet
+    /// previews, so the preview is the file.
+    static func artwork(_ part: ArtworkPart, tape: Tape) -> (view: AnyView, size: CGSize, opaque: Bool) {
+        switch part {
+        case .cassette: return (AnyView(CassetteView(tape: tape, side: tape.faceUp)), CGSize(width: 1004, height: 638), false)
+        case .labelA: return (AnyView(SideLabelPrint(tape: tape, side: .a)), CGSize(width: 824, height: 414), false)
+        case .labelB: return (AnyView(SideLabelPrint(tape: tape, side: .b)), CGSize(width: 824, height: 414), false)
+        case .spine: return (AnyView(SpineCard(tape: tape, width: 1016, height: 127)), CGSize(width: 1016, height: 127), true)
+        case .jcard: return (AnyView(JCardFrontPrint(tape: tape)), CGSize(width: 635, height: 1016), true)
+        case .inside: return (AnyView(JCardInsidePrint(tape: tape)), CGSize(width: 635, height: 1016), true)
+        case .back: return (AnyView(JCardFlapPrint(tape: tape)), CGSize(width: 254, height: 1016), true)
+        }
+    }
+
     static func artworkPNG(_ tape: Tape, part: ArtworkPart, library: TapeLibrary, deck: DeckController) -> URL? {
         func picture<V: View>(_ view: V, _ size: CGSize, opaque: Bool) -> UIImage? {
             let r = ImageRenderer(content: view.frame(width: size.width, height: size.height)
@@ -403,23 +417,8 @@ enum StudioExports {
             r.isOpaque = opaque
             return r.uiImage
         }
-        let image: UIImage?
-        switch part {
-        case .cassette:
-            image = picture(CassetteView(tape: tape, side: tape.faceUp), CGSize(width: 1004, height: 638), opaque: false)
-        case .labelA:
-            image = picture(SideLabelPrint(tape: tape, side: .a), CGSize(width: 824, height: 414), opaque: false)
-        case .labelB:
-            image = picture(SideLabelPrint(tape: tape, side: .b), CGSize(width: 824, height: 414), opaque: false)
-        case .spine:
-            image = picture(SpineCard(tape: tape, width: 1016, height: 127), CGSize(width: 1016, height: 127), opaque: true)
-        case .jcard:
-            image = picture(JCardFrontPrint(tape: tape), CGSize(width: 635, height: 1016), opaque: true)
-        case .inside:
-            image = picture(JCardInsidePrint(tape: tape), CGSize(width: 635, height: 1016), opaque: true)
-        case .back:
-            image = picture(JCardFlapPrint(tape: tape), CGSize(width: 254, height: 1016), opaque: true)
-        }
+        let art = artwork(part, tape: tape)
+        let image = picture(art.view, art.size, opaque: art.opaque)
         guard let data = image?.pngData() else { return nil }
         let url = freshFile("\(baseName(tape)) \(part.title).png")
         do {
@@ -806,14 +805,22 @@ struct StudioExportSheet: View {
     @State private var working = false
     @State private var progress: Double = 0
     @State private var cancelRequested = false
-    @State private var message: String?
+    /// How the export went, in place: done, cancelled, or what went wrong and what to do.
+    @State private var outcome: StatusRow.Status?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Label(kind.title, systemImage: kind.symbol).font(.headline)
-                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                    Label(kind.title, systemImage: kind.symbol).font(ChromeType.section)
+                    Text(detail).font(ChromeType.secondary).foregroundStyle(.secondary)
+                }
+                if kind == .artwork {
+                    Section {
+                        preview
+                    } header: {
+                        Text("What you'll get")
+                    }
                 }
                 switch kind {
                 case .jcardPDF:
@@ -839,21 +846,17 @@ struct StudioExportSheet: View {
                 }
                 Section {
                     if working, kind == .loopVideo {
-                        ProgressView(value: progress) { Text("Making the video…") }
-                        Button("Cancel", role: .destructive) { cancelRequested = true }
+                        StatusRow(state: .working("Making the video…", progress: progress),
+                                  cancel: { cancelRequested = true })
                     } else {
-                        Button {
+                        ActionButton(title: "Export and share", symbol: ChromeSymbol.share, kind: .primary, busy: working) {
                             Task { @MainActor in await make() }
-                        } label: {
-                            HStack {
-                                Text("Export and share")
-                                if working { Spacer(); ProgressView() }
-                            }
                         }
-                        .disabled(working)
+                        .listRowInsets(EdgeInsets(top: ChromeSpace.s, leading: ChromeSpace.l, bottom: ChromeSpace.s, trailing: ChromeSpace.l))
+                        if let outcome {
+                            StatusRow(state: outcome, retry: outcomeCanRetry ? { Task { @MainActor in await make() } } : nil)
+                        }
                     }
-                } footer: {
-                    if let message { Text(message) }
                 }
             }
             .navigationTitle(tape.title)
@@ -867,6 +870,27 @@ struct StudioExportSheet: View {
                 }
             }
         }
+    }
+
+    /// The picture as it will be exported, scaled down to fit the sheet.
+    private var preview: some View {
+        let art = StudioExports.artwork(part, tape: tape)
+        return GeometryReader { geo in
+            let scale = min(geo.size.width / art.size.width, geo.size.height / art.size.height)
+            art.view
+                .frame(width: art.size.width, height: art.size.height)
+                .scaleEffect(scale)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .environment(library).environment(deck).environment(MotionLight())
+                .allowsHitTesting(false)
+        }
+        .frame(height: 180)
+        .accessibilityLabel("Preview of the \(part.title.lowercased())")
+    }
+
+    private var outcomeCanRetry: Bool {
+        if case .problem = outcome { return true }
+        return false
     }
 
     private var detail: String {
@@ -884,7 +908,7 @@ struct StudioExportSheet: View {
         guard !working else { return }
         working = true
         cancelRequested = false
-        message = nil
+        outcome = nil
         progress = 0
         defer { working = false }
         StudioExports.clearFolder()
@@ -895,13 +919,13 @@ struct StudioExportSheet: View {
         case .jcardPDF:
             let options = StudioExports.PrintOptions(inside: printInside, labels: printLabels, notes: printNotes)
             guard let url = StudioExports.jcardPDF(tape, library: library, options: options) else {
-                message = "The J-card couldn't be made. Try again."
+                outcome = .problem("The J-card couldn't be made", remedy: "Nothing was saved. Try again.")
                 return
             }
             StudioExports.share([url], from: host)
         case .artwork:
             guard let url = StudioExports.artworkPNG(tape, part: part, library: library, deck: deck) else {
-                message = "The picture couldn't be made. Try again."
+                outcome = .problem("The picture couldn't be made", remedy: "Nothing was saved. Try again.")
                 return
             }
             StudioExports.share([url], from: host)
@@ -911,10 +935,10 @@ struct StudioExportSheet: View {
                                                             progress: { progress = $0 }, cancelled: { cancelRequested })
                 StudioExports.share([url], from: host)
             } catch is CancellationError {
-                message = "Cancelled."
+                outcome = .info("Cancelled. Nothing was saved.")
                 StudioExports.clearFolder()
             } catch {
-                message = "The video couldn't be made on this iPhone just now."
+                outcome = .problem("The video couldn't be made on this iPhone just now", remedy: "Close other apps, or try a shorter length.")
                 StudioExports.clearFolder()
             }
         }

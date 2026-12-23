@@ -267,6 +267,8 @@ struct AppleMusicShareView: View {
     @State private var music: SharedMusic?
     @State private var failed = false
     @State private var working = false
+    /// Try again after a failed lookup.
+    @State private var attempt = 0
     /// An artist's mix as it stands (shuffled again on request).
     @State private var artistPick: [TrackRef] = []
 
@@ -278,21 +280,17 @@ struct AppleMusicShareView: View {
                 preview(music)
             } else if failed {
                 Section {
-                    Label("Spindle couldn't read that link", systemImage: "exclamationmark.triangle")
-                    Text("It needs a connection, and the album, song, playlist or artist has to be in the Apple Music catalogue for your country. A playlist has to be shared, so its page is public.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    StatusRow(state: .problem("Spindle couldn't read that link",
+                                              remedy: "Check the connection. The album, song, playlist or artist has to be in the Apple Music catalogue for your country, and a playlist has to be shared so its page is public."),
+                              retry: { attempt += 1 })
                 }
             } else {
                 Section {
-                    HStack(spacing: 12) {
-                        ProgressView()
-                        Text("Looking it up in Apple Music…").foregroundStyle(.secondary)
-                    }
+                    StatusRow(state: .working("Looking it up in Apple Music…"))
                 }
             }
         }
-        .task(id: link) {
+        .task(id: LoadKey(link: link, attempt: attempt)) {
             music = nil
             failed = false
             let m = await AppleMusicShare.load(link)
@@ -302,9 +300,17 @@ struct AppleMusicShareView: View {
         }
         .overlay {
             if working {
-                ProgressView().padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                StatusRow(state: .working("Finding the album…"))
+                    .padding(ChromeSpace.l)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ChromeMetrics.groupRadius))
+                    .padding(ChromeSpace.xl)
             }
         }
+    }
+
+    private struct LoadKey: Hashable {
+        let link: AppleMusicLink
+        let attempt: Int
     }
 
     private func header(_ m: SharedMusic) -> some View {
@@ -321,7 +327,8 @@ struct AppleMusicShareView: View {
                     }
                 }
                 .frame(width: 64, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: ChromeMetrics.groupRadius - 2, style: .continuous))
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(kindName(m.kind)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     Text(m.title).font(.headline).lineLimit(2)
@@ -340,44 +347,44 @@ struct AppleMusicShareView: View {
             switch m.kind {
             case .album:
                 Button { record(m.source) } label: {
-                    Label("Record the album", systemImage: "recordingtape")
+                    FlowRow(symbol: "recordingtape", title: "Record the album")
                 }
                 Button { mix(MixStart(title: "", tracks: m.tracks)) } label: {
-                    Label("Start a mixtape with its songs", systemImage: "square.and.pencil")
+                    FlowRow(symbol: "square.and.pencil", title: "Start a mixtape with its songs")
                 }
             case .song:
                 Button { mix(MixStart(title: "", tracks: m.tracks)) } label: {
-                    Label("Start a mixtape with this song", systemImage: "square.and.pencil")
+                    FlowRow(symbol: "square.and.pencil", title: "Start a mixtape with this song")
                 }
                 if let albumID = m.albumID {
                     Button { recordAlbum(albumID) } label: {
-                        Label("Record its album", systemImage: "recordingtape")
+                        FlowRow(symbol: "recordingtape", title: "Record its album")
                     }
                 }
             case .playlist:
                 Button { record(m.source) } label: {
-                    Label("Record the playlist", systemImage: "recordingtape")
+                    FlowRow(symbol: "recordingtape", title: "Record the playlist")
                 }
                 let tapes = m.severalTapes
                 if tapes.count > 1 {
                     Button { recordMany(tapes) } label: {
-                        Label("Record it on \(tapes.count) tapes", systemImage: "rectangle.stack")
+                        FlowRow(symbol: "rectangle.stack", title: "Record it on \(tapes.count) tapes")
                     }
                 }
                 Button { mix(MixStart(title: m.title, tracks: m.tracks)) } label: {
-                    Label("Pick songs for a mixtape", systemImage: "square.and.pencil")
+                    FlowRow(symbol: "square.and.pencil", title: "Pick songs for a mixtape")
                 }
             case .artist:
                 Button { record(artistSource(m)) } label: {
-                    Label("Record a mix of their songs", systemImage: "recordingtape")
+                    FlowRow(symbol: "recordingtape", title: "Record a mix of their songs")
                 }
                 .disabled(artistPick.isEmpty)
                 Button { mix(MixStart(title: "\(m.title) mix", tracks: artistPick)) } label: {
-                    Label("Change the mix first", systemImage: "square.and.pencil")
+                    FlowRow(symbol: "square.and.pencil", title: "Change the mix first")
                 }
                 .disabled(artistPick.isEmpty)
                 Button { artistPick = AppleMusicShare.artistMix(m.tracks) } label: {
-                    Label("Shuffle again", systemImage: "shuffle")
+                    FlowRow(symbol: "shuffle", title: "Shuffle again")
                 }
             }
         } footer: {

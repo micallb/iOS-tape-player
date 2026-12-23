@@ -98,25 +98,38 @@ struct ListeningJournalView: View {
                     period("This month", days: 30)
                     period("This year", days: 365)
                     Section {
-                        Button("Clear the journal", role: .destructive) { confirmClear = true }
+                        Button(role: .destructive) { confirmClear = true } label: {
+                            Label("Clear the journal", systemImage: ChromeSymbol.delete)
+                                .frame(minHeight: ChromeMetrics.hit)
+                        }
+                        .disabled(journal.store.days.isEmpty)
                     } footer: {
                         Text("Counted only while a tape actually plays in Spindle: not while paused, winding or on the radio, and nothing from other apps. It stays on this iPhone (and in your backups) and is never sent anywhere.")
                     }
                 }
-            } else {
-                VStack(spacing: 14) {
-                    Image(systemName: "book.closed").font(.largeTitle)
-                    Text("The listening journal is part of Spindle Studio.").multilineTextAlignment(.center)
-                    Button("See Spindle Studio") { StudioUpsell.present(for: .journal) }
-                        .buttonStyle(.borderedProminent)
+                .overlay {
+                    if journal.store.days.isEmpty {
+                        EmptyStateView(symbol: "book.closed", title: "Nothing listened yet",
+                                       message: "Play a tape and the time you spend with it shows up here.")
+                    }
                 }
-                .padding()
+            } else {
+                VStack(spacing: ChromeSpace.l) {
+                    Image(systemName: "book.closed").font(.largeTitle).accessibilityHidden(true)
+                    Text("The listening journal is part of Spindle Studio.").multilineTextAlignment(.center)
+                    ActionButton(title: "See Spindle Studio", kind: .primary) { StudioUpsell.present(for: .journal) }
+                        .frame(maxWidth: 320)
+                }
+                .padding(ChromeSpace.xl)
             }
         }
         .navigationTitle("Listening journal")
         .onAppear { journal.flush() }
         .confirmationDialog("Clear the listening journal?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Clear", role: .destructive) { journal.clear() }
+            Button("Clear the journal", role: .destructive) { journal.clear() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Every day and every tape it has counted goes, and that can't be undone.")
         }
     }
 
@@ -124,7 +137,8 @@ struct ListeningJournalView: View {
         let t = journal.total(since: Date().addingTimeInterval(-Double(days - 1) * 86400))
         return Section(title) {
             LabeledContent("Time listened", value: Duration.seconds(t.seconds).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
-            LabeledContent("Sessions", value: "\(t.sessions)")
+                .monospacedDigit()
+            LabeledContent("Sessions", value: "\(t.sessions)").monospacedDigit()
             ForEach(Array(t.tapes.enumerated()), id: \.offset) { _, row in
                 LabeledContent(row.0, value: Duration.seconds(row.1).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
             }
