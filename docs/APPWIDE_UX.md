@@ -1,108 +1,169 @@
 # App-wide UX: the designer, Settings and one software language
 
-Builds on the Listening Room work (1.29.88). `scripts/check_appwide_ux.py` checks the
-source: every Settings preference still reachable and applied live, every designer
-control in a workspace, a canvas that moves only on purpose, Expanded by default, 44-point
-shared controls. The Build IPA workflow runs it.
+The second-stage UX plan (`APPWIDE_DESIGN_SYSTEM_AND_UX_ARCHITECTURE_PLAN.txt`), on top
+of the Listening Room work (1.29.88, 0fac8bd). Branch `claude/project-thread-x3zhc6`,
+commits 5b4f48c to the latest. Nothing here has been compiled or run yet: the Build IPA
+workflow is the first compile, and it runs the unit tests on a simulator.
+
+## How it's checked
+
+- `scripts/check_appwide_ux.py` (source, run by the build): every Settings preference on
+  a page and applied live; every designer control in a workspace module; the canvas moves
+  only on purpose; named undo steps with no timer; View spine hints; Expanded default and
+  its responsive height; in-place status on the secondary screens; 44-point targets.
+- `App/Tests` (the SpindleTests target, run by the build on the newest iPhone simulator
+  before packaging):
+  - `EditorHistoryTests`: picks, typing runs, field changes, undo/redo, redo cleared,
+    bounded history, whole-draft restore, what each change to a tape is called.
+  - `EditorViewpointTests`: the canvas invariant (no edit changes the view; offers only a
+    face the workspace has and isn't showing), the workbench split (wide, upright, small,
+    large text), every workspace has views and controls.
+  - `SettingsTests`: Expanded with nothing stored or an unknown value, a stored Compact
+    kept, a restore without the setting reads Expanded, save and reload, the first-launch
+    room, six pages in order, every saved preference on exactly one page; the expanded
+    bar's height.
+  - `DesignSystemTests`: 44 and 48 point targets, the spacing steps, the corner radii,
+    meaning never by colour alone, one symbol per action.
+- `scripts/check_listening_room.py` and `scripts/check_studio_isolation.py`, unchanged.
 
 ## Design layer (Views/Support/DesignSystem.swift)
 
-- `ChromeSpace` 4/8/12/16/24/32, margins 16 compact and 24 regular.
-- `ChromeMetrics`: 44-point hit area, 48-point rows, 10 and 7 point corners, an 0.18 s
-  ease-out for software transitions.
-- `ChromeSymbol`: one symbol per meaning (undo, redo, designs, workspaces, Settings pages).
-- `ChromeAccent`: the room's olive on paper or pale sage on dark where a room look is on,
-  the app's accent otherwise.
-- `IconButton` (labelled, 44 × 44, selected and disabled states, dims on press),
-  `PressDim`, `SettingsNavRow`, `PercentSlider` (value read out as a percentage),
-  `SettingsTile` (the real room or player picture with its name).
-- RoomAppearance stays the authority for a room's colours and type; nothing overrides
-  UIKit appearance globally, and machines, tape art and system sheets never use this.
+- Tokens: `ChromeSpace` 4/8/12/16/24/32 (margins 16 and 24), `ChromeMetrics` (44-point
+  targets, 48-point rows, 10 and 7 point corners, 0.18 s ease-out), `ChromeType` (page,
+  sheet and section titles, body, secondary, control, tabular numbers, all Dynamic Type),
+  `ChromeRole` (primary, secondary, disabled, read-only, focus, selection, success,
+  warning, destructive, each with a symbol so colour never carries meaning alone),
+  `ChromeSymbol` (one symbol per meaning; Close, Cancel, Done and Back kept apart).
+- Accents: `ChromeAccent` (room olive or sage, the app's accent otherwise) and
+  `TableAccent` (the tabletop's: room sage, or the crate's orange as one token).
+- Components: `IconButton`, `ActionButton` (primary, secondary, quiet, destructive; busy
+  takes no second tap), `BottomActionBar`, `PressDim` (dims and 0.98 scale; dim only with
+  Reduce Motion), `SettingsNavRow`, `PercentSlider`, `SettingsTile`, `FlowRow`,
+  `EmptyStateView`, `StatusRow` (working with real progress and Cancel, done, info, a
+  problem with what to do and Try again), `LabeledField`, `Swatch` (ring and check when
+  chosen, lock where locked, name read out), `Toast`.
+- RoomAppearance stays the authority for a room's colours and type. Nothing overrides
+  UIKit appearance globally; machines, their printing, tape art and the system's own
+  sheets (Photos, Files, share, StoreKit, permissions) never use this layer.
 
 ## Now playing
 
-`AppSettings.nowPlayingRibbon` starts as Expanded. A stored Compact or Expanded is read
-back as before. Every earlier version saved all preferences on leaving Settings, so an
-existing install's stored Compact can't be told apart from a choice and is kept. The
-drawer stays as set; Expanded is how the bar looks when it slides out. The size control
-now shows whether the bar is in the drawer or not.
+- `nowPlayingRibbon` reads Expanded whenever no size is stored or the stored value is
+  unknown, at launch and after a restore. A stored Compact or Expanded is kept.
+- Migration note: every earlier version saved its Compact default on leaving Settings, so
+  an existing install's stored Compact can't be told from a real choice and is kept. No
+  stored setting is rewritten.
+- The drawer stays as the listener set it; Expanded is how the bar looks when it slides
+  out, or under the machine when the keys aren't in a drawer. Its height follows the
+  space: 150 points where there's room, never under the 120 its stacked layout needs.
+- Exceptions, said in Settings: with "In the side drawer" off, the bar sits under the
+  machine at its compact size to leave the machine its room, and the 3D player keeps its
+  own compact bar. The radio
+  shows its tuner in the same bar. Just Listen keeps its minimal controls.
 
 ## Settings
 
-Root: the room and the player as picture tiles (each opens its picker), then six pages.
+The root lists six pages from one `SettingsRoute` list, under the room and player picture
+tiles, with an optional search that also finds old names (Look, Deck, Tape character…).
 
 | Page | Holds |
 | --- | --- |
-| Your listening space | Room, Player, Match room appearance, crate and player shown 2D or 3D, crate material, Studio lighting, app icon |
+| Your listening space | Room, Player, Match room appearance, crate and player 2D or 3D, crate material, Studio lighting, app icon |
 | Display & controls | Now playing size, in the side drawer, drag to scrub, side keys in a drawer, layout, fold to play, unfold to pause, crate buttons when closed, light follows tilt |
-| Playback & sound | Tape volume, auto reverse, mechanical sounds level, sound effects, key sounds suit the player, haptics, tape character, keep screen on, pocket mode |
-| Music & library | Apple Music access, recording versions, backups |
-| Spindle Studio | Studio's own page, as before |
-| About & support | Version, tip jar |
+| Playback & sound | Tape volume, auto reverse, mechanical sounds level, sound effects, key sounds suit the player, haptics, tape character (local files only, said), keep screen on, pocket mode (battery, said) |
+| Music & library | Apple Music access, recording versions, backups (in-place status, restore confirms first) |
+| Spindle Studio | Access, Restore Purchases (in-place status), what's included, listening journal |
+| About & support | Version, tip jar (says a tip unlocks nothing) |
 
-The developer section stays compiled into the phone-test build only. The live effects
-(deck, sound, light) stay on the root, which lives while Settings is open; values save
-when Settings closes, as before. The player picker still applies with one tap and closes
-Settings.
+The developer section stays compiled into the phone-test build only. Live effects stay
+on the root while Settings is open; values save on closing, as before. The player picker
+still applies with one tap and closes Settings.
 
 ## Tape designer
 
-A workbench: the canvas (`TapeCanvas`, Views/Editor/TapeWorkbench.swift) beside the
-inspector when the open Duo is wide (about 58% of the width, at least 300 points each),
-above it otherwise (42% of the height, 64% with Larger preview). One bar holds the
-workspaces, Undo, Redo and Designs.
+A workbench: the canvas (`TapeCanvas`) beside the inspector on the open Duo held wide
+(about 58% of the width, 300 points or more each), above it otherwise (half the height
+upright on the open Duo, about two fifths on the cover screen, 64% with Larger preview,
+stacked and smaller with large text). One bar holds the workspaces, Undo and Redo (named,
+with labels where there's room) and Designs. While typing, the keyboard offers View
+preview and Done. The code: `TapeEditor.swift` (shell, layout, history, Designs),
+`TapeEditor+Cassette`, `TapeEditor+Packaging`, `TapeEditor+Contents` (one inspector per
+workspace), `TapeWorkbench.swift` (canvas), `EditorHistory.swift` (named steps),
+`EditorViewpoint.swift` (canvas rules and layout).
 
 | Workspace | Canvas views | Inspector |
 | --- | --- | --- |
-| Cassette | Whole, Label, Window; side A or B | Title and artist; label and lettering (same label both sides, side, label, lettering, paper, lettering colour, palettes, readability, backing, side name and line, copy between sides); shell and hardware (shell, finish, condition, hubs, tape, window frame, screws, formulation name) |
+| Cassette | Whole, Label, Window; side A or B | Title and artist; label: same label both sides, side, label, lettering, readability, then under "Paper, colours and side words": paper, lettering colour, palettes, backing, side name and line, copy between sides; shell swatches, finish, condition, then under "Hubs, tape, window and screws": hubs, tape, window frame, screws, formulation name |
 | Case | Case, Front, Spine | Cover (designs, photo, crop, remove); case plastic, tint, tray, tray colour, spine text and colour |
 | J-card | Front, Inside, Back | J-card design, accent, printed card, inside layout, dedication, liner notes; back panel layout, recorded, year, imprint, catalogue number |
 | Contents | Songs, Cassette | Title and artist; length, side split, balance, original release and ChatGPT, each side's songs (delete, reorder); deck sounds |
-| Designs (sheet) | | Use a saved look, save this one, copy another tape's, update, default, rename, delete |
+| Designs (sheet) | | Each saved look drawn live on this tape; Use, save this look, copy another tape's, update, default, rename, delete |
 
-- The canvas changes only when you pick a view, a side or a workspace. Edits, undo and
-  redo never move it, and nothing flashes or is named on the canvas.
-- The back panel fits the canvas rather than scrolling at full height.
-- Cancel asks "Discard your changes to this tape?" only when something changed.
-- Choosing a label brings its lettering but never changes the shell or case; a saved
-  Design can still dress everything at once, as one undo step.
-- Palettes say what they set (this side's paper and lettering, the J-card accent, spine).
-- Undo keeps the earlier grouping (one drag or run of typing is one step).
+- The canvas shows the object at about four fifths of its space and changes only when you
+  pick a view, a side or a workspace. Edits, undo and redo never move it. When an edit
+  changes a face this workspace has but isn't showing, a small hint offers to show it
+  ("Spine changed · View spine"); nothing jumps or flashes.
+- Pinch to zoom (up to 3×) and drag while zoomed on the flat views; Fit puts it back, and
+  a new view starts whole. VoiceOver zoom does the same.
+- Undo and redo are named steps with no timer: a pick, a Design, a palette, a reset, a
+  copy or a label choice is one step under its name; a run of typing in one field, or one
+  colour drag, is one step, ended by another field, an action or putting the keyboard
+  away. Undo plays no sound and never changes the workspace or view.
+- Cancel asks "Discard your changes to this tape?" (Discard changes or Keep editing) only
+  when something changed; fitting the length on opening doesn't count.
+- A label choice never changes the shell or case; a saved Design dresses everything at
+  once, as one step. Palettes say what they set.
 
-## Elsewhere
+## Route table
 
-- Canvas inspect: pinch to zoom (up to 3×) and drag while zoomed on the cassette, its
-  label and window, the front and the spine; Fit puts it back, and picking another view
-  starts it whole. VoiceOver zoom actions do the same. Edits never change it.
-- Case preview: a new look of the same tape keeps the case as it was being looked at
-  (it used to snap back to packed on every edit); a new tape still starts packed.
-- Record a tape: the four ways most tapes start first (Make a mixtape, Record an album or
-  playlist, Import audio files, Record a podcast), then More ways (music library,
-  imported songs, an Apple Music link). Every route is unchanged. The imported-songs
-  picker shows how many songs are chosen and their running time, and an empty state.
-- Mixtape builder: add songs and playlists as clear rows, each side's running time and the
-  tape it needs, and one "Next: label your tape" button.
-- Apple Music search: scope chips keep their look with a 44-point place to tap.
-- Podcasts: one empty state to start, "No shows found" once a search has really come
-  back empty, a readable message when a show can't be read, and one when a recording
-  fails (with Try again, as before).
-- Radio stations: the station tuned is read out as selected, rows are 44 points tall, and
-  a stream that doesn't answer says what to check.
-- Cover crop and room framing: zoom and reset side by side, as on the canvas; the zoom is
-  read out.
-- Studio sheet: Restore Purchases has a 44-point target; the real price, the gates and the
-  restore flow are as they were.
-- Tape menu, one order: play or load, put in or take out, Edit tape, Liner notes, the
-  tape's extras, Export, Rewind, Delete (which asks first).
-- The table's round keys, the sound preview key and the J-card reader's close button keep
-  their look with a 44-point place to tap.
+Surface: T tabletop, W paper workbench, S native sheet or form, H hardware (the machine
+itself, left as it is). States: E empty, L loading, X error with what to do, O offline,
+K locked, S selected.
 
-## Known gaps
+| Route | Surface | Shared parts | States | Notes and exceptions |
+| --- | --- | --- | --- | --- |
+| Deck (2D photographed, 3D) | H, T | table keys 44 pt | O (offline mark, grows with text) | Machines, labels and mechanics unchanged |
+| Side keys and now playing drawers | H, T | EdgeDrawer grip | | Open or closed as the listener leaves them; VoiceOver open and escape |
+| Now playing (compact, expanded, radio) | H | skip keys 44 pt, function switch 44 pt | O, radio | Expanded height follows the space |
+| Just Listen | T | Leave Just Listen key | | Explicit exit, nothing trapped |
+| Crate: rack, cases, list, podcasts | T | rail keys 44 pt, TableAccent | E (new tape card, podcasts), no results with Clear, O (dimmed tapes) | Drag and 3D picking untouched |
+| Tape menu | S | one order | | Play or load, put in or out, Edit, Liner notes, extras, Export, Rewind, Delete (asks) |
+| Tape case viewer and J-card reader | T | large bordered keys, 44 pt close | L | Keeps how it's being looked at across edits; Reduce Motion turns the card over at once |
+| Booklet | T | page keys, page n of N | | Swipe, tap or VoiceOver adjust to turn |
+| Now playing tracklist | T | | | |
+| Radio stations | S | 44 pt rows, selected read out | X (stream address) | Add and delete as before; the tuner and display untouched |
+| Record a tape | S | FlowRow | | Four starts first, More ways after; every route kept |
+| Imported songs picker | S | count and running time | E | |
+| Music library picker | S | count, Record N tapes | L, access denied | |
+| Apple Music search | S | scope chips 44 pt, CatalogRow | L, E, no results, O with Try again, X | |
+| Artist albums | S | | L | |
+| Shared Apple Music link | S | FlowRow, StatusRow | L, X with Try again | Share extension's own screen is native UIKit (its message updated) |
+| Mixtape builder | S | side times, tape needed, one Next | | |
+| Podcasts and a show | S | EmptyStateView, StatusRow | E, L, no shows found, X, recording | One recording per episode |
+| Tape designer | W | IconButton, Swatch, disclosures, View spine | K (Studio marks), readability | See above |
+| Designs | W | live thumbnails | E | |
+| Cover crop, room framing | S | zoom and reset together | | Image pipeline unchanged |
+| Imagined original | S | three steps, ActionButton, StatusRow | X | Sends nothing by itself |
+| Which tape? (package picker) | S | rows 48 pt | E, no match | Marks the tape waiting for ChatGPT |
+| Exports | S | live preview, ActionButton, StatusRow | working with Cancel, X with Try again | The preview is the same view the file is drawn from |
+| Settings root and pages | S | SettingsTile, SettingsNavRow, PercentSlider | | Search optional |
+| Room picker, player picker, sound effects, crate material, lighting, app icon | S | checkmarks, Studio marks | K, S | One-tap player apply kept |
+| Spindle Studio page | S | StatusRow | K, pending, X | |
+| Studio sheet | S (gold kept to the mark and the one button) | StatusRow | L, unavailable with Try again, X | Real StoreKit price; nothing on launch |
+| Listening journal | S | EmptyStateView | E, K | Clear confirms and says what goes |
+| Backups | S | FlowRow, StatusRow | working, done, X | Restore confirms that it can't be undone |
+| Tip jar | S | rows 48 pt | busy | App Store price; unlocks nothing |
+| System sheets (Photos, Files, share, StoreKit, permissions) | native | | | Untouched |
 
-- Not restyled: the Imagine (ChatGPT) steps, the shared-link screen, the unclaimed package
-  picker, exports, the journal, the tip jar and backups keep their existing native sheets.
-- The canvas has no hint like "View spine" when a field changes a face not on show.
-- Undo is not yet split into named transactions per control; it groups as before.
-- There's no unit test target in the project; the checks are source checks
-  (`scripts/check_appwide_ux.py`, `scripts/check_listening_room.py`), run by the build.
-- Nothing here has been tried on a phone or simulator; the build is the first compile.
+## Tested and not tested
+
+- Run here: the three source checks pass, and every changed Swift file's braces and
+  brackets balance.
+- Not yet run: the compile, the unit tests and every screen. The build runs both.
+- Needs a real iPhone Duo, which can't be done from here: folded and unfolded, upright
+  and wide, fold and unfold mid-edit, keyboard and rotation; VoiceOver, Dynamic Type up
+  to the largest sizes, Increase Contrast, Reduce Motion and Reduce Transparency;
+  all twenty-odd players in 2D and 3D with drawers on and off; large libraries, memory
+  and speed; real purchases, restores and Ask to Buy; offline states.
+- No screenshots were made: there's no simulator or device here, and the plan asks for
+  none that aren't real.

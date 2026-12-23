@@ -12,7 +12,7 @@ extension TapeEditor {
             Section {
                 coverRows
             } header: {
-                header(.packaging, reset: lookAllowed ? { step("Reset packaging") { resetPackaging() } } : nil)
+                header(.packaging, reset: lookAllowed ? resetPackagingStep : nil)
             } footer: {
                 Text("One cover for the case and the J-card's front: a Studio design drawn for this tape, or a photo of your own, cropped to the square. Pick the Album art label to show it on the cassette as well.")
             }
@@ -88,6 +88,9 @@ extension TapeEditor {
             }
         }
     }
+
+    /// Reset packaging, as one named undo step.
+    func resetPackagingStep() { step("Reset packaging") { resetPackaging() } }
 
     func resetPackaging() {
         var l = draft.studioLook

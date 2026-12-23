@@ -854,7 +854,7 @@ struct StudioExportSheet: View {
                         }
                         .listRowInsets(EdgeInsets(top: ChromeSpace.s, leading: ChromeSpace.l, bottom: ChromeSpace.s, trailing: ChromeSpace.l))
                         if let outcome {
-                            StatusRow(state: outcome, retry: outcomeCanRetry ? { Task { @MainActor in await make() } } : nil)
+                            StatusRow(state: outcome, retry: outcomeCanRetry ? retryExport : nil)
                         }
                     }
                 }
@@ -886,6 +886,10 @@ struct StudioExportSheet: View {
         }
         .frame(height: 180)
         .accessibilityLabel("Preview of the \(part.title.lowercased())")
+    }
+
+    private func retryExport() {
+        Task { @MainActor in await make() }
     }
 
     private var outcomeCanRetry: Bool {

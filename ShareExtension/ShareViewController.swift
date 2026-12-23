@@ -53,7 +53,7 @@ final class ShareViewController: UIViewController {
             extensionContext?.completeRequest(returningItems: nil)
         } else {
             UIPasteboard.general.url = link
-            show("The link is copied. Open Spindle, tap + to record a tape, and paste it under From an Apple Music link.")
+            show("The link is copied. Open Spindle, tap + to record a tape, and paste it under More ways, From an Apple Music link.")
         }
     }
 

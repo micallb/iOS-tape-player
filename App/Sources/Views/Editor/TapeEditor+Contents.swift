@@ -18,13 +18,16 @@ extension TapeEditor {
                 .disabled(!lookAllowed)
             }
         } header: {
-            header(.sound, reset: lookAllowed ? { step("Reset sound") { resetSound() } } : nil)
+            header(.sound, reset: lookAllowed ? resetSoundStep : nil)
         } footer: {
             if isOpen(.sound) {
                 Text("How the keys and door sound while this tape is in the deck. Default is as recorded, or suits the player when Key sounds suit the player is on in Settings. You'll hear each as you choose it, and music keeps playing.")
             }
         }
     }
+
+    /// Reset sound, as one named undo step.
+    func resetSoundStep() { step("Reset sound") { resetSound() } }
 
     func resetSound() { draft.studioLook.sounds = nil }
 

@@ -77,8 +77,8 @@ struct TapeEdit: Equatable {
     /// The change from `old` to `new`; nil when nothing changed.
     static func between(_ old: Tape, _ new: Tape) -> TapeEdit? {
         guard old != new else { return nil }
-        if let (part, name) = LookPart.changed(from: old, to: new) {
-            return TapeEdit(name: name, field: name, continuous: runsOn.contains(name), face: part)
+        if let hit = LookPart.changed(from: old, to: new) {
+            return TapeEdit(name: hit.1, field: hit.1, continuous: runsOn.contains(hit.1), face: hit.0)
         }
         if old.linerNotes != new.linerNotes { return .text("Liner notes", "Liner notes", nil) }
         if old.sideA != new.sideA || old.sideB != new.sideB { return .pick("Songs", "Songs", nil) }

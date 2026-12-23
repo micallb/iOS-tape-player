@@ -55,7 +55,7 @@ extension TapeEditor {
                 }
             }
         } header: {
-            header(.label, reset: lookAllowed ? { step("Reset label") { resetLabel() } } : nil)
+            header(.label, reset: lookAllowed ? resetLabelStep : nil)
         } footer: {
             if isOpen(.label) {
                 Text(draft.sidesLinked
@@ -64,6 +64,9 @@ extension TapeEditor {
             }
         }
     }
+
+    /// Reset label, as one named undo step.
+    func resetLabelStep() { step("Reset label") { resetLabel() } }
 
     func resetLabel() {
         var d = draft.sideDesign(previewSide)
@@ -224,13 +227,16 @@ extension TapeEditor {
                 LabeledContent("Formulation", value: "Type IV · Metal")
             }
         } header: {
-            header(.shell, reset: lookAllowed ? { step("Reset shell") { resetShell() } } : nil)
+            header(.shell, reset: lookAllowed ? resetShellStep : nil)
         } footer: {
             if isOpen(.shell) {
                 Text("Finishes that see through (frosted, smoked) are offered only on a shell you can see through. Condition adds a little wear to the plastic and the label's paper, never over the words.")
             }
         }
     }
+
+    /// Reset shell, as one named undo step.
+    func resetShellStep() { step("Reset shell") { resetShell() } }
 
     func resetShell() {
         var l = draft.studioLook

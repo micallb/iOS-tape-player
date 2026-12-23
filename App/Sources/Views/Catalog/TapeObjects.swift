@@ -17,6 +17,7 @@ struct TapeObjectViewer: View {
     /// tape (an edit in the designer) keeps the case as it was being looked at.
     @State private var builtFor: UUID?
     @Environment(\.tableSurface) private var surface
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Words and buttons on the table round the case.
     private var ink: Color { surface.isLight ? surface.ink : .white }
@@ -53,7 +54,7 @@ struct TapeObjectViewer: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: reading)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: reading)
         // Rebuilt when the tape is relabelled too, so the case shows its new look.
         .task(id: "\(tape.id)|\(tape.lookKey)") {
             // In the editor the look changes at every step of a colour drag: build the
@@ -112,6 +113,8 @@ struct TapeObjectViewer: View {
         }
         .font(.footnote.weight(.semibold))
         .buttonStyle(.bordered)
+        // Large controls: each key a 44-point target, the same in every viewer.
+        .controlSize(.large)
         .tint(ink)
         .disabled(stage == nil)
     }
@@ -154,6 +157,7 @@ struct TapeObjectViewer: View {
                 }
                 .font(.footnote.weight(.semibold))
                 .buttonStyle(.bordered)
+                .controlSize(.large)
                 .tint(.white)
             }
             .padding(12)
@@ -228,6 +232,8 @@ private struct Turnable<Front: View, Back: View>: View {
     @State private var angle: Double = 0
     @State private var drag: Double = 0
     @State private var tilt: Double = 0
+    /// Reduce Motion: the card turns over at once rather than spinning.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         FlipCard(angle: angle + drag, front: front, back: back)
@@ -248,14 +254,14 @@ private struct Turnable<Front: View, Back: View>: View {
                             angle += drag
                             drag = 0
                         }
-                        withAnimation(.spring(response: 0.6, dampingFraction: 0.78)) {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.78)) {
                             angle = target
                             tilt = 0
                         }
                     }
             )
             .onTapGesture {
-                withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.8)) {
                     angle = (angle / 180).rounded() * 180 + 180
                 }
             }
