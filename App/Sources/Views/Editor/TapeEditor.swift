@@ -25,8 +25,10 @@ struct CoverCropJob: Identifiable {
     let sourceName: String?
 }
 
-/// Write the label, choose the shell and formulation, and decide where side A ends. With
-/// Studio, dress every part, side by side, with a preview that follows along.
+/// The tape designer: a workbench with the real tape on a large canvas and an inspector
+/// beside it (open, wide) or under it, in four workspaces (Cassette, Case, J-card,
+/// Contents). The canvas shows only the view you pick; edits never move it. Designs
+/// (saved looks) open on their own. One draft, saved once with Save or Done.
 struct TapeEditor: View {
     @State var draft: Tape
     let isNew: Bool
@@ -37,12 +39,15 @@ struct TapeEditor: View {
     @Environment(DeckController.self) var deck
     /// The side the preview shows and the label settings change.
     @State var previewSide: Side = .a
-    /// The part of the tape the preview shows, and what just changed (for a moment).
-    @State private var previewPart: LookPart = .cassette
-    @State private var justChanged: String?
-    @State private var changeToken = 0
-    @AppStorage("editor.previewFollows") private var follows = true
-    @AppStorage("editor.openGroups") private var openGroups = "label,details"
+    /// The workspace on show (kept for the next visit) and the canvas's view of it, which
+    /// changes only when you pick another.
+    @AppStorage("editor.workspace") private var workspaceRaw = EditorWorkspace.cassette.rawValue
+    @State private var canvasView: LookPart = .cassette
+    @State private var canvasLarge = false
+    @State private var showingDesigns = false
+    @State private var confirmDiscard = false
+    /// The tape as it was when the editor opened, to tell whether anything changed.
+    @State private var opened: Tape
     // Undo and redo, for this visit to the editor.
     @State private var undoStack: [Tape] = []
     @State private var redoStack: [Tape] = []
@@ -66,6 +71,7 @@ struct TapeEditor: View {
 
     init(draft: Tape, isNew: Bool, onDone: (() -> Void)? = nil) {
         _draft = State(initialValue: draft)
+        _opened = State(initialValue: draft)
         self.isNew = isNew
         self.onDone = onDone
     }
@@ -92,38 +98,31 @@ struct TapeEditor: View {
         })
     }
 
-    // MARK: Groups
+    // MARK: Workspaces
 
-    private func isOpen(_ g: EditorGroup) -> Bool { openGroups.split(separator: ",").contains { String($0) == g.rawValue } }
+    private var workspace: EditorWorkspace { EditorWorkspace(rawValue: workspaceRaw) ?? .cassette }
 
-    private func toggle(_ g: EditorGroup) {
-        var set = Set(openGroups.split(separator: ",").map(String.init))
-        if set.contains(g.rawValue) { set.remove(g.rawValue) } else { set.insert(g.rawValue) }
-        withAnimation(.easeInOut(duration: 0.2)) { openGroups = set.sorted().joined(separator: ",") }
+    /// A group is shown when its workspace is (saved looks have their own sheet).
+    private func isOpen(_ g: EditorGroup) -> Bool { g == .presets || workspace.groups.contains(g) }
+
+    /// Another workspace, picked: its controls, and the canvas on its whole object.
+    private func selectWorkspace(_ w: EditorWorkspace) {
+        guard w != workspace else { return }
+        workspaceRaw = w.rawValue
+        canvasView = w.views[0]
     }
 
-    /// A group's heading: tap to fold it away or open it, with its reset while open.
+    /// A group's heading, with its reset.
     private func header(_ g: EditorGroup, reset: (() -> Void)? = nil) -> some View {
         HStack {
-            Button {
-                toggle(g)
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.bold))
-                        .rotationEffect(.degrees(isOpen(g) ? 90 : 0))
-                    Text(g.title)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(isOpen(g) ? "Open" : "Folded")
+            Text(g.title)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
-            if let reset, isOpen(g) {
+            if let reset {
                 Button("Reset", action: reset)
-                    .font(.caption.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .buttonStyle(.borderless)
+                    .frame(minHeight: ChromeMetrics.hit)
                     .accessibilityLabel("Reset \(g.title.lowercased())")
             }
         }
@@ -144,8 +143,9 @@ struct TapeEditor: View {
                 })
     }
 
-    /// Choosing a curated design brings its lettering with it, and on side A its shell, as
-    /// a starting point: both can still be changed on their own afterwards.
+    /// Choosing a label brings its own lettering as a starting point. It never changes the
+    /// shell or the case: those are chosen on their own (a saved Design can dress them all
+    /// at once, as one step you can undo).
     private var labelBinding: Binding<LabelStyle> {
         Binding(get: { draft.sideDesign(previewSide).label }, set: { new in
             let side = previewSide
@@ -165,9 +165,6 @@ struct TapeEditor: View {
         d.label = new
         if let design = new.design {
             d.ink = design.ink
-            // The shell is the cassette's, both sides': a design brings its shell only
-            // from side A, or while the sides are linked.
-            if side == .a || draft.sidesLinked { draft.shell = design.shell }
         } else if new.isStudio {
             // A Studio family brings its lettering, never a shell: the shell stays yours.
             d.ink = StudioFamily.defaultInk
@@ -230,7 +227,9 @@ struct TapeEditor: View {
             .roomStationery(title: isNew ? "Label your tape" : "Edit tape")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { finish() }
+                    Button("Cancel") {
+                        if draft != opened { confirmDiscard = true } else { finish() }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isNew ? "Save" : "Done") { save() }
@@ -239,7 +238,13 @@ struct TapeEditor: View {
             }
             .onAppear {
                 if draft.minutesPerSide < neededMinutes { fitLength() }
+                if !workspace.views.contains(canvasView) { canvasView = workspace.views[0] }
             }
+            .confirmationDialog("Discard your changes to this tape?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard changes", role: .destructive) { finish() }
+                Button("Keep editing", role: .cancel) {}
+            }
+            .sheet(isPresented: $showingDesigns) { designsSheet }
             .onReceive(NotificationCenter.default.publisher(for: .imaginedOriginalArrived)) { n in
                 // ChatGPT's zip was opened with Spindle while this tape was open here.
                 guard let t = n.object as? Tape, t.id == draft.id else { return }
@@ -260,16 +265,22 @@ struct TapeEditor: View {
             .onDisappear { deck.fx.character = deck.soundCharacter(for: deck.tape) }
     }
 
-    /// The form under its preview, following each change.
+    /// The workbench: the canvas beside the inspector when the open Duo is wide, above it
+    /// otherwise, with the workspaces, undo and redo and Designs in one bar over both.
     private var editor: some View {
         GeometryReader { geo in
-            form
-                // The tape stays in view while everything below it scrolls.
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    LookPreview(tape: draft, part: $previewPart, side: $previewSide, changed: justChanged,
-                                follows: $follows, canUndo: !undoStack.isEmpty, canRedo: !redoStack.isEmpty,
-                                undo: undo, redo: redo, compact: geo.size.height < 720)
-                }
+            let wide = geo.size.width >= 640 && geo.size.width > geo.size.height * 1.05
+            let canvasW = max(300, min(geo.size.width - 320, geo.size.width * 0.58))
+            let canvasH = canvasLarge ? geo.size.height * 0.64 : max(200, geo.size.height * 0.42)
+            let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            layout {
+                TapeCanvas(tape: draft, workspace: workspace, view: $canvasView, side: $previewSide,
+                           canExpand: !wide, large: $canvasLarge)
+                    .frame(width: wide ? canvasW : nil, height: wide ? nil : canvasH)
+                Divider()
+                form
+            }
+            .safeAreaInset(edge: .top, spacing: 0) { workbenchBar(compact: geo.size.width < 560) }
         }
         .onChange(of: draft) { old, new in
             // A new sound character: hear it at once, without changing the deck's own
@@ -282,8 +293,6 @@ struct TapeEditor: View {
             } else {
                 remember(old, new)
             }
-            guard let hit = LookPart.changed(from: old, to: new) else { return }
-            show(hit)
         }
         // Whether the lettering reads on this side, a moment after the label settles.
         // Only while the label settings are open and can be changed: no drawing otherwise.
@@ -315,21 +324,6 @@ struct TapeEditor: View {
             } message: {
                 Text("The two sides have different labels. The one you keep goes on both sides, and Undo brings the other back.")
             }
-            .alert("Save this look", isPresented: $savingPreset) {
-                TextField("Name", text: $presetName)
-                Button("Save") { _ = presets.add(presetName, from: draft) }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("The shell, finish, labels, lettering, colours, hubs, J-card, case, condition and sounds, to use on other tapes.")
-            }
-            .alert("Rename this look", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-                TextField("Name", text: $renameText)
-                Button("Save") {
-                    if let r = renaming { presets.rename(r.id, to: renameText) }
-                    renaming = nil
-                }
-                Button("Cancel", role: .cancel) { renaming = nil }
-            }
             .sheet(item: $cropping) { job in
                 CoverCropper(image: job.image, onUse: { img in
                     useCover(img, job: job)
@@ -338,42 +332,88 @@ struct TapeEditor: View {
             }
     }
 
+    /// The inspector: the controls of the workspace on show, scrolling on their own.
     private var form: some View {
         Form {
-            Section("Title and artist") {
-                TextField("Title", text: $draft.title)
-                TextField("Artist", text: $draft.artist)
+            if workspace == .cassette || workspace == .contents {
+                Section("Title and artist") {
+                    TextField("Title", text: $draft.title)
+                    TextField("Artist", text: $draft.artist)
+                }
             }
-            presetsGroup
-            labelGroup
-            shellGroup
-            packagingGroup
-            soundGroup
-            detailsGroup
+            if isOpen(.label) { labelGroup }
+            if isOpen(.shell) { shellGroup }
+            if isOpen(.packaging) { packagingGroup }
+            if isOpen(.details) { detailsGroup }
+            if isOpen(.sound) { soundGroup }
         }
+    }
+
+    /// The workspaces, undo and redo, and Designs: one bar, the same in every layout.
+    private func workbenchBar(compact: Bool) -> some View {
+        let picker = Picker("Workspace", selection: Binding(get: { workspace }, set: { selectWorkspace($0) })) {
+            ForEach(EditorWorkspace.allCases) { w in
+                Text(w.title).tag(w)
+            }
+        }
+        .pickerStyle(.segmented)
+        .accessibilityLabel("Workspace")
+        let tools = HStack(spacing: ChromeSpace.s) {
+            IconButton(symbol: ChromeSymbol.undo, label: "Undo", action: undo)
+                .disabled(undoStack.isEmpty)
+            IconButton(symbol: ChromeSymbol.redo, label: "Redo", action: redo)
+                .disabled(redoStack.isEmpty)
+            IconButton(symbol: ChromeSymbol.designs, label: "Designs", showsLabel: true) { showingDesigns = true }
+        }
+        return Group {
+            if compact {
+                VStack(spacing: ChromeSpace.s) {
+                    picker
+                    HStack { Spacer(); tools }
+                }
+            } else {
+                HStack(spacing: ChromeSpace.m) {
+                    picker.frame(maxWidth: 460)
+                    Spacer(minLength: 0)
+                    tools
+                }
+            }
+        }
+        .padding(.horizontal, ChromeSpace.l)
+        .padding(.vertical, ChromeSpace.s)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    /// Saved looks: use one, save this tape's, copy another tape's, and manage them.
+    private var designsSheet: some View {
+        NavigationStack {
+            Form { presetsGroup }
+                .navigationTitle("Designs")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { showingDesigns = false } }
+                }
+                .alert("Save this look", isPresented: $savingPreset) {
+                    TextField("Name", text: $presetName)
+                    Button("Save") { _ = presets.add(presetName, from: draft) }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("The shell, finish, labels, lettering, colours, hubs, J-card, case, condition and sounds, to use on other tapes.")
+                }
+                .alert("Rename this look", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                    TextField("Name", text: $renameText)
+                    Button("Save") {
+                        if let r = renaming { presets.rename(r.id, to: renameText) }
+                        renaming = nil
+                    }
+                    Button("Cancel", role: .cancel) { renaming = nil }
+                }
+        }
+        .presentationDetents([.medium, .large])
     }
 
     // MARK: Following edits, undo and redo
-
-    /// Bring up the part a change is about and name it for a moment, or, locked, only
-    /// name it when it's the part on show. The same change repeating (a colour being
-    /// dragged) only keeps the name up, with no new animation.
-    private func show(_ hit: (LookPart, String)) {
-        let (part, name) = hit
-        if follows {
-            if previewPart != part { previewPart = part }
-            if justChanged != name { justChanged = name }
-        } else if part == previewPart {
-            if justChanged != name { justChanged = name }
-        } else {
-            return
-        }
-        changeToken += 1
-        let token = changeToken
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-            if changeToken == token { justChanged = nil }
-        }
-    }
 
     /// Keep the tape as it was before this change, so Undo can go back to it. One drag
     /// of a colour, or one run of typing, is one step.
@@ -610,6 +650,9 @@ struct TapeEditor: View {
     private var palettes: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Palettes").font(.subheadline)
+            // Say once what a palette touches, so it never surprises.
+            Text("Sets side \(previewSide.letter)'s paper and lettering, the J-card's accent and the spine.")
+                .font(.caption).foregroundStyle(.secondary)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(LabelPalette.all) { p in
@@ -770,18 +813,16 @@ struct TapeEditor: View {
     // MARK: Cover and packaging
 
     @ViewBuilder private var packagingGroup: some View {
-        Section {
-            if isOpen(.packaging) {
+        if workspace == .tapeCase {
+            Section {
                 coverRows
-            }
-        } header: {
-            header(.packaging, reset: lookAllowed ? resetPackaging : nil)
-        } footer: {
-            if isOpen(.packaging) {
-                Text("A Studio design drawn for this tape, or a photo of your own, cropped to the square. Pick the Album art label to show it on the cassette as well.")
+            } header: {
+                header(.packaging, reset: lookAllowed ? resetPackaging : nil)
+            } footer: {
+                Text("One cover for the case and the J-card's front: a Studio design drawn for this tape, or a photo of your own, cropped to the square. Pick the Album art label to show it on the cassette as well.")
             }
         }
-        if isOpen(.packaging) {
+        if workspace == .jcard {
             Section("J-card") {
                 Picker("J-card", selection: jcardBinding) {
                     Text("Standard").tag(JCardStyle?.none)
@@ -825,8 +866,10 @@ struct TapeEditor: View {
             } header: {
                 Text("Back panel")
             } footer: {
-                Text("Each side's songs and total are added for you. Details left empty aren't printed.")
+                Text("Each side's songs and total are added for you. Details left empty aren't printed. The front shows the cover chosen under Case.")
             }
+        }
+        if workspace == .tapeCase {
             Section("Case and spine") {
                 Group {
                     Picker("Case", selection: choice(\.casePlastic, default: CasePlastic.clear)) {

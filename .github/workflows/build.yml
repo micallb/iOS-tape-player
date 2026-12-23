@@ -54,6 +54,9 @@ jobs:
       - name: The Listening Room is free, bundled and readable (source check)
         run: python3 scripts/check_listening_room.py
 
+      - name: App-wide UX keeps every control and a still canvas (source check)
+        run: python3 scripts/check_appwide_ux.py
+
       - name: Generate Xcode project
         run: |
           brew install xcodegen

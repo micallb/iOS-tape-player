@@ -1,0 +1,198 @@
+import SwiftUI
+
+/// The tape designer's four workspaces: what you're dressing, not where the camera is.
+/// Each shows its own controls in the inspector and its own views of the object on the
+/// canvas. The draft is one and the same in all of them.
+enum EditorWorkspace: String, CaseIterable, Identifiable {
+    case cassette, tapeCase, jcard, contents
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .cassette: "Cassette"
+        case .tapeCase: "Case"
+        case .jcard: "J-card"
+        case .contents: "Contents"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .cassette: ChromeSymbol.cassette
+        case .tapeCase: ChromeSymbol.tapeCase
+        case .jcard: ChromeSymbol.jcard
+        case .contents: ChromeSymbol.contents
+        }
+    }
+
+    /// The editor groups this workspace holds.
+    var groups: Set<EditorGroup> {
+        switch self {
+        case .cassette: [.label, .shell]
+        case .tapeCase, .jcard: [.packaging]
+        case .contents: [.details, .sound]
+        }
+    }
+
+    /// The views of the object this workspace offers, the first being its whole object.
+    var views: [LookPart] {
+        switch self {
+        case .cassette: [.cassette, .label, .window]
+        case .tapeCase: [.caseTray, .cover, .spine]
+        case .jcard: [.cover, .inside, .back]
+        case .contents: [.back, .cassette]
+        }
+    }
+
+    /// A view's name here (the same picture can mean the case's front or the J-card's).
+    func name(_ part: LookPart) -> String {
+        switch (self, part) {
+        case (.cassette, .cassette): "Whole"
+        case (.cassette, .label): "Label"
+        case (.cassette, .window): "Window"
+        case (.tapeCase, .caseTray): "Case"
+        case (.tapeCase, .cover): "Front"
+        case (.tapeCase, .spine): "Spine"
+        case (.jcard, .cover): "Front"
+        case (.jcard, .inside): "Inside"
+        case (.jcard, .back): "Back"
+        case (.contents, .back): "Songs"
+        case (.contents, .cassette): "Cassette"
+        default: part.name
+        }
+    }
+}
+
+/// The designer's canvas: the real tape, drawn live by its own renderers, as big as the
+/// space allows and kept to its true proportions. It shows what you pick and nothing
+/// else: editing a field never moves it. Under it, the views of this workspace, the side
+/// (where it matters) and a way to give the canvas more room.
+struct TapeCanvas: View {
+    let tape: Tape
+    let workspace: EditorWorkspace
+    @Binding var view: LookPart
+    @Binding var side: Side
+    /// Stacked layouts only: the canvas taking more of the height.
+    var canExpand = false
+    @Binding var large: Bool
+    @Environment(\.roomAppearance) private var room
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            stage
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(ChromeSpace.l)
+                .animation(reduceMotion ? nil : ChromeMetrics.transition, value: view)
+            Divider().opacity(0.6)
+            controls
+                .padding(.horizontal, ChromeSpace.m)
+                .padding(.vertical, ChromeSpace.s)
+        }
+        .background(room?.linen ?? Color(white: 0.1))
+    }
+
+    // MARK: Controls
+
+    private var showsSide: Bool { view == .cassette || view == .label || view == .window }
+
+    private var controls: some View {
+        HStack(spacing: ChromeSpace.s) {
+            Picker("View", selection: $view) {
+                ForEach(workspace.views) { p in
+                    Text(workspace.name(p)).tag(p)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 300)
+            .accessibilityLabel("View of the \(workspace.title.lowercased())")
+            if showsSide {
+                Picker("Side", selection: $side) {
+                    Text("A").tag(Side.a)
+                    Text("B").tag(Side.b)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 92)
+                .accessibilityLabel("Side shown")
+            }
+            Spacer(minLength: 0)
+            if canExpand {
+                IconButton(symbol: large ? "rectangle.compress.vertical" : "rectangle.expand.vertical",
+                           label: large ? "Smaller preview" : "Larger preview") {
+                    withAnimation(reduceMotion ? nil : ChromeMetrics.transition) { large.toggle() }
+                }
+            }
+        }
+    }
+
+    // MARK: The object
+
+    @ViewBuilder private var stage: some View {
+        switch view {
+        case .cassette:
+            cassette(zoom: 1, at: .center)
+                .onTapGesture { side = side.flipped }
+                .accessibilityHint("Double-tap to turn the cassette over.")
+        case .label:
+            // Looking closely at the label, by choice.
+            cassette(zoom: 1.7, at: UnitPoint(x: 0.5, y: 0.3))
+        case .window:
+            cassette(zoom: 2.6, at: UnitPoint(x: 0.5, y: 0.43))
+        case .cover:
+            TapeCaseView(tape: tape, loaded: false)
+                .aspectRatio(0.64, contentMode: .fit)
+                .allowsHitTesting(false)
+                .accessibilityLabel("The case's front")
+        case .inside:
+            ScrollView {
+                JCardInside(tape: tape, twoColumns: false)
+                    .padding(.horizontal, ChromeSpace.m)
+                    .padding(.vertical, ChromeSpace.l)
+                    .frame(maxWidth: 520)
+                    .frame(maxWidth: .infinity)
+                    .allowsHitTesting(false)
+            }
+            .scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize)
+            .accessibilityLabel("The J-card's inside")
+        case .back:
+            // The whole back panel, fitted to the canvas (it's printed tall and narrow).
+            GeometryReader { geo in
+                let k: CGFloat = min(1, geo.size.height / 1016, geo.size.width / 254)
+                JCardFlapPrint(tape: tape)
+                    .frame(width: 254, height: 1016)
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
+                    .scaleEffect(k)
+                    .frame(width: 254 * k, height: 1016 * k)
+                    .shadow(color: .black.opacity(0.4), radius: 6, y: 4)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .allowsHitTesting(false)
+            }
+            .accessibilityLabel("The J-card's back panel")
+        case .spine:
+            GeometryReader { geo in
+                let w: CGFloat = min(geo.size.width, 420)
+                SpineCard(tape: tape, width: w, height: w / 8)
+                    .frame(width: w, height: w / 8)
+                    .clipShape(RoundedRectangle(cornerRadius: 2))
+                    .shadow(color: .black.opacity(0.4), radius: 6, y: 4)
+                    .frame(width: geo.size.width, height: geo.size.height)
+            }
+            .accessibilityLabel("The spine")
+        case .caseTray:
+            TapeObjectViewer(tape: tape, bare: true)
+                .clipShape(RoundedRectangle(cornerRadius: ChromeMetrics.groupRadius, style: .continuous))
+        }
+    }
+
+    private func cassette(zoom: CGFloat, at anchor: UnitPoint) -> some View {
+        CassetteView(tape: tape, side: side)
+            .aspectRatio(CassetteGeometry.width / CassetteGeometry.height, contentMode: .fit)
+            .shadow(color: .black.opacity(0.45), radius: 10, y: 6)
+            .scaleEffect(zoom, anchor: anchor)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .accessibilityLabel("Cassette: \(tape.title.isEmpty ? "untitled" : tape.title), side \(side.letter)")
+    }
+}
