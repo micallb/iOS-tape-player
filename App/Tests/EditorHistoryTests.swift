@@ -121,7 +121,9 @@ final class EditorHistoryTests: XCTestCase {
     }
 
     func testNoChangeIsNoStep() {
-        XCTAssertNil(TapeEdit.between(tape(), tape()))
+        // The same tape on both sides (two new tapes differ in their id and date).
+        let t = tape()
+        XCTAssertNil(TapeEdit.between(t, t))
     }
 
     /// A whole draft is restored by undo: every field of the tape comes back together.
