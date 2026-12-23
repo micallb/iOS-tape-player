@@ -191,7 +191,7 @@ for base, _, files in os.walk(os.path.join(ROOT, "App/Sources")):
         text = open(os.path.join(base, f), encoding="utf-8").read()
         for m in re.finditer(r"switch (?:style|ink|self) \{(.*?)\n\s*\}", text, re.S):
             body = m.group(1)
-            if ".feltTip" in body and ".labelMaker" in body and ".listeningRoom" not in body and "default:" not in body:
+            if ".feltTip" in body and ".rubOn" in body and ".listeningRoom" not in body and "default:" not in body:
                 problems.append(f"{f}: a switch over the letterings leaves out .listeningRoom")
 
 # Contrast of the colour pairs as used (WCAG relative luminance).

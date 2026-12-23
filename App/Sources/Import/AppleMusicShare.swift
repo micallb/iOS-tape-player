@@ -485,7 +485,7 @@ struct AppleMusicShareSheet: View {
             .navigationTitle("From Apple Music")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+                ToolbarItem(placement: .bottomBar) { Button("Cancel") { done(nil) } }
             }
             .navigationDestination(item: $mixing) { start in
                 MixtapeBuilder(start: start.tracks, title: start.title) { src in

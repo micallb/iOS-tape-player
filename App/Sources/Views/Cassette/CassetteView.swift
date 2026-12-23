@@ -726,9 +726,7 @@ struct CassetteShell: View {
         g.draw(Image(uiImage: Texture.noise()), in: lr)
 
         // A soft panel behind the lettering, for a busy label (Studio).
-        if !ink.isLabelTape {
-            drawBacking(ctx, s: s, box: CGRect(x: 14, y: 8.4, width: 72, height: 12.2), ink: ink.color)
-        }
+        drawBacking(ctx, s: s, box: CGRect(x: 14, y: 8.4, width: 72, height: 12.2), ink: ink.color)
 
         // Printing & lettering (drawn unscaled for crisp glyphs).
         let printColor: Color = style == .artwork && artwork == nil ? .black : (style == .kraft ? Color(red: 0.2, green: 0.13, blue: 0.08) : Color(red: 0.12, green: 0.12, blue: 0.14))
@@ -745,17 +743,14 @@ struct CassetteShell: View {
         let title = tape?.title ?? "Blank"
         var line = ctx
         line.translateBy(x: G.width / 2 * s, y: 12.4 * s)
-        // Label-maker strips are pressed on by hand, never quite straight; typing is.
-        if ink.isLabelTape { line.rotate(by: .degrees(-0.8)) }
         // A long title keeps a readable size (at least 72% of its own) and ends in an
         // ellipsis, rather than shrinking to fit.
-        let titleSize = (ink.isLabelTape ? 5.0 : 5.6) * s
+        let titleSize = 5.6 * s
         line.letter(ctx.fittedTitle(title, ink, size: titleSize, maxWidth: 72 * s), ink, size: titleSize, maxWidth: 72 * s)
         if let artist = tape?.artist, !artist.isEmpty {
             var a = ctx
             a.translateBy(x: G.width / 2 * s, y: 17.6 * s)
-            if ink.isLabelTape { a.rotate(by: .degrees(0.5)) }
-            let artistSize = (ink.isLabelTape ? 3.3 : 3.5) * s
+            let artistSize = 3.5 * s
             a.letter(ctx.fittedTitle(artist, ink, size: artistSize, maxWidth: 60 * s), ink, size: artistSize, maxWidth: 60 * s, opacity: 0.85)
         }
     }
@@ -783,9 +778,7 @@ extension CassetteShell {
         // The lettering's own colour (Studio) over the design's, for the title.
         var titleLine = design.title
         if let o = InkStyle.drawingOverride { titleLine.color = o }
-        if !ink.isLabelTape {
-            drawBacking(ctx, s: s, box: backingBox ?? design.title.rect, ink: ink == design.ink ? titleLine.color : ink.color)
-        }
+        drawBacking(ctx, s: s, box: backingBox ?? design.title.rect, ink: ink == design.ink ? titleLine.color : ink.color)
         if ink == design.ink {
             ctx.designedLine(title, titleLine, s: s)
         } else {
@@ -799,12 +792,11 @@ extension CassetteShell {
                 let line = LabelDesign.Line(rect: box, align: design.title.align, font: font, size: size,
                                             tracking: handwritten ? 0 : size * 0.17, uppercase: !handwritten, color: ink.color)
                 ctx.designedLine(title, line, s: s)
-            case .typewriter, .labelMaker, .labelMakerRed, .rubOn, .listeningRoom:
+            case .typewriter, .rubOn, .listeningRoom:
                 let size = min(box.height * 0.8, 5.0) * s
                 let fitted = ctx.fittedTitle(title, ink, size: size, maxWidth: box.width * s * 0.96)
                 var line = ctx
                 line.translateBy(x: box.midX * s, y: box.midY * s)
-                if ink.isLabelTape { line.rotate(by: .degrees(-0.8)) }
                 line.letter(fitted, ink, size: size, maxWidth: box.width * s * 0.96)
             }
         }

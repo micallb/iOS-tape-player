@@ -36,10 +36,10 @@ enum SettingsRoute: String, CaseIterable, Identifiable, Hashable {
             ["environment", "playerID", "matchRoomAppearance", "crateStyle", "playerStyle"]
         case .display:
             ["nowPlayingRibbon", "nowPlayingInDrawer", "scrubNowPlaying", "keysInDrawer", "layoutMode",
-             "foldToPlay", "unfoldToPause", "crateControls", "motionLighting"]
+             "foldToPlay", "unfoldToPause", "motionLighting"]
         case .playback:
             ["volume", "autoReverse", "mechanicalSounds", "mutedSounds", "soundsFollowPlayer", "haptics",
-             "hiss", "wowFlutter", "tapeEQ", "keepAwake", "pocketMode"]
+             "hiss", "wowFlutter", "keepAwake", "pocketMode"]
         case .music:
             ["versions"]
         case .studio, .about:
@@ -48,7 +48,9 @@ enum SettingsRoute: String, CaseIterable, Identifiable, Hashable {
     }
 
     /// Keys AppSettings writes that no control sets directly: bookkeeping, not choices.
-    static let bookkeeping: Set<String> = ["lastFreePlayerID", "cleanByDefault"]
+    /// Tape EQ is one: it's kept on, but no longer a choice (every tape is metal, whose
+    /// curve you can't hear).
+    static let bookkeeping: Set<String> = ["lastFreePlayerID", "cleanByDefault", "tapeEQ"]
 
     /// What's on the page, in words someone might search for.
     var searchTerms: [String] {

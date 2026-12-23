@@ -17,7 +17,7 @@ struct LinerNotesView: View {
             .navigationTitle(tape.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .bottomBar) { Button("Done") { dismiss() } }
             }
         }
     }

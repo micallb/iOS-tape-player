@@ -228,12 +228,16 @@ enum TapeType: String, Codable, CaseIterable, Identifiable {
 /// How a home-made tape is lettered: typed, punched on a label maker or rubbed on
 /// letter by letter, the ways people who cared made a tape look finished.
 enum InkStyle: String, Codable, CaseIterable, Identifiable {
-    case typewriter, labelMaker, labelMakerRed, rubOn
+    /// The label-maker tapes (black and red) were retired in 1.29.93 (MB: "get rid of
+    /// those"): a tape stored with either decodes as typewriter, below.
+    case typewriter, rubOn
     /// The curated labels' lettering, each selectable on any label. The ballpoint's stored
     /// value is not "ballpoint": that was a pre-1.6 ink, and those tapes still read as typed.
     case precisionPrint, ballpoint = "ballpointPen", feltTip
-    /// The Listening Room's serif (Cormorant Garamond), free on any label: set in upper
-    /// and lower case as written, like a title on a quiet printed card.
+    /// The Listening Room's serif, free on any label: set in upper and lower case as
+    /// written, like a title on a quiet printed card. Since 1.29.93 it's Apple's New York
+    /// at a medium weight, slightly tracked (Cormorant's hairlines looked cheap at label
+    /// size, MB's review); the stored value is unchanged.
     case listeningRoom
     var id: String { rawValue }
 
@@ -246,8 +250,6 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
     var name: String {
         switch self {
         case .typewriter: "Typewriter"
-        case .labelMaker: "Label maker, black tape"
-        case .labelMakerRed: "Label maker, red tape"
         case .rubOn: "Rub-on letters"
         case .precisionPrint: "Precision print"
         case .ballpoint: "Ballpoint pen"
@@ -255,18 +257,16 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
         case .listeningRoom: "Listening Room serif"
         }
     }
-    /// What the lettering reads as from across the room: the ink, or the label-maker tape.
-    /// A tape's own lettering colour (Studio) takes the ink's place while it's drawn.
+    /// What the lettering reads as from across the room: its ink. A tape's own lettering
+    /// colour (Studio) takes the ink's place while it's drawn.
     var color: Color {
-        if !isLabelTape, let o = InkStyle.drawingOverride { return o }
+        if let o = InkStyle.drawingOverride { return o }
         return baseColor
     }
 
     private var baseColor: Color {
         switch self {
         case .typewriter: Color(red: 0.11, green: 0.11, blue: 0.13)
-        case .labelMaker: Color(red: 0.07, green: 0.07, blue: 0.08)
-        case .labelMakerRed: Color(red: 0.66, green: 0.08, blue: 0.1)
         case .rubOn: Color(red: 0.05, green: 0.05, blue: 0.06)
         case .precisionPrint: Color(hex: 0x24272F)
         case .ballpoint: Color(hex: 0x263B67)
@@ -274,39 +274,31 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
         case .listeningRoom: Color(hex: 0x302C24)
         }
     }
-    var isLabelTape: Bool { self == .labelMaker || self == .labelMakerRed }
-    /// Colour of the letters themselves.
-    var letterColor: Color {
-        if let o = InkStyle.drawingOverride { return o }
-        return isLabelTape ? Color(white: 0.95) : color
-    }
     func font(_ size: CGFloat) -> Font {
         switch self {
         case .typewriter: .custom("AmericanTypewriter", size: size * 0.86)
-        case .labelMaker, .labelMakerRed: .system(size: size * 0.78, weight: .heavy).width(.condensed)
         case .rubOn: .custom("HelveticaNeue-CondensedBlack", size: size * 0.92)
         case .precisionPrint: .custom(LabelFont.printBold, size: size * 0.82)
         case .ballpoint: .custom(LabelFont.hand, size: size * 1.12)
         case .feltTip: .custom(LabelFont.handBold, size: size * 1.12)
-        case .listeningRoom: .custom(RoomAppearance.listeningRoom.serif, size: size * 1.06)
+        case .listeningRoom: .system(size: size * 0.9, weight: .medium, design: .serif)
         }
     }
-    /// Label makers, transfer sheets and the compact print only came in capitals.
+    /// Transfer sheets and the compact print only came in capitals.
     func text(_ s: String) -> String {
         switch self {
         case .typewriter, .ballpoint, .feltTip, .listeningRoom: s
-        case .labelMaker, .labelMakerRed, .rubOn, .precisionPrint: s.uppercased()
+        case .rubOn, .precisionPrint: s.uppercased()
         }
     }
     /// Letter spacing, as a fraction of the size.
     var tracking: CGFloat {
         switch self {
         case .typewriter: 0
-        case .labelMaker, .labelMakerRed: 0.09
         case .rubOn: 0.03
         case .precisionPrint: 0.16
         case .ballpoint, .feltTip: 0
-        case .listeningRoom: 0.01
+        case .listeningRoom: 0.02
         }
     }
 }

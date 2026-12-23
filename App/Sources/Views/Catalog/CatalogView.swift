@@ -229,9 +229,9 @@ struct CatalogView: View {
     var body: some View {
         GeometryReader { geo in
             // On the closed Duo the screen keeps a column down one side for its camera and
-            // status. The crate's controls move into it (unless Settings say along the top),
-            // so the crate gets the rows they took and the column isn't left empty.
-            let column = studio || settings.crateControls == .top ? nil : SideColumn(geo.safeAreaInsets)
+            // status. The crate's controls always go down it (no longer a setting), so the
+            // crate gets the rows they took and the column isn't left empty.
+            let column = studio ? nil : SideColumn(geo.safeAreaInsets)
             HStack(spacing: 0) {
                 if let c = column, c.edge == .leading { rail(c, in: geo) }
                 browser(railed: column != nil)
@@ -242,15 +242,17 @@ struct CatalogView: View {
             .ignoresSafeArea(.container, edges: column == nil ? [] : .horizontal)
         }
         .background { if !studio { CatalogBackground() } }
-        .sheet(isPresented: $showNew) { NewTapeFlow() }
+        // Making and editing a tape take the whole screen: no drawer to drag half shut, no
+        // margin of the table showing round it (MB's review).
+        .fullScreenCover(isPresented: $showNew) { NewTapeFlow() }
         .sheet(isPresented: $showPodcasts) { PodcastSearchView() }
         .sheet(item: $podcastShow) { show in
             NavigationStack {
                 PodcastShowView(show: show)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { podcastShow = nil } } }
+                    .toolbar { ToolbarItem(placement: .bottomBar) { Button("Done") { podcastShow = nil } } }
             }
         }
-        .sheet(item: $editing) { tape in NavigationStack { TapeEditor(draft: tape, isNew: false) } }
+        .fullScreenCover(item: $editing) { tape in NavigationStack { TapeEditor(draft: tape, isNew: false) } }
         .sheet(item: $liner) { tape in LinerNotesView(tape: tape) }
         .onReceive(NotificationCenter.default.publisher(for: .showLinerNotes)) { n in
             // An imagined original shared in from ChatGPT: show what it made. (With the
@@ -538,6 +540,12 @@ struct CatalogView: View {
                 }
                 Capsule().fill(.white.opacity(0.12)).frame(width: 22, height: 1.5).padding(.vertical, 2)
                 sortMenu
+                // Back to the player from the foot of the rail, where the hand is, rather
+                // than by dragging the sheet down from its top (MB's review).
+                if !studio {
+                    Capsule().fill(.white.opacity(0.12)).frame(width: 22, height: 1.5).padding(.vertical, 2)
+                    railButton(false, symbol: "chevron.down", label: "Back to the player") { onPicked() }
+                }
             }
             .frame(width: width)
             .padding(.top, 14)
@@ -668,7 +676,6 @@ struct TapeDetails: View {
     }
 
     private var row: some View {
-        let loaded = deck.tape?.id == tape.id
         let ink = surface.isLight ? surface.ink : Color.white
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
@@ -699,28 +706,32 @@ struct TapeDetails: View {
                         .background(Circle().fill(Color(red: 0.91, green: 0.42, blue: 0.18)))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(loaded ? "Play" : "Load and play")
+                // One action: Play puts the tape in the deck and plays it. Putting it in
+                // without playing stays in the tape's menu ("Put in the deck").
+                .accessibilityLabel("Play")
             }
-            Button { actions.load(tape, false) } label: {
-                Image(systemName: loaded ? "checkmark" : "arrow.down.to.line")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(ink.opacity(loaded ? 0.4 : 0.85))
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(ink.opacity(0.1)))
-            }
-            .buttonStyle(.plain)
-            .disabled(loaded)
-            .accessibilityLabel(loaded ? "In the deck" : "Load")
-            Button { actions.liner(tape) } label: {
-                Image(systemName: "doc.richtext")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(ink.opacity(0.85))
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(ink.opacity(0.1)))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Liner notes")
+            // The liner notes say so in words: a bare page icon read as a cassette or a
+            // J-card and nobody knew what it did (MB's review).
+            linerNotesButton(ink: ink)
         }
+    }
+
+    /// Liner notes: the songs, the notes and the J-card, named in words beside its icon.
+    private func linerNotesButton(ink: Color) -> some View {
+        Button { actions.liner(tape) } label: {
+            Label("Liner notes", systemImage: "doc.richtext")
+                .labelStyle(.titleAndIcon)
+                .font(ChromeType.control)
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(ink.opacity(0.85))
+                .padding(.horizontal, ChromeSpace.m)
+                .frame(minHeight: ChromeMetrics.hit)
+                .background(Capsule().fill(ink.opacity(0.1)))
+        }
+        .buttonStyle(PressDim())
+        .accessibilityLabel("Liner notes")
+        .accessibilityHint("The songs, the notes and the J-card")
     }
 
     private var stacked: some View {
@@ -742,21 +753,28 @@ struct TapeDetails: View {
                 AvailabilityIcons(tape: tape)
                     .padding(.vertical, -6)
             }
-            HStack(spacing: 10) {
+            // One primary action that never wraps, then the liner notes named in words
+            // (MB's review: Load & play beside Load wrapped and read as the same thing).
+            HStack(spacing: ChromeSpace.s) {
                 if Availability.shared.isUnavailable(tape) {
                     OfflinePlayButton(tape: tape)
                 } else {
-                    Button { actions.load(tape, true) } label: { Label(loaded ? "Play" : "Load & play", systemImage: "play.fill") }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Color(red: 0.91, green: 0.42, blue: 0.18))
+                    Button { actions.load(tape, true) } label: {
+                        Label("Play", systemImage: "play.fill")
+                            .font(ChromeType.control)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, ChromeSpace.l)
+                            .frame(minHeight: ChromeMetrics.hit)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .tint(Color(red: 0.91, green: 0.42, blue: 0.18))
+                    .accessibilityHint(loaded ? "" : "Puts this tape in the deck and plays it")
                 }
-                Button { actions.load(tape, false) } label: { Label(loaded ? "In the deck" : "Load", systemImage: "arrow.down.to.line") }
-                    .buttonStyle(.bordered).tint(ink).disabled(loaded)
-                Button { actions.liner(tape) } label: { Image(systemName: "doc.richtext") }
-                    .buttonStyle(.bordered).tint(ink)
-                    .accessibilityLabel("Liner notes")
+                linerNotesButton(ink: ink)
             }
-            .padding(.top, 6)
+            .padding(.top, ChromeSpace.s)
         }
     }
 }
@@ -1362,7 +1380,6 @@ private struct CaseCardText: View {
                 if !tape.artist.isEmpty {
                     Lettering(text: tape.artist, style: tape.ink, size: w * 0.058, opacity: 0.8)
                         .lineLimit(1)
-                        .padding(.top, tape.ink.isLabelTape ? 3 : 0)
                 }
             }
             Spacer(minLength: 0)

@@ -41,7 +41,9 @@ enum EditorWorkspace: String, CaseIterable, Identifiable {
         case .cassette: [.cassette, .label, .window]
         case .tapeCase: [.caseTray, .cover, .spine]
         case .jcard: [.cover, .inside, .back]
-        case .contents: [.back, .cassette]
+        // The songs as the J-card's inside lists them (not the tall back panel again,
+        // which read as a stretched strip under Contents too; MB's review).
+        case .contents: [.inside, .cassette]
         }
     }
 
@@ -57,7 +59,7 @@ enum EditorWorkspace: String, CaseIterable, Identifiable {
         case (.jcard, .cover): "Front"
         case (.jcard, .inside): "Inside"
         case (.jcard, .back): "Back"
-        case (.contents, .back): "Songs"
+        case (.contents, .inside): "Songs"
         case (.contents, .cassette): "Cassette"
         default: part.name
         }
@@ -211,31 +213,48 @@ struct TapeCanvas: View {
                 .allowsHitTesting(false)
                 .accessibilityLabel("The case's front")
         case .inside:
-            ScrollView {
-                JCardInside(tape: tape, twoColumns: false)
-                    .padding(.horizontal, ChromeSpace.m)
-                    .padding(.vertical, ChromeSpace.l)
-                    .frame(maxWidth: 520)
-                    .frame(maxWidth: .infinity)
-                    .allowsHitTesting(false)
-            }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-            .accessibilityLabel("The J-card's inside")
-        case .back:
-            // The whole back panel, fitted to the canvas (it's printed tall and narrow).
+            // The inside panel as it prints, fitted whole to the canvas: no scrolling of its
+            // own inside the editor's scrolling, and never taller than the canvas (MB's
+            // review: the Songs preview ran far past the screen).
             GeometryReader { geo in
-                let k: CGFloat = min(1, geo.size.height / 1016, geo.size.width / 254)
-                JCardFlapPrint(tape: tape)
-                    .frame(width: 254, height: 1016)
+                let k: CGFloat = min(1, geo.size.height / 1016, geo.size.width / 635)
+                JCardInsidePrint(tape: tape)
+                    .frame(width: 635, height: 1016)
                     .clipShape(RoundedRectangle(cornerRadius: 2))
                     .scaleEffect(k)
-                    .frame(width: 254 * k, height: 1016 * k)
+                    .frame(width: 635 * k, height: 1016 * k)
                     .shadow(color: .black.opacity(0.4), radius: 6, y: 4)
                     .frame(width: geo.size.width, height: geo.size.height)
                     .allowsHitTesting(false)
             }
-            .accessibilityLabel("The J-card's back panel")
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("The J-card's inside: the songs")
+        case .back:
+            // The back panel as it's printed: on the J-card's outside, unfolded, beside the
+            // spine and the front. Alone it's a strip four times taller than it's wide,
+            // which read as a stretched mistake (MB's review); together they make a card
+            // about as wide as it's tall, fitted whole to the canvas.
+            GeometryReader { geo in
+                let k: CGFloat = min(1, geo.size.height / 1016, geo.size.width / 1016)
+                HStack(spacing: 0) {
+                    JCardFlapPrint(tape: tape)
+                        .frame(width: 254, height: 1016)
+                    SpineCard(tape: tape, width: 1016, height: 127)
+                        .frame(width: 1016, height: 127)
+                        .rotationEffect(.degrees(-90))
+                        .frame(width: 127, height: 1016)
+                    JCardFrontPrint(tape: tape)
+                        .frame(width: 635, height: 1016)
+                }
+                .frame(width: 1016, height: 1016)
+                .clipShape(RoundedRectangle(cornerRadius: 2))
+                .scaleEffect(k)
+                .frame(width: 1016 * k, height: 1016 * k)
+                .shadow(color: .black.opacity(0.4), radius: 6, y: 4)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .allowsHitTesting(false)
+            }
+            .accessibilityLabel("The J-card's outside, unfolded: back panel, spine and front")
         case .spine:
             GeometryReader { geo in
                 let w: CGFloat = min(geo.size.width, 420)

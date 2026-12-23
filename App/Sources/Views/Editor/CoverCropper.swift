@@ -54,8 +54,8 @@ struct CoverCropper: View {
             .navigationTitle("Crop the cover")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { onCancel() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Use") { onUse(cropped()) }.fontWeight(.semibold) }
+                ToolbarItem(placement: .bottomBar) { Button("Cancel") { onCancel() } }
+                ToolbarItem(placement: .bottomBar) { Button("Use") { onUse(cropped()) }.fontWeight(.semibold) }
             }
         }
     }

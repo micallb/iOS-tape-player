@@ -69,7 +69,7 @@ struct NewTapeFlow: View {
             .navigationTitle("Record a tape")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .bottomBar) {
                     Button("Cancel") {
                         Imagine.reopenDraft = nil
                         dismiss()
@@ -229,7 +229,7 @@ struct LooseTrackPicker: View {
         }
         .navigationTitle("Pick songs")
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
+            ToolbarItem(placement: .bottomBar) {
                 Button("Next") {
                     let tracks = chosen.compactMap { id in library.looseTracks.first { $0.id == id } }
                     let artists = Set(tracks.map(\.artist))
@@ -338,7 +338,7 @@ struct MusicLibraryPicker: View {
         .navigationTitle("Music library")
         .toolbar {
             if state == .ready {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: .bottomBar) {
                     Button(selecting ? "Cancel" : "Select") {
                         selecting.toggle()
                         if !selecting { chosen = [] }

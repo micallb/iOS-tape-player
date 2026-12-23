@@ -234,16 +234,13 @@ struct TapeEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             // In a room with its own look: the editor as a calm paper workbench.
             .roomStationery(title: isNew ? "Label your tape" : "Edit tape")
+            // No bar along the top and nothing to drag: Cancel and Done sit in the bar at
+            // the bottom, pinned outside the scrolling, in reach of the hand (MB's review:
+            // the bar scrolled away, the sheet could be dragged half shut, and the
+            // controls belong at the bottom and the right, not the top).
+            .toolbar(.hidden, for: .navigationBar)
+            .interactiveDismissDisabled()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        if draft != opened { confirmDiscard = true } else { finish() }
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(isNew ? "Save" : "Done") { save() }
-                        .disabled(allTracks.isEmpty)
-                }
                 // While typing: put the keyboard away to see the whole tape, or just finish.
                 ToolbarItemGroup(placement: .keyboard) {
                     Button("View preview") {
@@ -308,9 +305,15 @@ struct TapeEditor: View {
                     .animation(ChromeMetrics.transition, value: hiddenChange?.face)
                     .onChange(of: canvasView) { _, v in if hiddenChange?.face == v { hiddenChange = nil } }
                 Divider()
-                form
+                // The workspaces sit between the tape and its controls (in the middle of
+                // the screen, not at the top), then the one scrolling list of controls.
+                VStack(spacing: 0) {
+                    workspacePicker
+                    Divider()
+                    form
+                }
             }
-            .safeAreaInset(edge: .top, spacing: 0) { workbenchBar(compact: geo.size.width < 560) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar(compact: geo.size.width < 560) }
         }
         .onChange(of: draft) { old, new in
             // A new sound character you picked: hear it at once, without changing the deck's
@@ -382,41 +385,55 @@ struct TapeEditor: View {
     }
 
     /// The workspaces, undo and redo, and Designs: one bar, the same in every layout.
-    func workbenchBar(compact: Bool) -> some View {
-        let picker = Picker("Workspace", selection: Binding(get: { workspace }, set: { selectWorkspace($0) })) {
+    /// Cassette, Case, J-card, Contents: the four workspaces, just above the controls.
+    var workspacePicker: some View {
+        Picker("Workspace", selection: Binding(get: { workspace }, set: { selectWorkspace($0) })) {
             ForEach(EditorWorkspace.allCases) { w in
                 Text(w.title).tag(w)
             }
         }
         .pickerStyle(.segmented)
         .accessibilityLabel("Workspace")
-        let tools = HStack(spacing: ChromeSpace.s) {
+        .padding(.horizontal, ChromeSpace.l)
+        .padding(.vertical, ChromeSpace.s)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+    }
+
+    /// The one bar of the editor, pinned at the bottom: Cancel, Undo, Redo, Designs and
+    /// Done (or Save), the same in every layout and never scrolled away.
+    func bottomBar(compact: Bool) -> some View {
+        HStack(spacing: ChromeSpace.s) {
+            Button {
+                if draft != opened { confirmDiscard = true } else { finish() }
+            } label: {
+                Text("Cancel").frame(minHeight: ChromeMetrics.hit)
+            }
+            .accessibilityHint(draft != opened ? "Asks before discarding your changes" : "")
+            Spacer(minLength: 0)
             IconButton(symbol: ChromeSymbol.undo, label: history.undoName.map { "Undo \($0)" } ?? "Undo",
                        showsLabel: !compact, action: undo)
                 .disabled(!history.canUndo)
             IconButton(symbol: ChromeSymbol.redo, label: history.redoName.map { "Redo \($0)" } ?? "Redo",
                        showsLabel: !compact, action: redo)
                 .disabled(!history.canRedo)
-            IconButton(symbol: ChromeSymbol.designs, label: "Designs", showsLabel: true) { showingDesigns = true }
-        }
-        return Group {
-            if compact {
-                VStack(spacing: ChromeSpace.s) {
-                    picker
-                    HStack { Spacer(); tools }
-                }
-            } else {
-                HStack(spacing: ChromeSpace.m) {
-                    picker.frame(maxWidth: 460)
-                    Spacer(minLength: 0)
-                    tools
-                }
+            IconButton(symbol: ChromeSymbol.designs, label: "Designs", showsLabel: !compact) { showingDesigns = true }
+            Spacer(minLength: 0)
+            Button {
+                save()
+            } label: {
+                Text(isNew ? "Save" : "Done")
+                    .fontWeight(.semibold)
+                    .padding(.horizontal, ChromeSpace.m)
+                    .frame(minHeight: ChromeMetrics.hit)
             }
+            .buttonStyle(.borderedProminent)
+            .disabled(allTracks.isEmpty)
         }
         .padding(.horizontal, ChromeSpace.l)
         .padding(.vertical, ChromeSpace.s)
         .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
+        .overlay(alignment: .top) { Divider() }
     }
 
     /// Saved looks: use one, save this tape's, copy another tape's, and manage them.
@@ -426,7 +443,7 @@ struct TapeEditor: View {
                 .navigationTitle("Designs")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { showingDesigns = false } }
+                    ToolbarItem(placement: .bottomBar) { Button("Done") { showingDesigns = false } }
                 }
                 .alert("Save this look", isPresented: $savingPreset) {
                     TextField("Name", text: $presetName)

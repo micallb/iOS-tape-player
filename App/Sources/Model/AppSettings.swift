@@ -43,12 +43,6 @@ enum RibbonSize: String, CaseIterable, Identifiable {
     var name: String { self == .compact ? "Compact" : "Expanded" }
 }
 
-enum CrateControls: String, CaseIterable, Identifiable {
-    case side, top
-    var id: String { rawValue }
-    var name: String { self == .side ? "Down the side" : "Along the top" }
-}
-
 /// How the player is shown: its flat face, or the solid machine to turn round and press.
 enum PlayerStyle: String, CaseIterable, Identifiable {
     case flat, threeD
@@ -74,19 +68,24 @@ enum VersionPreference: String, CaseIterable, Identifiable {
 final class AppSettings {
     var layoutMode: LayoutMode = .auto
     /// Deck-style ritual: insert a tape on the inner screen, close the phone, music starts.
-    var foldToPlay = true
+    /// Off unless chosen, like unfold to pause (MB's review, 1.29.92).
+    var foldToPlay = false
     var unfoldToPause = false
-    var autoReverse: AutoReverseMode = .off
-    /// Tape character is opt-in: clean playback unless the user dials it in.
-    var hiss: Double = 0
-    var wowFlutter: Double = 0
+    /// A tape plays through, side A then side B, and stops: the default experience.
+    var autoReverse: AutoReverseMode = .once
+    /// A little tape character by default: some hiss and hum, a touch of wow & flutter.
+    var hiss: Double = 0.25
+    var wowFlutter: Double = 0.05
+    /// The formulation's tone curve. No longer offered in Settings: every tape is Type IV
+    /// metal, whose curve is all but flat, so the switch changed nothing you could hear.
+    /// Kept (on) so a stored value still reads.
     var tapeEQ = true
     var mechanicalSounds: Double = 0.8
     /// Individual sounds switched off (SoundFX file names).
     var mutedSounds: Set<String> = []
     /// The deck's key and door sounds take the player's own voicing (a home deck deeper,
     /// a soft-keyed portable lighter) for tapes that don't set their own. Off: as recorded.
-    var soundsFollowPlayer = false
+    var soundsFollowPlayer = true
     var haptics = true
     var motionLighting = true
     var keepAwake = false
@@ -103,7 +102,6 @@ final class AppSettings {
     }
     var volume: Double = 0.85
     var crateStyle: CrateStyle = .topDown
-    var crateControls: CrateControls = .side
     var playerStyle: PlayerStyle = .flat
     /// The room everything is set in (Settings › Look). Stored by its stable name.
     var environment: SpindleEnvironment = .standard
@@ -160,14 +158,13 @@ final class AppSettings {
         // as if broken: start each launch audible.
         if volume < 0.3 { volume = 0.85 }
         if let m = d.stringArray(forKey: "mutedSounds") { mutedSounds = Set(m) }
-        soundsFollowPlayer = d.bool(forKey: "soundsFollowPlayer")
+        if d.object(forKey: "soundsFollowPlayer") != nil { soundsFollowPlayer = d.bool(forKey: "soundsFollowPlayer") }
         if let v = d.string(forKey: "crateStyle").flatMap(CrateStyle.init(rawValue:)) {
             crateStyle = v
         } else if d.string(forKey: "browserMode") == "cases" {
             // Before 1.22 the crate's look was a button beside the others; keep what was chosen.
             crateStyle = .threeD
         }
-        if let v = d.string(forKey: "crateControls").flatMap(CrateControls.init(rawValue:)) { crateControls = v }
         if let v = d.string(forKey: "playerStyle").flatMap(PlayerStyle.init(rawValue:)) { playerStyle = v }
         // A brand-new install (nothing ever saved: not even the one-time clean-playback
         // mark every launch since 1.2 writes) opens in the signature room, saved straight
@@ -199,15 +196,17 @@ final class AppSettings {
         StudioLook.shared.reload()
         PersonalRooms.shared.reload()
         AppearancePresets.shared.reload()
-        // 1.2: hiss and wow & flutter became opt-in. Reset the old non-zero defaults once.
+        // Once per install, the first time this runs (a new install, or one from before
+        // 1.2): the current defaults, written down so they read back from then on. Every
+        // other install has its own values stored and keeps them.
         if !d.bool(forKey: "cleanByDefault") {
-            hiss = 0
-            wowFlutter = 0
-            autoReverse = .off
-            d.set(AutoReverseMode.off.rawValue, forKey: "autoReverse")
+            hiss = 0.25
+            wowFlutter = 0.05
+            autoReverse = .once
+            d.set(AutoReverseMode.once.rawValue, forKey: "autoReverse")
             d.set(true, forKey: "cleanByDefault")
-            d.set(0.0, forKey: "hiss")
-            d.set(0.0, forKey: "wowFlutter")
+            d.set(0.25, forKey: "hiss")
+            d.set(0.05, forKey: "wowFlutter")
         }
     }
 
@@ -238,7 +237,6 @@ final class AppSettings {
         d.set(Array(mutedSounds).sorted(), forKey: "mutedSounds")
         d.set(soundsFollowPlayer, forKey: "soundsFollowPlayer")
         d.set(crateStyle.rawValue, forKey: "crateStyle")
-        d.set(crateControls.rawValue, forKey: "crateControls")
         d.set(playerStyle.rawValue, forKey: "playerStyle")
         d.set(environment.rawValue, forKey: "environment")
         d.set(matchRoomAppearance, forKey: "matchRoomAppearance")

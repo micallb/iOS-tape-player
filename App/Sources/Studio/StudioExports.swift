@@ -862,7 +862,7 @@ struct StudioExportSheet: View {
             .navigationTitle(tape.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .bottomBar) {
                     Button("Close") {
                         cancelRequested = true
                         close()

@@ -351,7 +351,7 @@ struct RadioStationsView: View {
             }
             .navigationTitle("Stations")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .bottomBar) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $addingStream) {
                 AddStreamView { add($0) }
             }
@@ -435,8 +435,8 @@ private struct AddStreamView: View {
             .navigationTitle("Internet radio")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .bottomBar) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .bottomBar) {
                     if checking {
                         ProgressView()
                     } else {

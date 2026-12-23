@@ -124,11 +124,7 @@ struct MixtapeBuilder: View {
             }
         }
         .navigationTitle("Make a mixtape")
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Next", action: finish).disabled(mix.tracks.isEmpty)
-            }
-        }
+        // Next is the button pinned at the bottom (no second one at the top).
         .sheet(item: $adding) { what in
             NavigationStack {
                 switch what {
@@ -241,7 +237,7 @@ private struct MixtapeSongSearch: View {
         .navigationTitle("Add songs")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
+            ToolbarItem(placement: .bottomBar) {
                 Button("Done") { dismiss() }
             }
             ToolbarItem(placement: .status) {
@@ -305,7 +301,7 @@ private struct MixtapePlaylists: View {
         .navigationTitle("Your playlists")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            ToolbarItem(placement: .bottomBar) { Button("Done") { dismiss() } }
             ToolbarItem(placement: .status) {
                 Text("\(mix.tracks.count) on the tape · \(mix.length.mmss)").font(.caption).foregroundStyle(.secondary)
             }

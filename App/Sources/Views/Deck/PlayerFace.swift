@@ -825,7 +825,7 @@ struct TapeInHandSheet: View {
                     .pickerStyle(.segmented)
                     .frame(width: 240)
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .bottomBar) { Button("Done") { dismiss() } }
             }
             .navigationBarTitleDisplayMode(.inline)
         }

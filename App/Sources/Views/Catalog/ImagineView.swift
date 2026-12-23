@@ -42,7 +42,7 @@ struct ImagineView: View {
             .navigationTitle("Imagined original")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .bottomBar) { Button("Close") { dismiss() } }
             }
         }
     }
@@ -285,7 +285,7 @@ struct PackageTapePicker: View {
             .navigationTitle("Which tape?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { onPick(nil) } }
+                ToolbarItem(placement: .bottomBar) { Button("Cancel") { onPick(nil) } }
             }
         }
     }

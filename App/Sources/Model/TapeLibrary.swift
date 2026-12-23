@@ -267,7 +267,7 @@ final class TapeLibrary {
         let tape = Tape(title: "Demo Tape", artist: "Spindle House Band", source: .files,
                         sideA: [refs[0], refs[1]], sideB: [refs[2]],
                         minutesPerSide: ceil((longest + 6) / 6) / 10, // a short "C2.6" so the reels visibly move
-                        shell: .clear, label: .stripes, tapeType: .metal, ink: .labelMaker)
+                        shell: .clear, label: .stripes, tapeType: .metal, ink: .typewriter)
         tapes = [tape]
         save()
     }

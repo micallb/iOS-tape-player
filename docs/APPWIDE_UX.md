@@ -132,6 +132,51 @@ workspace), `TapeWorkbench.swift` (canvas), `EditorHistory.swift` (named steps),
   one-time purchase"), with the Studio mark, and tapping that note or any greyed-out
   option opens the Studio sheet. Unlocked, none of it shows.
 
+## Fixes from MB's screen-recording review of 1.29.92
+
+High:
+- Controls in reach: no button sits in a top bar any more. Every sheet's Cancel, Done,
+  Close, Next and the like are in a bar at the bottom; Settings' Done too. The player's
+  Tapes, Just Listen and Settings buttons are a rail down the right edge, below the
+  camera; the side drawer's edge starts below that rail, so a swipe and a tap never
+  compete. The crate has a "Back to the player" button at the foot of its rail.
+- The tape card has one Play button that never wraps (Load & play and Load were two
+  names for nearly the same thing; putting a tape in without playing stays in its menu).
+  The page icon beside it is now "Liner notes" in words.
+- The tape editor's Cancel, Undo, Redo, Designs and Done are one bar pinned at the
+  bottom, outside the scrolling; the workspaces sit between the tape and its controls;
+  the controls are the editor's one vertical scrolling list (the J-card inside no longer
+  scrolls inside it).
+- The J-card's Back is the outside unfolded (back panel, spine and front), about as wide
+  as it's tall, fitted whole. Contents › Songs is the inside panel as it prints, fitted
+  whole. Both are scaled to the canvas, so neither runs past the screen.
+- Edit tape and making a new tape open full screen, with no drawer to drag half shut and
+  no margin of the table round it (that margin was the gap on the closed Duo).
+
+Medium:
+- Match room appearance reads "Use the room's type and colours", says On or Off, and
+  says it never changes the crate, the Studio light or the tapes.
+- New installs: Fold to play off; Auto reverse plays side B, then stops; hiss 25%, wow
+  and flutter 5%; key sounds suit the player on (it's real: each player's key sounds
+  are pitched and levelled for it). Installs that already stored a value keep it.
+- Moving the mechanical Level slider plays a key sound at the new level when you let go;
+  switching a sound effect on plays it.
+- The label maker letterings (black and red) are gone; a tape that used one reads as
+  Typewriter. Typewriter, Rub-on letters, Precision print, Ballpoint and Felt tip are as
+  they were.
+- The Listening Room lettering is the system serif at a medium weight, slightly
+  smaller, with a little more spacing.
+
+Low:
+- "Crate buttons when closed" is gone: they're always down the side.
+- "Tape EQ" is gone from Settings: every tape is Type IV metal, whose curve is nearly
+  flat, so the switch changed nothing you could hear. The EQ stays on underneath.
+
+Not changed, as asked: the P-100 player after the permission prompt, and the
+Typewriter, Rub-on, Precision print, Ballpoint and Felt tip letterings. The drawn
+fallback face (used only when a player has no photo) still has its two buttons in its
+own header.
+
 ## Route table
 
 Surface: T tabletop, W paper workbench, S native sheet or form, H hardware (the machine

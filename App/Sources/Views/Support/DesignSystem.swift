@@ -290,6 +290,8 @@ struct SettingsNavRow: View {
 struct PercentSlider: View {
     let title: String
     @Binding var value: Double
+    /// Called when a drag or tap on the slider ends (a sound preview, say).
+    var onRelease: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: ChromeSpace.xs) {
@@ -300,7 +302,9 @@ struct PercentSlider: View {
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
-            Slider(value: $value, in: 0...1)
+            Slider(value: $value, in: 0...1) { editing in
+                if !editing { onRelease?() }
+            }
                 .accessibilityLabel(title)
                 .accessibilityValue("\(Int((value * 100).rounded())) percent")
         }

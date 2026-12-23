@@ -103,7 +103,7 @@ struct StudioUpsellView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .bottomBar) {
                     Button("Not now") { close(false) }
                         .disabled(studio.busy)
                 }

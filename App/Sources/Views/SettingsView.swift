@@ -78,7 +78,13 @@ struct SettingsView: View {
             // Optional: find a page by what it holds, old names included.
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search settings")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                // Done is at the bottom, in reach of the hand holding the phone (MB's
+                // review), not in the top corner.
+                ToolbarItem(placement: .bottomBar) {
+                    Button { dismiss() } label: {
+                        Text("Done").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: ChromeMetrics.hit)
+                    }
+                }
             }
         }
         .tint(ChromeAccent())
@@ -158,10 +164,21 @@ struct SettingsView: View {
                     LabeledContent("Player", value: settings.player.name)
                 }
                 if settings.environment.appearance != nil {
-                    Toggle("Match room appearance", isOn: $s.matchRoomAppearance)
+                    // Says exactly what it changes, and what it's doing now (MB's review:
+                    // "a very confusing setting toggle").
+                    Toggle(isOn: $s.matchRoomAppearance) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Use the room's type and colours")
+                            Text(settings.matchRoomAppearance
+                                 ? "On: menus, Settings and the tape editor use \(settings.environment.name)'s paper, type and colours."
+                                 : "Off: menus, Settings and the tape editor keep Spindle's usual look.")
+                                .font(ChromeType.secondary)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             } footer: {
-                Text("The room is the table, light and crate wood around the player, and how a new mixtape is dressed. Tapes you've made keep their look.")
+                Text("The room is the table, light and crate wood around the player, and how a new mixtape is dressed. Tapes you've made keep their look. The room's type and colours never change the crate material, the Studio lighting or any tape.")
             }
             Section {
                 Picker("Tape crate", selection: $s.crateStyle) {
@@ -220,9 +237,6 @@ struct SettingsView: View {
                 }
                 Toggle("Fold to play", isOn: $s.foldToPlay)
                 Toggle("Unfold to pause", isOn: $s.unfoldToPause)
-                Picker("Crate buttons when closed", selection: $s.crateControls) {
-                    ForEach(CrateControls.allCases) { Text($0.name).tag($0) }
-                }
             } header: {
                 Text("iPhone Duo")
             } footer: {
@@ -247,7 +261,12 @@ struct SettingsView: View {
                 }
             }
             Section("Mechanical sounds") {
-                PercentSlider(title: "Level", value: $s.mechanicalSounds)
+                // Letting go of the slider plays a key at the new level, so you hear what
+                // "mechanical sounds" are and how loud they'll be.
+                PercentSlider(title: "Level", value: $s.mechanicalSounds) {
+                    deck.applySettings()
+                    deck.fx.preview(character: deck.soundCharacter(for: deck.tape))
+                }
                 NavigationLink {
                     SoundEffectsSettings()
                 } label: {
@@ -259,7 +278,6 @@ struct SettingsView: View {
             Section {
                 PercentSlider(title: "Tape hiss & motor hum", value: $s.hiss)
                 PercentSlider(title: "Wow & flutter", value: $s.wowFlutter)
-                Toggle("Tape EQ (formulation colour)", isOn: $s.tapeEQ)
             } header: {
                 Text("Tape character")
             } footer: {
@@ -341,7 +359,7 @@ struct SoundEffectsSettings: View {
                     }
                 }
             } footer: {
-                Text("Tap the speaker to hear one, even when it's off. The overall level is the \"Mechanical sounds\" slider.")
+                Text("Switching a sound on plays it; tap the speaker to hear one even when it's off. The overall level is the \"Mechanical sounds\" slider.")
             }
             Section {
                 Button("Turn all on") { settings.mutedSounds = [] }
@@ -362,6 +380,8 @@ struct SoundEffectsSettings: View {
             !settings.mutedSounds.contains(id)
         } set: { on in
             if on { settings.mutedSounds.remove(id) } else { settings.mutedSounds.insert(id) }
+            // Switching one on plays it, so you know which sound it is.
+            if on { deck.fx.preview(id) }
         }
     }
 }

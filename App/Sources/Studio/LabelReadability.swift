@@ -24,7 +24,7 @@ struct LabelReadability: Equatable {
     @MainActor
     static func check(_ tape: Tape, side: Side, library: TapeLibrary) -> LabelReadability? {
         let shown = tape.dressed(for: side)
-        guard !shown.label.isPrinted, !shown.ink.isLabelTape else { return nil }
+        guard !shown.label.isPrinted else { return nil }
 
         // The label with no words on it.
         var bare = tape

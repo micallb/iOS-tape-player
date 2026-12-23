@@ -204,6 +204,7 @@ struct PhotoFace: View {
         // The machine as a solid, to spin round and look at closely: chosen in Settings.
         let spatial = settings.playerStyle == .threeD
         let m = settings.player
+        HStack(spacing: 0) {
         GeometryReader { geo in
             let inner = CGSize(width: geo.size.width - FaceMetrics.hPad(fullBleed) * 2,
                                height: geo.size.height - FaceMetrics.header - FaceMetrics.vPad(fullBleed))
@@ -281,8 +282,8 @@ struct PhotoFace: View {
                     EdgeDrawer(side: .trailing, depth: FaceMetrics.column + 26,
                                label: "Transport keys",
                                hint: "Swipe in from the right edge, or double-tap, to show the play, stop and wind keys",
-                               topInset: FaceMetrics.header + (fullBleed ? 8 : 4),
-                               edgeOutset: fullBleed ? 0 : FaceMetrics.studioInset,
+                               topInset: FaceMetrics.header + (fullBleed ? 8 : 4) + (listening ? 0 : railHeight),
+                               edgeOutset: (fullBleed ? 0 : FaceMetrics.studioInset) + (listening ? 0 : Self.railWidth(fullBleed)),
                                accessory: stripDrawer
                                    ? AnyView(SourceStrip(style: m.display, plate: true, expanded: expanded)
                                        .frame(width: barWidth, height: ribbonH))
@@ -302,10 +303,38 @@ struct PhotoFace: View {
                 }
             }
         }
+            // The machine's keys and menus in reach: down the right edge, below the camera
+            // and the island, not along the top (MB's review: interactions belong in the
+            // backwards L a hand holds, the right edge and the bottom).
+            if !listening { controlRail }
+        }
         // On the cover screen the machine takes the whole width, edge to edge.
         .ignoresSafeArea(.container, edges: fullBleed ? .horizontal : [])
         .animation(.easeInOut(duration: 0.35), value: spatial)
     }
+
+    /// The keys that used to sit in the header, stacked down the right edge from just
+    /// under the header row: the tapes (cover screen), Just Listen (opened Duo), Settings.
+    /// In Just Listen they step aside; the way back is beside the tapes.
+    private var controlRail: some View {
+        VStack(spacing: ChromeSpace.s) {
+            if let showTapes { RoundIcon(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
+            if let justListen { RoundIcon(symbol: "headphones", label: "Just Listen", action: justListen) }
+            RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
+            Spacer(minLength: 0)
+        }
+        .padding(.top, FaceMetrics.header + (fullBleed ? 8 : 4))
+        .padding(.trailing, fullBleed ? 8 : 0)
+        .frame(width: Self.railWidth(fullBleed))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Player controls")
+    }
+
+    /// The rail's column, and how far down the right edge its keys reach (the side
+    /// drawer's edge starts below them, so the two never compete for one swipe).
+    static func railWidth(_ fullBleed: Bool) -> CGFloat { fullBleed ? 50 : 42 }
+    private var railKeys: Int { 1 + (showTapes == nil ? 0 : 1) + (justListen == nil ? 0 : 1) }
+    private var railHeight: CGFloat { CGFloat(railKeys) * 38 + CGFloat(railKeys - 1) * ChromeSpace.s + ChromeSpace.m }
 
     private func header(_ m: PlayerModel) -> some View {
         HStack(spacing: 10) {
@@ -324,13 +353,6 @@ struct PhotoFace: View {
             .accessibilityElement(children: .combine)
             OfflineIndicator()
             Spacer()
-            // In Just Listen the header keeps the machine's name and its status, and its
-            // keys step aside (the way back is beside the tapes, at the screen's edge).
-            if !listening {
-                if let showTapes { RoundIcon(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
-                if let justListen { RoundIcon(symbol: "headphones", label: "Just Listen", action: justListen) }
-                RoundIcon(symbol: "slider.horizontal.3", label: "Settings", action: showSettings)
-            }
         }
         .padding(.horizontal, 4)
         .clearOfOcclusions()

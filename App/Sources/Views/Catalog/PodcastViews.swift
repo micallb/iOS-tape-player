@@ -7,7 +7,7 @@ struct PodcastSearchView: View {
     var body: some View {
         NavigationStack {
             PodcastBrowser()
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .bottomBar) { Button("Done") { dismiss() } } }
         }
     }
 }

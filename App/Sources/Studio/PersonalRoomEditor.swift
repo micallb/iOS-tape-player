@@ -42,7 +42,7 @@ struct NewPersonalRoomSheet: View {
                     .navigationTitle("New room")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                        ToolbarItem(placement: .bottomBar) { Button("Cancel") { dismiss() } }
                     }
                 }
             }
@@ -166,7 +166,7 @@ struct PersonalRoomEditor: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isNew {
-                ToolbarItem(placement: .confirmationAction) { Button("Use this room") { save(); onDone?() } }
+                ToolbarItem(placement: .bottomBar) { Button("Use this room") { save(); onDone?() } }
             }
         }
         .onAppear {

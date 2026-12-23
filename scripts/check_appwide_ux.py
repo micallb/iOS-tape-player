@@ -41,10 +41,12 @@ check("if s.nowPlayingInDrawer {\n                        Picker(\"Now playing b
       "The now playing size should show whether or not the bar is in the drawer")
 
 # Every preference Settings had is still on one of its pages, bound to the same setting.
-for key in ["layoutMode", "foldToPlay", "unfoldToPause", "crateControls", "crateStyle", "playerStyle",
+# Crate buttons when closed and Tape EQ were retired on MB's review (always down the
+# side; an EQ you couldn't hear on metal tapes).
+for key in ["layoutMode", "foldToPlay", "unfoldToPause", "crateStyle", "playerStyle",
             "keysInDrawer", "nowPlayingInDrawer", "nowPlayingRibbon", "scrubNowPlaying", "versions",
             "autoReverse", "volume", "mechanicalSounds", "soundsFollowPlayer", "haptics", "motionLighting",
-            "keepAwake", "pocketMode", "hiss", "wowFlutter", "tapeEQ", "matchRoomAppearance"]:
+            "keepAwake", "pocketMode", "hiss", "wowFlutter", "matchRoomAppearance"]:
     check(f"$s.{key}" in settings_view, f"Settings lost the control for {key}")
 for route in ["PlayerPicker(onPick:", "RoomPicker()", "SoundEffectsSettings()", "MusicAccessSection()",
               "BackupSection()", "TipJarSection()", "StudioSettingsView()", "AppIconPicker()",
@@ -158,6 +160,45 @@ check("geo.size.height - controls - 32" in read("App/Sources/Views/Editor/CoverC
 check("geo.size.height * 0.72" in workbench, "The 3D case isn't given an upright box in the canvas")
 check('"sports84": PlayerMechanics(door: [0.024, 0.35, 0.885, 0.528], hinge: .right' in read("App/Sources/Model/PlayerMechanics.swift"),
       "The P-140 Sports door hangs from the wrong side")
+
+# MB's screen-recording review (1.29.92): controls in reach at the bottom and right, one
+# scrolling list in the editor, fitted previews, one Play on the tape card, defaults.
+sources = []
+for dirpath, _, files in os.walk(os.path.join(ROOT, "App", "Sources")):
+    for name in files:
+        if name.endswith(".swift"):
+            sources.append((name, open(os.path.join(dirpath, name), encoding="utf-8").read()))
+for name, text in sources:
+    for top in ["placement: .cancellationAction", "placement: .confirmationAction", "placement: .primaryAction",
+                "placement: .topBarTrailing", "placement: .topBarLeading"]:
+        check(top not in text, f"{name} still puts a button in the top bar ({top})")
+editor_shell = read("App/Sources/Views/Editor/TapeEditor.swift")
+check(".toolbar(.hidden, for: .navigationBar)" in editor_shell and ".interactiveDismissDisabled()" in editor_shell,
+      "The tape editor can still be dragged shut or keeps a bar along the top")
+check("safeAreaInset(edge: .bottom, spacing: 0) { bottomBar(" in editor_shell and "workbenchBar" not in editor_shell,
+      "The editor's Cancel and Done aren't pinned at the bottom")
+catalog = read("App/Sources/Views/Catalog/CatalogView.swift")
+check(".fullScreenCover(item: $editing)" in catalog and ".fullScreenCover(isPresented: $showNew)" in catalog,
+      "Editing or making a tape still opens as a drawer")
+check('"Load & play"' not in catalog.split("struct TapeDetails")[1].split("// MARK: - Rack")[0]
+      and 'Label("Liner notes", systemImage: "doc.richtext")' in catalog,
+      "The tape card still offers Load & play beside Load, or its liner notes button has no words")
+check("SideColumn(geo.safeAreaInsets)" in catalog and "crateControls" not in catalog,
+      "The crate buttons aren't always down the side")
+check("ScrollView" not in workbench, "A canvas view scrolls inside the editor's own scrolling")
+check("case .contents: [.inside, .cassette]" in workbench and "JCardInsidePrint(tape: tape)" in workbench,
+      "Contents' Songs isn't the fitted inside panel")
+check("geo.size.width / 1016" in workbench, "The J-card back isn't fitted whole with its spine and front")
+settings_model = read("App/Sources/Model/AppSettings.swift")
+for default in ["var foldToPlay = false", "var autoReverse: AutoReverseMode = .once", "var hiss: Double = 0.25",
+                "var wowFlutter: Double = 0.05", "var soundsFollowPlayer = true"]:
+    check(default in settings_model, f"The default {default} is missing")
+check("enum CrateControls" not in settings_model, "The crate buttons setting is still there")
+check('PercentSlider(title: "Level", value: $s.mechanicalSounds) {' in sv, "The Level slider doesn't play a preview")
+check("labelMaker" not in read("App/Sources/Views/Support/Lettering.swift"), "A label maker lettering is still drawn")
+check("Use the room's type and colours" in sv, "The room appearance toggle doesn't say what it does")
+check("controlRail" in read("App/Sources/Views/Deck/PhotoFace.swift"), "The player's buttons aren't in the side rail")
+check('placement: .bottomBar' in sv, "Settings' Done isn't at the bottom")
 
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")
