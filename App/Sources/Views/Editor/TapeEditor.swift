@@ -711,7 +711,8 @@ struct TapeEditor: View {
     }
 
     func trackSection(_ side: Side) -> some View {
-        Section("Side \(side.letter)") {
+        let total = draft.tracks(side).reduce(0) { $0 + $1.duration }
+        return Section {
             let tracks = draft.tracks(side)
             if tracks.isEmpty {
                 Text("Blank").foregroundStyle(.secondary)
@@ -728,12 +729,26 @@ struct TapeEditor: View {
                 }
             }
             .onDelete { idx in
-                if side == .a { draft.sideA.remove(atOffsets: idx) } else { draft.sideB.remove(atOffsets: idx) }
-                fitLength()
+                step(idx.count == 1 ? "Delete a song" : "Delete songs") {
+                    if side == .a { draft.sideA.remove(atOffsets: idx) } else { draft.sideB.remove(atOffsets: idx) }
+                    fitLength()
+                }
             }
             .onMove { from, to in
-                if side == .a { draft.sideA.move(fromOffsets: from, toOffset: to) } else { draft.sideB.move(fromOffsets: from, toOffset: to) }
+                step("Move a song") {
+                    if side == .a { draft.sideA.move(fromOffsets: from, toOffset: to) } else { draft.sideB.move(fromOffsets: from, toOffset: to) }
+                }
             }
+        } header: {
+            // The side's real running time against the room the tape gives it.
+            HStack {
+                Text("Side \(side.letter)")
+                Spacer()
+                Text("\(total.mmss) of \(draft.sideLength.mmss)")
+                    .monospacedDigit()
+                    .foregroundStyle(total > draft.sideLength + 0.5 ? ChromeRole.warning.color(nil) : Color.secondary)
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 

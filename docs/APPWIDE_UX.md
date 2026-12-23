@@ -96,7 +96,7 @@ workspace), `TapeWorkbench.swift` (canvas), `EditorHistory.swift` (named steps),
 | Cassette | Whole, Label, Window; side A or B | Title and artist; label: same label both sides, side, label, lettering, readability, then under "Paper, colours and side words": paper, lettering colour, palettes, backing, side name and line, copy between sides; shell swatches, finish, condition, then under "Hubs, tape, window and screws": hubs, tape, window frame, screws, formulation name |
 | Case | Case, Front, Spine | Cover (designs, photo, crop, remove); case plastic, tint, tray, tray colour, spine text and colour |
 | J-card | Front, Inside, Back | J-card design, accent, printed card, inside layout, dedication, liner notes; back panel layout, recorded, year, imprint, catalogue number |
-| Contents | Songs, Cassette | Title and artist; length, side split, balance, original release and ChatGPT, each side's songs (delete, reorder); deck sounds |
+| Contents | Songs, Cassette | Title and artist; length, side split, balance, original release and ChatGPT, each side's songs with its running time against the side's room (delete and reorder, each one undo step); deck sounds |
 | Designs (sheet) | | Each saved look drawn live on this tape; Use, save this look, copy another tape's, update, default, rename, delete |
 
 - The canvas shows the object at about four fifths of its space and changes only when you
