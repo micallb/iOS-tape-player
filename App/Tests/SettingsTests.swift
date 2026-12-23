@@ -89,13 +89,27 @@ final class SettingsTests: XCTestCase {
     }
 }
 
-/// The expanded bar's height follows the space it has, within what its layout needs.
+/// The expanded bar keeps the full height its art, waveform and times need.
 final class NowPlayingHeightTests: XCTestCase {
-    func testExpandedHeightFollowsTheSpace() {
+    func testExpandedHeightHoldsTheTimes() {
         XCTAssertEqual(FaceMetrics.stripHeight(expanded: true), 150)
-        XCTAssertEqual(FaceMetrics.stripHeight(expanded: true, within: 2000), 150)
-        XCTAssertEqual(FaceMetrics.stripHeight(expanded: true, within: 300), 120)
-        XCTAssertEqual(FaceMetrics.stripHeight(expanded: true, within: 600), 132, accuracy: 0.5)
-        XCTAssertEqual(FaceMetrics.stripHeight(expanded: false, within: 600), FaceMetrics.strip)
+        XCTAssertEqual(FaceMetrics.stripHeight(expanded: false), FaceMetrics.strip)
+    }
+}
+
+/// Analog Studio and Midnight Hi-Fi are no longer offered.
+final class RetiredRoomTests: XCTestCase {
+    func testRetiredRoomsAreNotOffered() {
+        XCTAssertFalse(SpindleEnvironment.curated.contains(.analogStudio))
+        XCTAssertFalse(SpindleEnvironment.curated.contains(.midnightHiFi))
+    }
+
+    func testAStoredRetiredRoomReadsAsTheStandardRoom() {
+        let suite = "SpindleTests.retired.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        defer { d.removePersistentDomain(forName: suite) }
+        d.set("analogStudio", forKey: "environment")
+        XCTAssertEqual(AppSettings(defaults: d).environment, .standard)
+        XCTAssertEqual(SpindleEnvironment.standard, .listeningRoom)
     }
 }

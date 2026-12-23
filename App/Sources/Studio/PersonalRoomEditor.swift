@@ -144,7 +144,7 @@ struct PersonalRoomEditor: View {
                         ForEach(PersonalRoom.Tone.allCases) { Text($0.name).tag($0) }
                     }
                     Picker("Light like", selection: binding.lightFromRaw) {
-                        ForEach(SpindleEnvironment.curated) { e in Text(e.name).tag(e.rawValue) }
+                        ForEach(lightChoices(current: binding.wrappedValue.lightFromRaw)) { e in Text(e.name).tag(e.rawValue) }
                     }
                 } header: {
                     Text("Words and light")
@@ -183,6 +183,14 @@ struct PersonalRoomEditor: View {
         } message: {
             Text("Spindle's copy of the picture is removed. The photo in Photos or Files isn't touched.")
         }
+    }
+
+    /// The rooms a personal room can borrow its light from: the ones offered, plus a
+    /// retired one this room already borrows from, so its choice still shows.
+    private func lightChoices(current: String) -> [SpindleEnvironment] {
+        var list = SpindleEnvironment.curated
+        if let e = SpindleEnvironment(rawValue: current), SpindleEnvironment.retired.contains(e) { list.append(e) }
+        return list
     }
 
     private var roomBinding: Binding<PersonalRoom>? {

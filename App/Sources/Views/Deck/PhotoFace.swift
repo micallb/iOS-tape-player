@@ -214,7 +214,7 @@ struct PhotoFace: View {
             let keysDrawer = settings.keysInDrawer
             let stripDrawer = settings.nowPlayingInDrawer
             let expanded = settings.nowPlayingRibbon == .expanded
-            let ribbonH = FaceMetrics.stripHeight(expanded: expanded, within: inner.height)
+            let ribbonH = FaceMetrics.stripHeight(expanded: expanded)
             let plan = FacePlan.best(for: assets, portable: canLieDown, in: inner,
                                      keysInDrawer: keysDrawer, stripInDrawer: stripDrawer, ribbon: ribbonH)
             // The right-hand drawer holds the keys; the now playing bar joins them there
@@ -355,11 +355,9 @@ enum FaceMetrics {
     static let strip: CGFloat = 58
     /// The now playing bar: compact, or expanded with the album art, the song, its
     /// waveform to drag through and its times.
-    /// The now playing bar's height: compact, or expanded at up to 150 points where the
-    /// space allows, never under the 120 its stacked layout needs (art, waveform, times).
-    static func stripHeight(expanded: Bool, within available: CGFloat = .infinity) -> CGFloat {
-        expanded ? min(150, max(120, available * 0.22)) : strip
-    }
+    /// The now playing bar's height: compact, or expanded at the full 150 points its
+    /// art, song, waveform and times need (a shorter bar pushed the times out of it).
+    static func stripHeight(expanded: Bool) -> CGFloat { expanded ? 150 : strip }
     static let keyRow: CGFloat = 88
     static let column: CGFloat = 70
     /// The margin the opened Duo's layout leaves round the player.

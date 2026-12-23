@@ -175,7 +175,9 @@ final class AppSettings {
         // or a backup from before rooms), or a name this version doesn't know: the
         // standard room, exactly as before, so nobody's room changes under them.
         if let stored = d.string(forKey: "environment") {
-            environment = SpindleEnvironment(rawValue: stored) ?? .standard
+            let room = SpindleEnvironment(rawValue: stored) ?? .standard
+            // A room that's no longer offered reads as the standard room.
+            environment = SpindleEnvironment.retired.contains(room) ? .standard : room
         } else if AppSettings.isFirstLaunch(d) {
             environment = .firstLaunch
             d.set(environment.rawValue, forKey: "environment")

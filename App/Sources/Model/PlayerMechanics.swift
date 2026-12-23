@@ -92,8 +92,9 @@ struct PlayerMechanics {
                                  keys: [.stop, .rewind, .play, .fastForward, nil], depth: 0.24),
         "gold83": PlayerMechanics(door: [0.055, 0.233, 0.897, 0.345], hinge: .bottom, angle: 65, carry: .transport,
                                   keys: [.stop, .rewind, .play, .fastForward], depth: 0.40),
-        // The latch is on the right, so the sealed lid hangs from its left edge.
-        "sports84": PlayerMechanics(door: [0.024, 0.35, 0.885, 0.528], hinge: .left, angle: 65, carry: .transport,
+        // The hinge knuckle is on the right edge of the body (MB, 1.29.91: it opened
+        // from the wrong side), so the sealed lid swings open from the left.
+        "sports84": PlayerMechanics(door: [0.024, 0.35, 0.885, 0.528], hinge: .right, angle: 65, carry: .transport,
                                     keys: [.stop, .rewind, .play, .fastForward]),
         // Lift-up lid from the top; the keys are the ones printed along the bottom edge
         // (REW PLAY FF STOP, with PAUSE where the record key would be).

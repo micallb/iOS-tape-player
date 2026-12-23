@@ -25,6 +25,7 @@ extension TapeEditor {
                         Text(Studio.shared.allows(.jcards) ? f.name : "\(f.name) · Studio").tag(JCardStyle?.some(f))
                     }
                 }
+                studioNote("The J-card's accent, card, inside, dedication and liner notes")
                 Group {
                     colourRow("J-card accent", \.jcardAccent, default: Color(hex: 0xC8452B))
                     Picker("Printed card", selection: choice(\.jcardFormat, default: JCardFormat.standard)) {
@@ -42,9 +43,10 @@ extension TapeEditor {
                               axis: .vertical)
                         .lineLimit(3...10)
                 }
-                .disabled(!lookAllowed)
+                .studioOnly(!lookAllowed)
             }
             Section {
+                studioNote("The back panel's layout and details")
                 Group {
                     Picker("Layout", selection: choice(\.backLayout, default: BackPanelLayout.songs)) {
                         ForEach(BackPanelLayout.allCases) { Text($0.name).tag($0) }
@@ -57,7 +59,7 @@ extension TapeEditor {
                     TextField("Catalogue number", text: text(\.catalogNumber))
                         .textInputAutocapitalization(.characters)
                 }
-                .disabled(!lookAllowed)
+                .studioOnly(!lookAllowed)
             } header: {
                 Text("Back panel")
             } footer: {
@@ -66,6 +68,7 @@ extension TapeEditor {
         }
         if workspace == .tapeCase {
             Section("Case and spine") {
+                studioNote("The case, its tray and the spine")
                 Group {
                     Picker("Case", selection: choice(\.casePlastic, default: CasePlastic.clear)) {
                         ForEach(CasePlastic.allCases) { Text($0.name).tag($0) }
@@ -84,7 +87,7 @@ extension TapeEditor {
                     TextField("Spine text (the title if empty)", text: text(\.spineText))
                     colourRow("Spine colour", \.spineColor, default: Color(hex: 0xF4F1EA))
                 }
-                .disabled(!lookAllowed)
+                .studioOnly(!lookAllowed)
             }
         }
     }

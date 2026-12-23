@@ -27,7 +27,7 @@ struct PersonalRoom: Codable, Identifiable, Equatable {
     var framing: [String: PlateFraming] = [:]
     var tone: Tone = .dark
     /// Whose light and default crate wood it borrows (one of the curated rooms).
-    var lightFromRaw: String = SpindleEnvironment.analogStudio.rawValue
+    var lightFromRaw: String = SpindleEnvironment.listeningRoom.rawValue
     /// The average colour under the table, shown while the picture loads.
     var baseRed: Double = 0.2
     var baseGreen: Double = 0.16

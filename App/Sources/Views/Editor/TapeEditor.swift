@@ -639,6 +639,34 @@ struct TapeEditor: View {
     }
 
     /// A row that offers Studio for a locked group.
+    /// Said where Studio's options are, while Studio isn't unlocked: what needs it and how
+    /// to get it, so greyed-out controls never look broken. Tapping it opens Studio.
+    @ViewBuilder func studioNote(_ what: String) -> some View {
+        if !lookAllowed {
+            Button {
+                Studio.shared.gate(.tapeDetails) {}
+            } label: {
+                HStack(alignment: .top, spacing: ChromeSpace.m) {
+                    StudioMark()
+                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(what) need Spindle Studio").foregroundStyle(.primary)
+                        Text("A one-time purchase. Tap here, or any greyed-out option, to see what it adds.")
+                            .font(ChromeType.secondary)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .frame(minHeight: ChromeMetrics.row)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Opens Spindle Studio")
+        }
+    }
+
     func lockedRow(_ title: String) -> some View {
         Button {
             Studio.shared.gate(.tapeDetails) {}

@@ -23,9 +23,15 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
     case personal
 
     /// Any stored value this version doesn't know, an install from before a room was ever
-    /// saved (a backup or settings with no room), and the fallback for a Studio room
-    /// that isn't unlocked. Deliberately unchanged, so nobody's room moves under them.
-    static let standard: SpindleEnvironment = .analogStudio
+    /// saved (a backup or settings with no room), a retired room, and the fallback for a
+    /// Studio room that isn't unlocked. The Listening Room since Analog Studio was retired.
+    static let standard: SpindleEnvironment = .listeningRoom
+
+    /// Rooms no longer offered (MB, 1.29.91: "Get rid of analog studio and midnight hi-fi
+    /// as options"). Their cases stay so stored names still read, and a personal room
+    /// that borrows their light keeps it; a listener who had one chosen is shown the
+    /// standard room instead.
+    static let retired: Set<SpindleEnvironment> = [.analogStudio, .midnightHiFi]
 
     /// A brand-new install only (AppSettings tells a first launch from an old install):
     /// the signature room.
@@ -39,7 +45,7 @@ enum SpindleEnvironment: String, CaseIterable, Identifiable {
     /// The rooms that come with Spindle, in the order Settings lists them (a personal room
     /// is listed with the listener's own).
     static let curated: [SpindleEnvironment] = [.listeningRoom, .listeningRoomAfterHours,
-                                                .analogStudio, .midnightHiFi, .sundayAfternoon, .tokyoTapeWorkshop,
+                                                .sundayAfternoon, .tokyoTapeWorkshop,
                                                 .bedroom96, .japaneseElectronics, .recordShop]
 
     var name: String {

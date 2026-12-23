@@ -167,6 +167,21 @@ struct StudioMark: View {
 }
 
 extension View {
+    /// Studio's options while Studio isn't unlocked: greyed out, and a tap on one opens
+    /// the Studio sheet to say what it is and how to get it (MB, 1.29.91: a greyed-out
+    /// control with no reason looked like a glitch). Unlocked, nothing changes.
+    func studioOnly(_ locked: Bool, item: StudioItem = .tapeDetails) -> some View {
+        disabled(locked)
+            .overlay {
+                if locked {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { Studio.shared.gate(item) {} }
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+
     /// The Studio mark in a corner, shown only while the item is locked.
     func studioLocked(_ item: StudioItem?, alignment: Alignment = .topTrailing, compact: Bool = true) -> some View {
         modifier(StudioLockedMark(item: item, alignment: alignment, compact: compact))

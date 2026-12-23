@@ -50,7 +50,14 @@ check(re.search(r"case \.listeningRoom, \.listeningRoomAfterHours: \.listeningRo
 
 # Defaults: only a brand-new install opens in the signature room; old installs, unknown
 # names and the Studio fallback keep the standard room.
-check("static let standard: SpindleEnvironment = .analogStudio" in env, "SpindleEnvironment.standard changed (old installs' fallback)")
+# MB retired Analog Studio and Midnight Hi-Fi (1.29.91): the standard room is now the
+# Listening Room, and a stored retired room reads as it.
+check("static let standard: SpindleEnvironment = .listeningRoom" in env, "SpindleEnvironment.standard isn't The Listening Room")
+check("static let retired: Set<SpindleEnvironment> = [.analogStudio, .midnightHiFi]" in env, "The retired rooms aren't listed")
+curated_block = re.search(r"static let curated: \[SpindleEnvironment\] = \[(.*?)\]", env, re.S)
+check(curated_block is not None and ".analogStudio" not in curated_block.group(1) and ".midnightHiFi" not in curated_block.group(1),
+      "A retired room is still offered")
+check("SpindleEnvironment.retired.contains(room) ? .standard : room" in settings, "A stored retired room still shows")
 check("static let firstLaunch: SpindleEnvironment = .listeningRoom" in env, "New installs don't default to The Listening Room")
 check("environment = .firstLaunch" in settings and "isFirstLaunch(d)" in settings and 'd.object(forKey: "cleanByDefault") == nil' in settings,
       "AppSettings doesn't tell a first launch from an old install")

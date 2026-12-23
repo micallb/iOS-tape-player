@@ -6,6 +6,8 @@ struct SettingsView: View {
     @Environment(DeckController.self) var deck
     @Environment(MotionLight.self) var light
     @State private var search = ""
+    @State private var showingRooms = false
+    @State private var showingPlayers = false
 
     // Settings as a control center: the room and the player as pictures at the top, then
     // six pages by intention, each one tap away. Every preference that was here is on
@@ -15,9 +17,12 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    // Two buttons, not two links: a Form row holding two links opens one of
+                    // them for either tap, which sent a tap on the room through the player
+                    // first (MB, 1.29.91). Each button opens its own page.
                     HStack(spacing: ChromeSpace.m) {
-                        NavigationLink {
-                            RoomPicker()
+                        Button {
+                            showingRooms = true
                         } label: {
                             SettingsTile(kind: "Your room", value: settings.activeEnvironment.name) {
                                 if let img = RoomThumb.image(settings.activeEnvironment) {
@@ -27,8 +32,8 @@ struct SettingsView: View {
                                 }
                             }
                         }
-                        NavigationLink {
-                            PlayerPicker(onPick: { dismiss() })
+                        Button {
+                            showingPlayers = true
                         } label: {
                             SettingsTile(kind: "Your player", value: "\(settings.player.name) · \(String(settings.player.year))") {
                                 ZStack {
@@ -68,6 +73,8 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(isPresented: $showingRooms) { RoomPicker() }
+            .navigationDestination(isPresented: $showingPlayers) { PlayerPicker(onPick: { dismiss() }) }
             // Optional: find a page by what it holds, old names included.
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search settings")
             .toolbar {

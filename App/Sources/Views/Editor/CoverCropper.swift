@@ -19,7 +19,10 @@ struct CoverCropper: View {
     var body: some View {
         NavigationStack {
             GeometryReader { geo in
-                let side = max(120, min(geo.size.width, geo.size.height) - 32)
+                // The square leaves room under it for the zoom row and the hint, so they
+                // are never cut off by the sheet (MB, 1.29.91, on the open Duo).
+                let controls: CGFloat = ChromeMetrics.hit + 72
+                let side = max(120, min(geo.size.width - 32, geo.size.height - controls - 32))
                 VStack(spacing: 16) {
                     Spacer(minLength: 0)
                     cropFrame(side: side)

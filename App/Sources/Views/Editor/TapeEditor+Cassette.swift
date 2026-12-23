@@ -30,6 +30,7 @@ extension TapeEditor {
                     ForEach(InkStyle.allCases) { Text($0.name).tag($0) }
                 }
                 if lookAllowed { readabilityRow }
+                studioNote("Paper, colours, side words and side B's own label")
                 // The essentials stay in view; the finer dressing is one tap away.
                 DisclosureGroup("Paper, colours and side words", isExpanded: $labelMore) {
                     Group {
@@ -51,7 +52,7 @@ extension TapeEditor {
                         }
                     }
                     // Free: the finer controls show what Studio adds, without changing anything.
-                    .disabled(!lookAllowed)
+                    .studioOnly(!lookAllowed)
                 }
             }
         } header: {
@@ -197,6 +198,7 @@ extension TapeEditor {
                     }
                     .padding(.vertical, ChromeSpace.xs)
                 }
+                studioNote("Finish, condition, hubs, tape, window and screws")
                 Group {
                     Picker("Finish", selection: Binding(get: { draft.shellFinish }, set: { draft.studioLook.finish = $0 })) {
                         Text("As made").tag(ShellFinish?.none)
@@ -207,7 +209,7 @@ extension TapeEditor {
                         ForEach(TapeCondition.allCases) { Text($0.name).tag($0) }
                     }
                 }
-                .disabled(!lookAllowed)
+                .studioOnly(!lookAllowed)
                 DisclosureGroup("Hubs, tape, window and screws", isExpanded: $shellMore) {
                     Group {
                         hubsRow
@@ -222,7 +224,7 @@ extension TapeEditor {
                         TextField("Formulation name (TYPE IV if empty)", text: text(\.typeName))
                             .textInputAutocapitalization(.characters)
                     }
-                    .disabled(!lookAllowed)
+                    .studioOnly(!lookAllowed)
                 }
                 LabeledContent("Formulation", value: "Type IV · Metal")
             }

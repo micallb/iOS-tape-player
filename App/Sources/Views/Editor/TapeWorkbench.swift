@@ -247,8 +247,17 @@ struct TapeCanvas: View {
             }
             .accessibilityLabel("The spine")
         case .caseTray:
-            TapeObjectViewer(tape: tape, bare: true)
-                .clipShape(RoundedRectangle(cornerRadius: ChromeMetrics.groupRadius, style: .continuous))
+            // The 3D case frames itself across the view's width, so a wide, short canvas
+            // cut its top and bottom off (MB, 1.29.91). Give it an upright box, centred,
+            // as tall as the canvas: the whole case shows, whatever the canvas's shape.
+            GeometryReader { geo in
+                let w = min(geo.size.width, geo.size.height * 0.72)
+                TapeObjectViewer(tape: tape, bare: true)
+                    .frame(width: w, height: geo.size.height)
+                    .clipShape(RoundedRectangle(cornerRadius: ChromeMetrics.groupRadius, style: .continuous))
+                    .frame(width: geo.size.width, height: geo.size.height)
+            }
+            .accessibilityLabel("The case")
         }
     }
 

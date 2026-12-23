@@ -10,12 +10,13 @@ extension TapeEditor {
     @ViewBuilder var soundGroup: some View {
         Section {
             if isOpen(.sound) {
+                studioNote("Deck sounds for this tape")
                 Picker("Deck sounds", selection: Binding(get: { draft.look?.sounds }, set: { draft.studioLook.sounds = $0 })) {
                     Text("Default").tag(SoundCharacter?.none)
                     ForEach(SoundCharacter.allCases) { Text($0.name).tag(SoundCharacter?.some($0)) }
                 }
                 .pickerStyle(.segmented)
-                .disabled(!lookAllowed)
+                .studioOnly(!lookAllowed)
             }
         } header: {
             header(.sound, reset: lookAllowed ? resetSoundStep : nil)

@@ -132,7 +132,8 @@ for rel in ["App/Sources/Views/BackupViews.swift", "App/Sources/Studio/StudioExp
             "App/Sources/Studio/StudioUpsell.swift", "App/Sources/Views/Catalog/ImagineView.swift"]:
     check("StatusRow(state:" in read(rel), f"{rel} doesn't report its state in place")
 check("guard recording[ep.id] == nil, recorded(ep) == nil" in pods, "An episode can be recorded twice")
-check("within: inner.height" in read("App/Sources/Views/Deck/PhotoFace.swift"), "The expanded bar ignores the space it has")
+check("static func stripHeight(expanded: Bool) -> CGFloat { expanded ? 150 : strip }" in read("App/Sources/Views/Deck/PhotoFace.swift"),
+      "The expanded bar is shorter than its times need")
 
 # The inspector, one module per workspace; essentials first, the rest one tap away.
 for name, marker in [("TapeEditor+Cassette", "var labelGroup"), ("TapeEditor+Cassette", "var shellGroup"),
@@ -143,6 +144,20 @@ check('DisclosureGroup("Paper, colours and side words"' in editor and 'Disclosur
       "The label and shell no longer keep their finer controls one tap away")
 for named in ["Palette", "Readable lettering", "Soft backing", "Copy side B's label"]:
     check(f'step("{named}' in editor, f"{named} isn't one named undo step")
+
+# MB's 1.29.91 feedback: Studio options say so, the room tile opens rooms, the crop
+# controls fit, the 3D case fits its canvas, the P-140 door swings from the right.
+check("disabled(!lookAllowed)" not in editor and editor.count("studioOnly(!lookAllowed)") >= 6,
+      "A Studio option in the designer is greyed out without saying why")
+check(editor.count('studioNote("') >= 6, "A Studio section in the designer doesn't say it needs Studio")
+sv = read("App/Sources/Views/SettingsView.swift")
+check("navigationDestination(isPresented: $showingRooms) { RoomPicker() }" in sv and "showingRooms = true" in sv,
+      "The room tile in Settings can still open the player")
+check("geo.size.height - controls - 32" in read("App/Sources/Views/Editor/CoverCropper.swift"),
+      "The crop square doesn't leave room for its zoom row")
+check("geo.size.height * 0.72" in workbench, "The 3D case isn't given an upright box in the canvas")
+check('"sports84": PlayerMechanics(door: [0.024, 0.35, 0.885, 0.528], hinge: .right' in read("App/Sources/Model/PlayerMechanics.swift"),
+      "The P-140 Sports door hangs from the wrong side")
 
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")

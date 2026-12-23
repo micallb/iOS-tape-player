@@ -54,8 +54,8 @@ workflow is the first compile, and it runs the unit tests on a simulator.
   an existing install's stored Compact can't be told from a real choice and is kept. No
   stored setting is rewritten.
 - The drawer stays as the listener set it; Expanded is how the bar looks when it slides
-  out, or under the machine when the keys aren't in a drawer. Its height follows the
-  space: 150 points where there's room, never under the 120 its stacked layout needs.
+  out, or under the machine when the keys aren't in a drawer. It keeps the full 150
+  points its art, song, waveform and times need.
 - Exceptions, said in Settings: with "In the side drawer" off, the bar sits under the
   machine at its compact size to leave the machine its room, and the 3D player keeps its
   own compact bar. The radio
@@ -113,6 +113,24 @@ workspace), `TapeWorkbench.swift` (canvas), `EditorHistory.swift` (named steps),
   when something changed; fitting the length on opening doesn't count.
 - A label choice never changes the shell or case; a saved Design dresses everything at
   once, as one step. Palettes say what they set.
+
+## Fixes from MB's notes on 1.29.91
+
+- The P-140 Sports door hangs from its right edge (the hinge on the body), so it swings
+  open from the left, in 2D and 3D.
+- The expanded now playing bar keeps its full 150 points again: at 120 the times sat
+  below the bar and spilled out of it.
+- The designer's Case view gives the 3D case an upright box as tall as the canvas, so
+  the whole case shows, centred, in a wide, short canvas.
+- Crop the cover leaves room under the square for the zoom row and the hint.
+- Settings' room and player tiles are two buttons that each open their own page (two
+  links in one row opened the player for either tap).
+- Analog Studio and Midnight Hi-Fi are no longer offered. A stored choice of either, an
+  unknown room and the Studio fallback all read as The Listening Room, the new standard
+  room. A personal room that borrows their light keeps it, and still shows it.
+- In the designer, every Studio-only part says so where it is ("… need Spindle Studio, a
+  one-time purchase"), with the Studio mark, and tapping that note or any greyed-out
+  option opens the Studio sheet. Unlocked, none of it shows.
 
 ## Route table
 
