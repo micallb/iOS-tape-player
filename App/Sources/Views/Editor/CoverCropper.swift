@@ -25,12 +25,20 @@ struct CoverCropper: View {
                     cropFrame(side: side)
                         .onAppear { frameSide = side }
                         .onChange(of: side) { _, v in frameSide = v }
-                    HStack(spacing: 16) {
-                        Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary)
+                    // Zoom and Reset together, the same controls as the tape designer's canvas.
+                    HStack(spacing: ChromeSpace.m) {
+                        Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                         Slider(value: $zoom, in: 1...4)
-                        Image(systemName: "plus.magnifyingglass").foregroundStyle(.secondary)
+                            .accessibilityLabel("Zoom")
+                            .accessibilityValue("\(Int((zoom * 100).rounded())) percent")
+                        Image(systemName: "plus.magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                        IconButton(symbol: ChromeSymbol.reset, label: "Reset") {
+                            zoom = 1
+                            offset = .zero
+                        }
+                        .disabled(zoom == 1 && offset == .zero)
                     }
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, ChromeSpace.xl)
                     Text("Drag to move the photo and pinch or slide to zoom. The square is the cover.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -44,14 +52,7 @@ struct CoverCropper: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { onCancel() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Use") { onUse(cropped()) } }
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Reset") {
-                        zoom = 1
-                        offset = .zero
-                    }
-                    .disabled(zoom == 1 && offset == .zero)
-                }
+                ToolbarItem(placement: .confirmationAction) { Button("Use") { onUse(cropped()) }.fontWeight(.semibold) }
             }
         }
     }

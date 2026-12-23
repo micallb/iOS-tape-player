@@ -71,17 +71,38 @@ workspaces, Undo, Redo and Designs.
 
 ## Elsewhere
 
+- Canvas inspect: pinch to zoom (up to 3×) and drag while zoomed on the cassette, its
+  label and window, the front and the spine; Fit puts it back, and picking another view
+  starts it whole. VoiceOver zoom actions do the same. Edits never change it.
+- Case preview: a new look of the same tape keeps the case as it was being looked at
+  (it used to snap back to packed on every edit); a new tape still starts packed.
+- Record a tape: the four ways most tapes start first (Make a mixtape, Record an album or
+  playlist, Import audio files, Record a podcast), then More ways (music library,
+  imported songs, an Apple Music link). Every route is unchanged. The imported-songs
+  picker shows how many songs are chosen and their running time, and an empty state.
+- Mixtape builder: add songs and playlists as clear rows, each side's running time and the
+  tape it needs, and one "Next: label your tape" button.
+- Apple Music search: scope chips keep their look with a 44-point place to tap.
+- Podcasts: one empty state to start, "No shows found" once a search has really come
+  back empty, a readable message when a show can't be read, and one when a recording
+  fails (with Try again, as before).
+- Radio stations: the station tuned is read out as selected, rows are 44 points tall, and
+  a stream that doesn't answer says what to check.
+- Cover crop and room framing: zoom and reset side by side, as on the canvas; the zoom is
+  read out.
+- Studio sheet: Restore Purchases has a 44-point target; the real price, the gates and the
+  restore flow are as they were.
 - Tape menu, one order: play or load, put in or take out, Edit tape, Liner notes, the
   tape's extras, Export, Rewind, Delete (which asks first).
-- The table's round keys keep their 38-point look with a 44-point place to tap; the sound
-  preview key in Sound effects too.
+- The table's round keys, the sound preview key and the J-card reader's close button keep
+  their look with a 44-point place to tap.
 
 ## Known gaps
 
-- Not reworked in this pass: the record-a-tape flow, Apple Music search, mixtape builder,
-  podcasts, radio stations, cover cropper, Studio upsell, exports, journal and tip jar
-  keep their existing screens; they already use native lists and sheets.
-- The designer has no pinch-to-zoom on the canvas; Label and Window are the close views.
-  There's no "View spine" hint when a field changes a face not on show.
-- Undo is not yet split into named transactions per control.
+- Not restyled: the Imagine (ChatGPT) steps, the shared-link screen, the unclaimed package
+  picker, exports, the journal, the tip jar and backups keep their existing native sheets.
+- The canvas has no hint like "View spine" when a field changes a face not on show.
+- Undo is not yet split into named transactions per control; it groups as before.
+- There's no unit test target in the project; the checks are source checks
+  (`scripts/check_appwide_ux.py`, `scripts/check_listening_room.py`), run by the build.
 - Nothing here has been tried on a phone or simulator; the build is the first compile.

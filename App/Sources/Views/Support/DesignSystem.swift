@@ -186,3 +186,47 @@ struct SettingsTile<Picture: View>: View {
         .accessibilityLabel("\(kind): \(value)")
     }
 }
+
+// MARK: - Flow rows and states
+
+/// A choice in a flow (record a tape, a picker): its symbol, what it does, one line
+/// more. At least a row's height, the whole row tappable.
+struct FlowRow: View {
+    let symbol: String
+    let title: String
+    var subtitle: String? = nil
+
+    var body: some View {
+        HStack(spacing: ChromeSpace.m) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .regular))
+                .foregroundStyle(.chromeAccent())
+                .frame(width: 30)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.semibold))
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(minHeight: ChromeMetrics.row, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Nothing to show yet, or no results: what's there and what to do, the same everywhere.
+struct EmptyStateView: View {
+    let symbol: String
+    let title: String
+    var message: String? = nil
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: symbol)
+        } description: {
+            if let message { Text(message) }
+        }
+    }
+}

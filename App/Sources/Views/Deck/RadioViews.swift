@@ -386,11 +386,16 @@ private struct StationRow: View {
                     Spacer(minLength: 0)
                     if radio.isOn && radio.tuned?.id == station.id {
                         Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(.tint)
+                            .accessibilityHidden(true)
                     }
                 }
+                .frame(minHeight: ChromeMetrics.hit)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
+            .accessibilityLabel("\(station.name), \(String(format: "%.1f", station.frequency))")
+            .accessibilityAddTraits(radio.isOn && radio.tuned?.id == station.id ? .isSelected : [])
+            .accessibilityHint("Tunes to this station")
             Stepper("Move along the dial", value: Binding(
                 get: { station.frequency },
                 set: { f in
@@ -449,7 +454,7 @@ private struct AddStreamView: View {
             let url = await RadioTuner.resolveStream(address)
             checking = false
             guard let url else {
-                error = "That doesn't look like a stream address."
+                error = "That address didn't answer as a radio stream. Check it's the stream address (often under Listen or Stream URL on the station's site), then try again."
                 return
             }
             let title = name.trimmingCharacters(in: .whitespaces)

@@ -80,6 +80,26 @@ for field in ["linkedBinding", "labelBinding", "sideField(\\.ink)", "palettes", 
               "trackSection(.a)", "trackSection(.b)", "studioLook.sounds"]:
     check(field in editor, f"The designer lost {field}")
 
+# The canvas: pinch and drag only on purpose, Fit puts it back, a new view starts whole.
+check("MagnifyGesture()" in workbench and "private func fit()" in workbench, "The canvas lost pinch to zoom or Fit")
+zoom_sets = re.findall(r"\bzoom = ([^\n]+)", workbench)
+check(all(("pinchFrom" in z) or z.strip() in ("1",) or "action.direction" in z for z in zoom_sets),
+      f"The canvas zoom is set somewhere other than a gesture or Fit: {zoom_sets}")
+check(".onChange(of: view) { _, _ in fit() }" in workbench, "Picking another view doesn't start it whole")
+check("accessibilityZoomAction" in workbench, "The canvas has no VoiceOver zoom")
+objects = read("App/Sources/Views/Catalog/TapeObjects.swift")
+check("if builtFor != tape.id {" in objects, "The case preview turns back to packed on every edit")
+
+# Flows: one way on, real totals, honest empty states.
+mix = read("App/Sources/Views/Editor/MixtapeBuilder.swift")
+check('"Next: label your tape"' in mix and "sideLengths" in mix, "The mixtape builder lost its side totals or its Next")
+flow = read("App/Sources/Views/Editor/NewTapeFlow.swift")
+for route in ["Route.mixtape", "Route.appleMusic", "importing = true", "Route.podcast", "Route.library", "Route.imported",
+              "PasteButton(payloadType: URL.self)", "Route.shared(link)", "Route.mixWith"]:
+    check(route in flow, f"Record a tape lost {route}")
+pods = read("App/Sources/Views/Catalog/PodcastViews.swift")
+check('"No shows found"' in pods and "searched == query" in pods, "Podcast search has no honest no-results state")
+
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")
 check("minWidth: ChromeMetrics.hit, minHeight: ChromeMetrics.hit" in design, "IconButton doesn't keep the 44-point hit area")

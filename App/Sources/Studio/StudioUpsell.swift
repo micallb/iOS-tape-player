@@ -169,7 +169,7 @@ struct StudioUpsellView: View {
                     }
                 }
             } label: {
-                Text("Restore Purchases").font(.subheadline)
+                Text("Restore Purchases").font(.subheadline).frame(minHeight: ChromeMetrics.hit)
             }
             .disabled(studio.busy)
             Text("A one-time, non-consumable in-app purchase. Tips in Settings are separate and don't unlock Studio.")

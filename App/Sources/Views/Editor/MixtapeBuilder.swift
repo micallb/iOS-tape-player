@@ -61,13 +61,31 @@ struct MixtapeBuilder: View {
             Section {
                 TextField("Mixtape title", text: $mix.title)
                 Button { adding = .search } label: {
-                    Label("Add songs: search Apple Music & your library", systemImage: "magnifyingglass")
+                    FlowRow(symbol: "magnifyingglass", title: "Add songs", subtitle: "Search Apple Music and your library")
                 }
+                .foregroundStyle(.primary)
                 Button { adding = .playlists } label: {
-                    Label("Add from your playlists", systemImage: "music.note.list")
+                    FlowRow(symbol: "music.note.list", title: "Add from your playlists", subtitle: "Single songs or whole playlists")
                 }
+                .foregroundStyle(.primary)
             } footer: {
                 Text(fitNote)
+            }
+            if !mix.tracks.isEmpty {
+                // Where the songs fall, with the sides balanced, and the tape they need.
+                Section {
+                    HStack(spacing: ChromeSpace.l) {
+                        sideTotal("Side A", sideLengths.a)
+                        sideTotal("Side B", sideLengths.b)
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("Tape").font(.footnote).foregroundStyle(.secondary)
+                            Text("C\(Int((Tape.standardMinutes(fitting: max(sideLengths.a, sideLengths.b)) * 2).rounded()))")
+                                .font(.body.monospacedDigit().weight(.semibold))
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
             Section {
                 if mix.tracks.isEmpty {
@@ -94,6 +112,17 @@ struct MixtapeBuilder: View {
             }
         }
         .environment(\.editMode, .constant(mix.tracks.isEmpty ? .inactive : .active))
+        // One clear way on: the label and the look, in the designer.
+        .safeAreaInset(edge: .bottom) {
+            if !mix.tracks.isEmpty {
+                Button(action: finish) {
+                    Text("Next: label your tape").font(.headline).frame(maxWidth: .infinity).frame(minHeight: ChromeMetrics.hit)
+                }
+                .buttonStyle(.borderedProminent)
+                .padding(.horizontal, ChromeSpace.l)
+                .padding(.bottom, ChromeSpace.s)
+            }
+        }
         .navigationTitle("Make a mixtape")
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -107,6 +136,20 @@ struct MixtapeBuilder: View {
                 case .playlists: MixtapePlaylists(mix: mix)
                 }
             }
+        }
+    }
+
+    /// Each side's running time with the sides balanced.
+    private var sideLengths: (a: Double, b: Double) {
+        let split = Tape.balancedSplit(mix.tracks)
+        return (mix.tracks.prefix(split).reduce(0) { $0 + $1.duration },
+                mix.tracks.dropFirst(split).reduce(0) { $0 + $1.duration })
+    }
+
+    private func sideTotal(_ name: String, _ length: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).font(.footnote).foregroundStyle(.secondary)
+            Text(length.mmss).font(.body.monospacedDigit().weight(.semibold))
         }
     }
 

@@ -78,13 +78,38 @@ struct TapeCanvas: View {
     @Binding var large: Bool
     @Environment(\.roomAppearance) private var room
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Looking closely, by choice: pinch to zoom (up to 3×) and drag to move while zoomed.
+    /// Only the listener's gestures change it; picking another view or Fit puts it back.
+    @State private var zoom: CGFloat = 1
+    @State private var pan: CGSize = .zero
+    @State private var pinchFrom: CGFloat?
+    @State private var panFrom: CGSize?
+
+    /// The flat views can be inspected; the inside and back scroll, and the case turns
+    /// with its own gestures.
+    private var inspectable: Bool { [.cassette, .label, .window, .cover, .spine].contains(view) }
+    private var inspecting: Bool { zoom > 1.001 || pan != .zero }
 
     var body: some View {
         VStack(spacing: 0) {
-            stage
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(ChromeSpace.l)
-                .animation(reduceMotion ? nil : ChromeMetrics.transition, value: view)
+            GeometryReader { geo in
+                stage
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .scaleEffect(inspectable ? zoom : 1)
+                    .offset(inspectable ? pan : .zero)
+                    .simultaneousGesture(magnify, including: inspectable ? .all : .subviews)
+                    .gesture(drag(in: geo.size), including: inspectable && zoom > 1.001 ? .all : .subviews)
+                    .clipped()
+            }
+            .padding(ChromeSpace.l)
+            .animation(reduceMotion ? nil : ChromeMetrics.transition, value: view)
+            .accessibilityZoomAction { action in
+                guard inspectable else { return }
+                zoom = action.direction == .zoomIn ? min(3, zoom + 0.5) : max(1, zoom - 0.5)
+                if zoom <= 1.001 { fit() }
+            }
+            .onChange(of: view) { _, _ in fit() }
+            .onChange(of: workspace) { _, _ in fit() }
             Divider().opacity(0.6)
             controls
                 .padding(.horizontal, ChromeSpace.m)
@@ -117,6 +142,11 @@ struct TapeCanvas: View {
                 .accessibilityLabel("Side shown")
             }
             Spacer(minLength: 0)
+            if inspectable, inspecting {
+                IconButton(symbol: ChromeSymbol.fit, label: "Fit", showsLabel: true) {
+                    withAnimation(reduceMotion ? nil : ChromeMetrics.transition) { fit() }
+                }
+            }
             if canExpand {
                 IconButton(symbol: large ? "rectangle.compress.vertical" : "rectangle.expand.vertical",
                            label: large ? "Smaller preview" : "Larger preview") {
@@ -124,6 +154,38 @@ struct TapeCanvas: View {
                 }
             }
         }
+    }
+
+    // MARK: Inspecting
+
+    private var magnify: some Gesture {
+        MagnifyGesture()
+            .onChanged { v in
+                if pinchFrom == nil { pinchFrom = zoom }
+                zoom = min(3, max(1, (pinchFrom ?? 1) * v.magnification))
+            }
+            .onEnded { _ in
+                pinchFrom = nil
+                if zoom <= 1.02 { fit() }
+            }
+    }
+
+    private func drag(in size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 6)
+            .onChanged { v in
+                if panFrom == nil { panFrom = pan }
+                let from = panFrom ?? .zero
+                // Never further than the zoomed object's own edge.
+                let maxX = size.width * (zoom - 1) / 2, maxY = size.height * (zoom - 1) / 2
+                pan = CGSize(width: min(maxX, max(-maxX, from.width + v.translation.width)),
+                             height: min(maxY, max(-maxY, from.height + v.translation.height)))
+            }
+            .onEnded { _ in panFrom = nil }
+    }
+
+    private func fit() {
+        zoom = 1
+        pan = .zero
     }
 
     // MARK: The object

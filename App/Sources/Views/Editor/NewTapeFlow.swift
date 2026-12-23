@@ -23,11 +23,36 @@ struct NewTapeFlow: View {
 
     var body: some View {
         NavigationStack(path: $path) {
+            // Grouped by what you want to make: the four ways most tapes start, then the
+            // rest. Every route is the same as before.
             List {
                 Section {
+                    NavigationLink(value: Route.mixtape) {
+                        row("square.and.pencil", "Make a mixtape", "Songs from Apple Music, your library and playlists")
+                    }
+                    NavigationLink(value: Route.appleMusic) {
+                        row("opticaldisc", "Record an album or playlist", "Search the Apple Music catalogue")
+                    }
+                    Button { importing = true } label: {
+                        row("doc.badge.plus", "Import audio files", "MP3, M4A, WAV, AIFF or FLAC from Files")
+                    }
+                    .foregroundStyle(.primary)
+                    NavigationLink(value: Route.podcast) {
+                        row("dot.radiowaves.up.forward", "Record a podcast", "Episodes from Apple Podcasts, a tape each")
+                    }
+                }
+                Section {
+                    NavigationLink(value: Route.library) {
+                        row("music.note.house", "From your music library", "Albums and playlists on this phone")
+                    }
+                    NavigationLink(value: Route.imported) {
+                        row("music.note.list", "Mixtape from imported songs",
+                            library.looseTracks.isEmpty ? "None yet" : "\(library.looseTracks.count) songs already in Spindle")
+                    }
+                    .disabled(library.looseTracks.isEmpty)
                     HStack {
-                        row("link", "From an Apple Music link", "Copy a link to an album, song, playlist or artist in the Music app, then paste it here")
-                        Spacer(minLength: 8)
+                        row("link", "From an Apple Music link", "Copy a link in the Music app, then paste")
+                        Spacer(minLength: ChromeSpace.s)
                         PasteButton(payloadType: URL.self) { urls in
                             guard let url = urls.first else { return }
                             Task { @MainActor in await openLink(url) }
@@ -35,31 +60,10 @@ struct NewTapeFlow: View {
                         .labelStyle(.iconOnly)
                         .buttonBorderShape(.capsule)
                     }
+                } header: {
+                    Text("More ways")
                 } footer: {
-                    Text(pasteNote ?? "Or in the Music app, tap Share on an album, song, playlist or artist and pick Spindle.")
-                }
-                Section {
-                    Button { importing = true } label: {
-                        row("doc.badge.plus", "Import audio files", "MP3, M4A, WAV, AIFF, FLAC from Files, iCloud Drive, a USB drive…")
-                    }
-                    NavigationLink(value: Route.mixtape) {
-                        row("square.and.pencil", "Make a mixtape", "Pick songs from Apple Music, your library and your playlists")
-                    }
-                    NavigationLink(value: Route.imported) {
-                        row("music.note.list", "Mixtape from imported songs", "\(library.looseTracks.count) songs already in Spindle")
-                    }
-                    .disabled(library.looseTracks.isEmpty)
-                    NavigationLink(value: Route.library) {
-                        row("music.note.house", "From your music library", "Albums and playlists synced or downloaded to this phone")
-                    }
-                    NavigationLink(value: Route.appleMusic) {
-                        row("magnifyingglass", "Search Apple Music", "Any album in the catalogue, streamed with your subscription")
-                    }
-                    NavigationLink(value: Route.podcast) {
-                        row("dot.radiowaves.up.forward", "Record a podcast", "Episodes from Apple Podcasts, each onto a tape of its own")
-                    }
-                } footer: {
-                    Text("Tip: in the Files app you can also drop songs into On My iPhone › Spindle, or use Share › Spindle. They show up under imported songs.")
+                    Text(pasteNote ?? "In the Music app you can also tap Share and pick Spindle. Songs dropped into On My iPhone › Spindle show up as imported songs.")
                 }
             }
             .navigationTitle("Record a tape")
@@ -142,14 +146,7 @@ struct NewTapeFlow: View {
     }
 
     private func row(_ icon: String, _ title: String, _ subtitle: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon).font(.title2).frame(width: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
+        FlowRow(symbol: icon, title: title, subtitle: subtitle)
     }
 
     static func makeTape(_ src: TapeDraftSource, library: TapeLibrary, look: SpindleEnvironment) -> Tape {
@@ -186,6 +183,11 @@ struct LooseTrackPicker: View {
     @Environment(TapeLibrary.self) var library
     @State var chosen: [UUID] = []
 
+    /// How long the chosen songs run, in order.
+    private var chosenLength: Double {
+        chosen.compactMap { id in library.looseTracks.first { $0.id == id }?.duration }.reduce(0, +)
+    }
+
     var body: some View {
         List {
             Section {
@@ -215,7 +217,14 @@ struct LooseTrackPicker: View {
                     for id in ids { library.removeLoose(id) }
                 }
             } footer: {
-                Text("Tap songs in the order you want them on the tape.")
+                Text(chosen.isEmpty ? "Tap songs in the order you want them on the tape."
+                                    : "\(chosen.count) song\(chosen.count == 1 ? "" : "s") chosen · \(chosenLength.mmss)")
+            }
+        }
+        .overlay {
+            if library.looseTracks.isEmpty {
+                EmptyStateView(symbol: "music.note.list", title: "No imported songs",
+                               message: "Import audio files, or drop them into On My iPhone › Spindle.")
             }
         }
         .navigationTitle("Pick songs")
@@ -563,7 +572,8 @@ private struct ScopeBar: View {
                             .padding(.horizontal, 14).padding(.vertical, 7)
                             .foregroundStyle(on ? Color(.systemBackground) : Color.primary)
                             .background(Capsule().fill(on ? Color.primary : Color.secondary.opacity(0.16)))
-                            .contentShape(Capsule())
+                            // The chip keeps its size; the place to tap reaches 44 points.
+                            .contentShape(Rectangle().inset(by: -5))
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(on ? .isSelected : [])

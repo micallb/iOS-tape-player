@@ -13,6 +13,9 @@ struct TapeObjectViewer: View {
     @State private var stage: ObjectStage.Model?
     @State private var mode: ExploreMode = .packed
     @State private var reading: Reading?
+    /// The tape the stage was built for: a new tape starts packed; a new look of the same
+    /// tape (an edit in the designer) keeps the case as it was being looked at.
+    @State private var builtFor: UUID?
     @Environment(\.tableSurface) private var surface
 
     /// Words and buttons on the table round the case.
@@ -59,8 +62,11 @@ struct TapeObjectViewer: View {
                 try? await Task.sleep(for: .milliseconds(350))
                 guard !Task.isCancelled else { return }
             }
-            reading = nil
-            mode = .packed
+            if builtFor != tape.id {
+                reading = nil
+                mode = .packed
+                builtFor = tape.id
+            }
             stage = await Objects3D.caseStage(tape, library: library)
         }
     }
@@ -128,6 +134,8 @@ struct TapeObjectViewer: View {
                             .font(.title2)
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(.white)
+                            .frame(minWidth: ChromeMetrics.hit, minHeight: ChromeMetrics.hit)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Close")
                 }

@@ -123,12 +123,16 @@ struct PersonalRoomEditor: View {
                     FramingCanvas(image: image, shape: shape, framing: framingBinding(binding))
                         .frame(maxWidth: .infinity)
                         .frame(height: 300)
-                    HStack {
-                        Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary)
+                    // The same zoom and reset as the cover crop and the designer's canvas.
+                    HStack(spacing: ChromeSpace.m) {
+                        Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                         Slider(value: zoomBinding(binding), in: 1...3)
-                        Image(systemName: "plus.magnifyingglass").foregroundStyle(.secondary)
+                            .accessibilityLabel("Zoom for the \(shape.name.lowercased()) screen")
+                        Image(systemName: "plus.magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                        IconButton(symbol: ChromeSymbol.reset, label: "Centre and fill") {
+                            binding.wrappedValue.framing[shape.rawValue] = .standard
+                        }
                     }
-                    Button("Centre and fill") { binding.wrappedValue.framing[shape.rawValue] = .standard }
                 } header: {
                     Text("Framing")
                 } footer: {
