@@ -43,28 +43,10 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    NavigationLink { listeningSpace } label: {
-                        SettingsNavRow(symbol: ChromeSymbol.listeningSpace, title: "Your listening space",
-                                       summary: "\(settings.crateStyle.name) crate · \(settings.playerStyle.name) player")
-                    }
-                    NavigationLink { display } label: {
-                        SettingsNavRow(symbol: ChromeSymbol.display, title: "Display & controls",
-                                       summary: "Now playing \(settings.nowPlayingRibbon.name.lowercased()) · \(settings.layoutMode == .auto ? "follows the fold" : settings.layoutMode.name.lowercased())")
-                    }
-                    NavigationLink { playback } label: {
-                        SettingsNavRow(symbol: ChromeSymbol.playback, title: "Playback & sound",
-                                       summary: "Volume \(Int((settings.volume * 100).rounded()))% · auto reverse \(settings.autoReverse == .off ? "off" : "on")")
-                    }
-                    NavigationLink { music } label: {
-                        SettingsNavRow(symbol: ChromeSymbol.music, title: "Music & library",
-                                       summary: "Apple Music, versions, backups")
-                    }
-                    NavigationLink { StudioSettingsView() } label: {
-                        SettingsNavRow(symbol: ChromeSymbol.studio, title: "Spindle Studio", summary: studioStatus)
-                    }
-                    NavigationLink { about } label: {
-                        SettingsNavRow(symbol: ChromeSymbol.about, title: "About & support",
-                                       summary: "Version \(version)")
+                    ForEach(SettingsRoute.allCases) { route in
+                        NavigationLink { page(route) } label: {
+                            SettingsNavRow(symbol: route.symbol, title: route.title, summary: summary(route))
+                        }
                     }
                 }
 
@@ -104,6 +86,30 @@ struct SettingsView: View {
         .onChange(of: settings.haptics) { _, _ in deck.applySettings() }
         .onChange(of: settings.pocketMode) { _, _ in deck.applySettings() }
         .onChange(of: settings.playerID) { _, _ in deck.applySettings() }
+    }
+
+    /// Each page, by its route.
+    @ViewBuilder private func page(_ route: SettingsRoute) -> some View {
+        switch route {
+        case .listeningSpace: listeningSpace
+        case .display: display
+        case .playback: playback
+        case .music: music
+        case .studio: StudioSettingsView()
+        case .about: about
+        }
+    }
+
+    /// The current value of each page in a few words, under its name.
+    private func summary(_ route: SettingsRoute) -> String {
+        switch route {
+        case .listeningSpace: "\(settings.crateStyle.name) crate · \(settings.playerStyle.name) player"
+        case .display: "Now playing \(settings.nowPlayingRibbon.name.lowercased()) · \(settings.layoutMode == .auto ? "follows the fold" : settings.layoutMode.name.lowercased())"
+        case .playback: "Volume \(Int((settings.volume * 100).rounded()))% · auto reverse \(settings.autoReverse == .off ? "off" : "on")"
+        case .music: "Apple Music, versions, backups"
+        case .studio: studioStatus
+        case .about: "Version \(version)"
+        }
     }
 
     private var version: String {

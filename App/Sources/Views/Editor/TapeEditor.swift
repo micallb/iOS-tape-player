@@ -44,6 +44,7 @@ struct TapeEditor: View {
     @AppStorage("editor.workspace") private var workspaceRaw = EditorWorkspace.cassette.rawValue
     @State private var canvasView: LookPart = .cassette
     @State private var canvasLarge = false
+    @Environment(\.dynamicTypeSize) private var dynamicType
     @State private var showingDesigns = false
     @State private var confirmDiscard = false
     /// The tape as it was when the editor opened (after its length is fitted), to tell
@@ -51,11 +52,13 @@ struct TapeEditor: View {
     @State private var opened: Tape
     @State private var openedFitted = false
     // Undo and redo, for this visit to the editor.
-    @State private var undoStack: [Tape] = []
-    @State private var redoStack: [Tape] = []
+    @State private var history = EditorHistory<Tape>()
     @State private var restoring = false
-    @State private var lastEditName: String?
-    @State private var lastEditAt = Date.distantPast
+    /// The name of the action about to change the draft (a reset, a Design, a label), so
+    /// it's one step under its own name.
+    @State private var nextEditName: String?
+    /// A face of the tape that just changed and isn't on show, offered as "View spine".
+    @State private var hiddenChange: (face: LookPart, name: String)?
     // Sides, presets, readability and the cover crop.
     @State private var relinkAsk = false
     @State private var savingPreset = false
@@ -111,7 +114,8 @@ struct TapeEditor: View {
     private func selectWorkspace(_ w: EditorWorkspace) {
         guard w != workspace else { return }
         workspaceRaw = w.rawValue
-        canvasView = w.views[0]
+        canvasView = EditorViewpoint.start(of: w)
+        hiddenChange = nil
     }
 
     /// A group's heading, with its reset.
@@ -153,11 +157,11 @@ struct TapeEditor: View {
             let side = previewSide
             guard new != draft.sideDesign(side).label else { return }
             if Studio.shared.allows(new.studioItem) {
-                applyLabel(new, side: side)
+                step("Label design") { applyLabel(new, side: side) }
             } else {
                 // A Studio label while Studio isn't unlocked: offer it, and make the choice
                 // once it is. The picker stays on the label the tape has meanwhile.
-                Task { @MainActor in Studio.shared.gate(new.studioItem) { applyLabel(new, side: side) } }
+                Task { @MainActor in Studio.shared.gate(new.studioItem) { step("Label design") { applyLabel(new, side: side) } } }
             }
         })
     }
@@ -180,14 +184,14 @@ struct TapeEditor: View {
             if linked {
                 guard let b = draft.look?.sideB else { return }
                 if b == draft.sideDesign(.a) {
-                    draft.studioLook.sideB = nil
+                    step("One label on both sides") { draft.studioLook.sideB = nil }
                 } else {
                     // Two different labels: ask which to keep rather than lose one quietly.
                     relinkAsk = true
                 }
             } else {
                 Studio.shared.gate(.tapeDetails) {
-                    draft.studioLook.sideB = draft.sideDesign(.a)
+                    step("A label for each side") { draft.studioLook.sideB = draft.sideDesign(.a) }
                     previewSide = .b
                 }
             }
@@ -239,12 +243,17 @@ struct TapeEditor: View {
                 }
             }
             .onAppear {
-                if draft.minutesPerSide < neededMinutes { fitLength() }
+                if draft.minutesPerSide < neededMinutes {
+                    // Fitting the length on opening isn't an edit you'd undo.
+                    let before = draft
+                    fitLength()
+                    if draft != before { restoring = true }
+                }
                 if !openedFitted {
                     opened = draft
                     openedFitted = true
                 }
-                if !workspace.views.contains(canvasView) { canvasView = workspace.views[0] }
+                canvasView = EditorViewpoint.view(canvasView, keptIn: workspace)
             }
             .confirmationDialog("Discard your changes to this tape?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("Discard changes", role: .destructive) { finish() }
@@ -275,23 +284,25 @@ struct TapeEditor: View {
     /// otherwise, with the workspaces, undo and redo and Designs in one bar over both.
     private var editor: some View {
         GeometryReader { geo in
-            let wide = geo.size.width >= 640 && geo.size.width > geo.size.height * 1.05
-            let canvasW = max(300, min(geo.size.width - 320, geo.size.width * 0.58))
-            let canvasH = canvasLarge ? geo.size.height * 0.64 : max(200, geo.size.height * 0.42)
+            let fit = EditorLayout.fit(geo.size, largeCanvas: canvasLarge, largeText: dynamicType.isAccessibilitySize)
+            let wide = fit.wide
             let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             layout {
                 TapeCanvas(tape: draft, workspace: workspace, view: $canvasView, side: $previewSide,
                            canExpand: !wide, large: $canvasLarge)
-                    .frame(width: wide ? canvasW : nil, height: wide ? nil : canvasH)
+                    .frame(width: wide ? fit.canvas : nil, height: wide ? nil : fit.canvas)
+                    .overlay(alignment: .top) { hiddenChangeHint }
+                    .animation(ChromeMetrics.transition, value: hiddenChange?.face)
+                    .onChange(of: canvasView) { _, v in if hiddenChange?.face == v { hiddenChange = nil } }
                 Divider()
                 form
             }
             .safeAreaInset(edge: .top, spacing: 0) { workbenchBar(compact: geo.size.width < 560) }
         }
         .onChange(of: draft) { old, new in
-            // A new sound character: hear it at once, without changing the deck's own
-            // voicing or the music (it changes no picture, so it comes first).
-            if old.look?.sounds != new.look?.sounds {
+            // A new sound character you picked: hear it at once, without changing the deck's
+            // own voicing or the music. Not for an undo or redo, only for the control itself.
+            if old.look?.sounds != new.look?.sounds, !restoring {
                 deck.fx.preview(character: deck.soundCharacter(for: new))
             }
             if restoring {
@@ -319,11 +330,13 @@ struct TapeEditor: View {
     private var withPrompts: some View {
         editor
             .confirmationDialog("Use one label on both sides?", isPresented: $relinkAsk, titleVisibility: .visible) {
-                Button("Keep side A's label") { draft.studioLook.sideB = nil }
+                Button("Keep side A's label") { step("Side A's label on both sides") { draft.studioLook.sideB = nil } }
                 Button("Keep side B's label") {
                     if let b = draft.look?.sideB {
-                        draft.studioLook.sideB = nil
-                        draft.setSideDesign(b, for: .a)
+                        step("Side B's label on both sides") {
+                            draft.studioLook.sideB = nil
+                            draft.setSideDesign(b, for: .a)
+                        }
                     }
                 }
                 Button("Cancel", role: .cancel) {}
@@ -365,10 +378,10 @@ struct TapeEditor: View {
         .pickerStyle(.segmented)
         .accessibilityLabel("Workspace")
         let tools = HStack(spacing: ChromeSpace.s) {
-            IconButton(symbol: ChromeSymbol.undo, label: "Undo", action: undo)
-                .disabled(undoStack.isEmpty)
-            IconButton(symbol: ChromeSymbol.redo, label: "Redo", action: redo)
-                .disabled(redoStack.isEmpty)
+            IconButton(symbol: ChromeSymbol.undo, label: history.undoName.map { "Undo \($0)" } ?? "Undo", action: undo)
+                .disabled(!history.canUndo)
+            IconButton(symbol: ChromeSymbol.redo, label: history.redoName.map { "Redo \($0)" } ?? "Redo", action: redo)
+                .disabled(!history.canRedo)
             IconButton(symbol: ChromeSymbol.designs, label: "Designs", showsLabel: true) { showingDesigns = true }
         }
         return Group {
@@ -421,34 +434,80 @@ struct TapeEditor: View {
 
     // MARK: Following edits, undo and redo
 
-    /// Keep the tape as it was before this change, so Undo can go back to it. One drag
-    /// of a colour, or one run of typing, is one step.
+    /// Keep the tape as it was before this change, so Undo can go back to it, as a named
+    /// step: one pick, or one run of typing or dragging in one field (see EditorHistory).
     private func remember(_ old: Tape, _ new: Tape) {
-        let name = LookPart.changed(from: old, to: new)?.1 ?? "other"
-        let now = Date()
-        if name != lastEditName || now.timeIntervalSince(lastEditAt) > 0.8 {
-            undoStack.append(old)
-            if undoStack.count > 60 { undoStack.removeFirst() }
+        let edit = nextEditName.map { TapeEdit.pick($0, $0, LookPart.changed(from: old, to: new)?.0) }
+            ?? TapeEdit.between(old, new)
+        nextEditName = nil
+        guard let edit else { return }
+        history.record(from: old, name: edit.name, field: edit.field, continuous: edit.continuous)
+        offerView(of: edit)
+    }
+
+    /// One action as one step under its own name. Nothing is recorded if it changed nothing.
+    private func step(_ name: String, _ change: () -> Void) {
+        let before = draft
+        history.endRun()
+        nextEditName = name
+        change()
+        if draft == before { nextEditName = nil }
+    }
+
+    /// When an edit changes a face of the tape this workspace has but isn't showing, offer
+    /// to show it ("View spine"). The canvas itself never moves for an edit.
+    private func offerView(of edit: TapeEdit) {
+        guard let face = EditorViewpoint.offer(for: edit, showing: canvasView, in: workspace) else {
+            if edit.face == canvasView { hiddenChange = nil }
+            return
         }
-        lastEditName = name
-        lastEditAt = now
-        redoStack.removeAll()
+        hiddenChange = (face, edit.name)
+    }
+
+    /// The hint over the canvas: what changed, and a key to look at it.
+    @ViewBuilder private var hiddenChangeHint: some View {
+        if let change = hiddenChange {
+            HStack(spacing: ChromeSpace.s) {
+                Text("\(change.name) changed")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Button("View \(workspace.name(change.face).lowercased())") { showFace(change.face) }
+                    .font(.caption.weight(.semibold))
+                    .frame(minHeight: ChromeMetrics.hit)
+                    .contentShape(Rectangle())
+                IconButton(symbol: "xmark", label: "Dismiss") { hiddenChange = nil }
+            }
+            .padding(.horizontal, ChromeSpace.m)
+            .background(.regularMaterial, in: Capsule())
+            .padding(.top, ChromeSpace.s)
+            .transition(.opacity)
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    /// Show a face because you asked to (the hint's key).
+    private func showFace(_ face: LookPart) {
+        canvasView = face
+        hiddenChange = nil
     }
 
     private func undo() {
-        guard let previous = undoStack.popLast(), previous != draft else { return }
-        redoStack.append(draft)
-        restoring = true
-        lastEditName = nil
-        draft = previous
+        guard let previous = history.undo(current: draft) else { return }
+        hiddenChange = nil
+        if previous != draft {
+            restoring = true
+            draft = previous
+        }
     }
 
     private func redo() {
-        guard let next = redoStack.popLast(), next != draft else { return }
-        undoStack.append(draft)
-        restoring = true
-        lastEditName = nil
-        draft = next
+        guard let next = history.redo(current: draft) else { return }
+        hiddenChange = nil
+        if next != draft {
+            restoring = true
+            draft = next
+        }
     }
 
     // MARK: Design presets
@@ -518,7 +577,7 @@ struct TapeEditor: View {
             if AppearancePreset.same(applied(p), draft) {
                 Text("In use").font(.caption).foregroundStyle(.secondary)
             } else {
-                Button("Use") { p.apply(to: &draft) }
+                Button("Use") { step("Design \u{201C}\(p.name)\u{201D}") { p.apply(to: &draft) } }
                     .buttonStyle(.borderless)
             }
             Menu {
@@ -597,7 +656,7 @@ struct TapeEditor: View {
                               text: sideText(\.sideNoteA, \.sideNoteB), axis: .vertical)
                         .lineLimit(1...3)
                     if !draft.sidesLinked {
-                        Button("Copy side A's label to side B") { draft.studioLook.sideB = draft.sideDesign(.a) }
+                        Button("Copy side A's label to side B") { step("Copy side A's label") { draft.studioLook.sideB = draft.sideDesign(.a) } }
                         Button("Copy side B's label to side A") {
                             if let b = draft.look?.sideB { draft.setSideDesign(b, for: .a) }
                         }
@@ -606,7 +665,7 @@ struct TapeEditor: View {
                 .disabled(!lookAllowed)
             }
         } header: {
-            header(.label, reset: lookAllowed ? resetLabel : nil)
+            header(.label, reset: lookAllowed ? { step("Reset label") { resetLabel() } } : nil)
         } footer: {
             if isOpen(.label) {
                 Text(draft.sidesLinked
@@ -772,7 +831,7 @@ struct TapeEditor: View {
                 LabeledContent("Formulation", value: "Type IV · Metal")
             }
         } header: {
-            header(.shell, reset: lookAllowed ? resetShell : nil)
+            header(.shell, reset: lookAllowed ? { step("Reset shell") { resetShell() } } : nil)
         } footer: {
             if isOpen(.shell) {
                 Text("Finishes that see through (frosted, smoked) are offered only on a shell you can see through. Condition adds a little wear to the plastic and the label's paper, never over the words.")
@@ -823,7 +882,7 @@ struct TapeEditor: View {
             Section {
                 coverRows
             } header: {
-                header(.packaging, reset: lookAllowed ? resetPackaging : nil)
+                header(.packaging, reset: lookAllowed ? { step("Reset packaging") { resetPackaging() } } : nil)
             } footer: {
                 Text("One cover for the case and the J-card's front: a Studio design drawn for this tape, or a photo of your own, cropped to the square. Pick the Album art label to show it on the cassette as well.")
             }
@@ -1002,7 +1061,7 @@ struct TapeEditor: View {
                 .disabled(!lookAllowed)
             }
         } header: {
-            header(.sound, reset: lookAllowed ? resetSound : nil)
+            header(.sound, reset: lookAllowed ? { step("Reset sound") { resetSound() } } : nil)
         } footer: {
             if isOpen(.sound) {
                 Text("How the keys and door sound while this tape is in the deck. Default is as recorded, or suits the player when Key sounds suit the player is on in Settings. You'll hear each as you choose it, and music keeps playing.")

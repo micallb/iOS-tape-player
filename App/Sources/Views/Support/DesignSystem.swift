@@ -48,6 +48,69 @@ enum ChromeSymbol {
     static let music = "music.note"
     static let studio = "recordingtape"
     static let about = "info.circle"
+    // Leaving: Close dismisses something to look at, Cancel drops a change, Done keeps it,
+    // Back goes up one page (the system's own back button).
+    static let close = "xmark"
+    static let lock = "lock.fill"
+    static let selected = "checkmark"
+    static let copy = "doc.on.doc"
+    static let open = "arrow.up.forward.app"
+    static let share = "square.and.arrow.up"
+    static let retry = "arrow.clockwise"
+    static let info = "info.circle"
+    static let error = "exclamationmark.triangle"
+    static let delete = "trash"
+}
+
+/// What a colour means, never only what it looks like: every role also has words, a
+/// symbol or a shape beside it. Room colours where a room look is on, system ones otherwise.
+enum ChromeRole {
+    case primary, secondary, disabled, readOnly, focus, selection, success, warning, destructive
+
+    func color(_ room: RoomAppearance?) -> Color {
+        switch self {
+        case .primary: room?.ink ?? .primary
+        case .secondary: room?.inkSecondary ?? .secondary
+        case .disabled: (room?.inkSecondary ?? .secondary).opacity(0.55)
+        case .readOnly: room?.inkSecondary ?? .secondary
+        case .focus, .selection: room?.olive ?? .accentColor
+        case .success: room?.sage ?? .green
+        // Amber is for real cautions (and the machines' own lamps), not for selection.
+        case .warning: room?.amber ?? .orange
+        // Red only for what destroys something, and for recording.
+        case .destructive: .red
+        }
+    }
+
+    /// The symbol that goes with the colour, so the meaning never rests on colour alone.
+    var symbol: String? {
+        switch self {
+        case .success: "checkmark.circle"
+        case .warning: "exclamationmark.triangle"
+        case .destructive: "trash"
+        case .selection: "checkmark"
+        default: nil
+        }
+    }
+}
+
+/// The type scale for software text, sized with Dynamic Type. Operational labels stay in
+/// the sans (or the system font); the serif is for a page's editorial title only.
+enum ChromeType {
+    /// A page's editorial title (28 to 34 points).
+    static let pageTitle: Font = .largeTitle
+    /// A sheet's title (24 to 28).
+    static let sheetTitle: Font = .title.weight(.semibold)
+    /// A section's heading (18 to 20).
+    static let section: Font = .title3.weight(.semibold)
+    /// A row or body text (16 to 17).
+    static let body: Font = .body
+    /// Secondary lines (13 to 14).
+    static let secondary: Font = .footnote
+    /// A control's label (14 to 16).
+    static let control: Font = .subheadline.weight(.semibold)
+    /// Times and counts: tabular, so digits don't jump.
+    static let numeric: Font = .footnote.monospacedDigit()
 }
 
 /// The accent for ordinary software actions and selections: the room's (olive on paper,
@@ -99,12 +162,87 @@ struct IconButton: View {
 }
 
 /// The standard press feedback for software controls (not the machines): a little dimmer
-/// while held.
+/// and a touch smaller while held; dimmer only with Reduce Motion.
 struct PressDim: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.6 : 1)
-            .animation(ChromeMetrics.transition, value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : ChromeMetrics.transition, value: configuration.isPressed)
+    }
+}
+
+/// A software action button in one of four kinds: the one main action (primary), others
+/// beside it (secondary), quiet ones, and one that destroys something (destructive).
+/// Busy shows progress in place and takes no second tap.
+struct ActionButton: View {
+    enum Kind { case primary, secondary, quiet, destructive }
+
+    let title: String
+    var symbol: String? = nil
+    var kind: Kind = .secondary
+    var busy = false
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Button {
+            guard !busy else { return }
+            action()
+        } label: {
+            HStack(spacing: ChromeSpace.s) {
+                if busy {
+                    ProgressView().controlSize(.small)
+                } else if let symbol {
+                    Image(systemName: symbol).accessibilityHidden(true)
+                }
+                Text(title).lineLimit(2).multilineTextAlignment(.center)
+            }
+            .font(ChromeType.control)
+            .frame(maxWidth: kind == .quiet ? nil : .infinity, minHeight: ChromeMetrics.hit)
+            .padding(.horizontal, ChromeSpace.l)
+            .foregroundStyle(foreground)
+            .background(RoundedRectangle(cornerRadius: ChromeMetrics.groupRadius, style: .continuous).fill(fill))
+            .overlay(RoundedRectangle(cornerRadius: ChromeMetrics.groupRadius, style: .continuous)
+                .strokeBorder(kind == .secondary ? Color.primary.opacity(0.18) : .clear, lineWidth: 1))
+            .opacity(enabled ? 1 : 0.45)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressDim())
+        .accessibilityLabel(busy ? "\(title), working" : title)
+    }
+
+    private var foreground: AnyShapeStyle {
+        switch kind {
+        case .primary: AnyShapeStyle(Color.white)
+        case .secondary, .quiet: AnyShapeStyle(TintShapeStyle())
+        case .destructive: AnyShapeStyle(Color.red)
+        }
+    }
+
+    private var fill: AnyShapeStyle {
+        switch kind {
+        case .primary: AnyShapeStyle(TintShapeStyle())
+        case .secondary: AnyShapeStyle(Color.primary.opacity(0.05))
+        case .quiet: AnyShapeStyle(Color.clear)
+        case .destructive: AnyShapeStyle(Color.red.opacity(0.1))
+        }
+    }
+}
+
+/// The one main action of a sheet, pinned at its bottom over the content.
+struct BottomActionBar<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: ChromeSpace.s) { content }
+            .padding(.horizontal, ChromeSpace.l)
+            .padding(.vertical, ChromeSpace.m)
+            .frame(maxWidth: .infinity)
+            .background(.bar)
+            .overlay(alignment: .top) { Divider() }
     }
 }
 
@@ -228,5 +366,165 @@ struct EmptyStateView: View {
         } description: {
             if let message { Text(message) }
         }
+    }
+}
+
+/// Where something stands, in one row: working (with real progress where known, and
+/// Cancel where it can stop), done, a note, or a problem with what to do about it.
+struct StatusRow: View {
+    enum Status: Equatable {
+        case working(String, progress: Double? = nil)
+        case done(String)
+        case info(String)
+        case problem(String, remedy: String? = nil)
+    }
+
+    let state: Status
+    var retry: (() -> Void)? = nil
+    var cancel: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: ChromeSpace.m) {
+            icon
+            VStack(alignment: .leading, spacing: ChromeSpace.xs) {
+                Text(title).font(ChromeType.body)
+                if case .problem(_, let remedy?) = state {
+                    Text(remedy).font(ChromeType.secondary).foregroundStyle(.secondary)
+                }
+                if case .working(_, let p?) = state {
+                    ProgressView(value: p).accessibilityHidden(true)
+                }
+            }
+            Spacer(minLength: 0)
+            if case .working = state, let cancel {
+                Button("Cancel", action: cancel).font(ChromeType.control).frame(minHeight: ChromeMetrics.hit)
+            }
+            if case .problem = state, let retry {
+                Button(action: retry) { Label("Try again", systemImage: ChromeSymbol.retry) }
+                    .font(ChromeType.control)
+                    .frame(minHeight: ChromeMetrics.hit)
+            }
+        }
+        .frame(minHeight: ChromeMetrics.row - 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        switch state {
+        case .working(let t, _), .done(let t), .info(let t), .problem(let t, _): t
+        }
+    }
+
+    @ViewBuilder private var icon: some View {
+        switch state {
+        case .working: ProgressView().controlSize(.small)
+        case .done: Image(systemName: ChromeRole.success.symbol ?? "checkmark").foregroundStyle(.green)
+        case .info: Image(systemName: ChromeSymbol.info).foregroundStyle(.secondary)
+        case .problem: Image(systemName: ChromeSymbol.error).foregroundStyle(.orange)
+        }
+    }
+}
+
+/// A text field whose label stays above it while you type, with a hint only when one
+/// helps, and a message when what's typed won't do.
+struct LabeledField: View {
+    let label: String
+    @Binding var text: String
+    var prompt: String? = nil
+    var hint: String? = nil
+    var problem: String? = nil
+    var multiline = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: ChromeSpace.xs) {
+            Text(label).font(ChromeType.secondary).foregroundStyle(.secondary)
+            Group {
+                if multiline {
+                    TextField(prompt ?? label, text: $text, axis: .vertical).lineLimit(3...8)
+                } else {
+                    TextField(prompt ?? label, text: $text)
+                }
+            }
+            .frame(minHeight: ChromeMetrics.hit)
+            .accessibilityLabel(label)
+            if let problem {
+                Label(problem, systemImage: ChromeSymbol.error).font(ChromeType.secondary).foregroundStyle(.orange)
+            } else if let hint {
+                Text(hint).font(ChromeType.secondary).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// A choice shown as a picture: selected with a ring and a check, locked with a lock, its
+/// name always read out (and under it where there's room).
+struct Swatch<Picture: View>: View {
+    let name: String
+    var selected = false
+    var locked = false
+    var showsName = true
+    let action: () -> Void
+    @ViewBuilder var picture: Picture
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: ChromeSpace.xs) {
+                picture
+                    .frame(minWidth: ChromeMetrics.hit, minHeight: ChromeMetrics.hit)
+                    .clipShape(RoundedRectangle(cornerRadius: ChromeMetrics.tileRadius, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: ChromeMetrics.tileRadius + 3, style: .continuous)
+                        .strokeBorder(selected ? AnyShapeStyle(TintShapeStyle()) : AnyShapeStyle(Color.clear), lineWidth: 2)
+                        .padding(-3))
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: ChromeSymbol.selected)
+                                .font(.caption2.weight(.bold))
+                                .padding(3)
+                                .background(.thinMaterial, in: Circle())
+                                .padding(2)
+                        } else if locked {
+                            Image(systemName: ChromeSymbol.lock)
+                                .font(.caption2)
+                                .padding(3)
+                                .background(.thinMaterial, in: Circle())
+                                .padding(2)
+                        }
+                    }
+                if showsName {
+                    Text(name).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressDim())
+        .accessibilityLabel(locked ? "\(name), Spindle Studio" : name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// A short note that something worked, with Undo where it means something. One at a time.
+struct Toast: View {
+    let message: String
+    var undo: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(spacing: ChromeSpace.m) {
+            Text(message).font(ChromeType.control)
+            if let undo {
+                Button("Undo", action: undo).font(ChromeType.control).frame(minHeight: ChromeMetrics.hit)
+            }
+        }
+        .padding(.horizontal, ChromeSpace.l)
+        .frame(minHeight: ChromeMetrics.hit)
+        .background(.regularMaterial, in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// The software transition, or none with Reduce Motion.
+extension View {
+    func chromeAnimation<V: Equatable>(_ value: V, reduceMotion: Bool) -> some View {
+        animation(reduceMotion ? nil : ChromeMetrics.transition, value: value)
     }
 }

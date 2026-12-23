@@ -53,6 +53,9 @@ check("#if SPINDLE_STUDIO_PHONE_TEST" in settings_view and "StudioTestingView()"
 for effect in ["settings.hiss", "settings.volume", "settings.tapeEQ", "settings.mechanicalSounds", "settings.mutedSounds",
                "settings.soundsFollowPlayer", "settings.haptics", "settings.pocketMode", "settings.playerID"]:
     check(f".onChange(of: {effect})" in settings_view, f"Settings no longer applies {effect} live")
+routes = read("App/Sources/Views/SettingsRoutes.swift")
+check("ForEach(SettingsRoute.allCases)" in settings_view, "Settings' root doesn't list its pages from the route list")
+settings_view = settings_view + routes
 for page in ["Your listening space", "Display & controls", "Playback & sound", "Music & library",
              "Spindle Studio", "About & support"]:
     check(f'"{page}"' in settings_view, f"Settings has no {page} page")
@@ -67,7 +70,9 @@ check("private var designsSheet" in editor and "Form { presetsGroup }" in editor
 check(".id(part)" not in editor and ".id(draft)" not in editor, "The designer remounts its preview on edits")
 check("func show(" not in editor and "previewPart" not in editor, "The canvas still follows edits by itself")
 assignments = re.findall(r"canvasView = ([^\n]+)", editor)
-check(all(a.strip() in ("w.views[0]", "workspace.views[0] }") for a in assignments),
+check(all(a.strip() in ("EditorViewpoint.start(of: w)", "EditorViewpoint.view(canvasView, keptIn: workspace)", "face") for a in assignments)
+      and re.search(r"private func showFace\(_ face: LookPart\) \{\n        canvasView = face", editor)
+      and editor.count("showFace(") == 2,
       f"The canvas view is changed somewhere other than an explicit pick: {assignments}")
 check('Button("Discard changes", role: .destructive)' in editor and "if draft != opened" in editor,
       "Cancel doesn't ask before discarding changes")
@@ -99,6 +104,17 @@ for route in ["Route.mixtape", "Route.appleMusic", "importing = true", "Route.po
     check(route in flow, f"Record a tape lost {route}")
 pods = read("App/Sources/Views/Catalog/PodcastViews.swift")
 check('"No shows found"' in pods and "searched == query" in pods, "Podcast search has no honest no-results state")
+
+# Undo is named steps, with no timer; actions are one step each; "View spine" hints.
+history = read("App/Sources/Views/Editor/EditorHistory.swift")
+check("timeIntervalSince" not in editor and "lastEditAt" not in editor and "0.8" not in history,
+      "Undo still groups edits by time")
+check("history.record(from: old, name: edit.name" in editor and 'history.undoName.map { "Undo \\($0)" }' in editor,
+      "Undo isn't recorded or labelled as named steps")
+for reset in ["Reset label", "Reset shell", "Reset packaging", "Reset sound", "Label design"]:
+    check(f'step("{reset}")' in editor, f"{reset} isn't one named step")
+check("hiddenChangeHint" in editor and 'Button("View \\(workspace.name(change.face).lowercased())")' in editor,
+      "No hint offers a face that changed off screen")
 
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")

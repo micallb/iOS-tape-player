@@ -127,6 +127,10 @@ targets:
     scheme:
       # Local StoreKit testing in Xcode (Studio and the tips); no effect on device builds.
       storeKitConfiguration: StoreKit/Spindle.storekit
+      # Unit tests (App/Tests): run on a simulator with xcodebuild test; the device build
+      # never builds them.
+      testTargets:
+        - SpindleTests
 
   # Share › Spindle: an album, song, playlist or artist shared from the Music app opens
   # Spindle with its link (ShareExtension/ShareViewController.swift).
@@ -157,3 +161,20 @@ targets:
             NSExtensionActivationRule:
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
               NSExtensionActivationSupportsText: true
+
+  # Unit tests for the designer's undo steps and canvas rules, Settings' pages and saved
+  # preferences, and the shared sizes (App/Tests). Hosted in the app, Debug only.
+  SpindleTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: App/Tests
+    dependencies:
+      - target: Spindle
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.micallb.spindle.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_STRICT_CONCURRENCY: minimal
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""

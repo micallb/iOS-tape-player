@@ -132,9 +132,13 @@ final class AppSettings {
     /// How tall the now playing bar is when it slides out of the side drawer.
     var nowPlayingRibbon: RibbonSize = .expanded
 
-    private let d = UserDefaults.standard
+    private let d: UserDefaults
 
-    init() { reload() }
+    /// The defaults to read and write: the app's own, or a test's.
+    init(defaults: UserDefaults = .standard) {
+        d = defaults
+        reload()
+    }
 
     /// Read the preferences from UserDefaults (at launch, and after a restore).
     func reload() {
