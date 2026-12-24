@@ -58,4 +58,20 @@ final class ImaginePromptTests: XCTestCase {
         Imagine.applyLook(["shell": "graphite"], to: &t, studio: true)
         XCTAssertEqual(t.shell, .smoke)
     }
+
+    func testAppleMusicArtworkIsLookedUpNotSent() {
+        XCTAssertTrue(Imagine.sendsArtwork(tape()), "The listener's own files keep their cover")
+        var t = tape()
+        t.sideA = [TrackRef(title: "Tidepool", artist: "Me", duration: 200, storeID: "123")]
+        XCTAssertFalse(Imagine.sendsArtwork(t))
+        var episode = tape()
+        episode.podcast = PodcastInfo(show: "Show", feedURL: "https://example.com/feed", episodeID: "1")
+        XCTAssertFalse(Imagine.sendsArtwork(episode), "A podcast's picture can come from Apple too")
+        for style in ImagineStyle.allCases {
+            let p = Imagine.chatGPTPrompt(t, insert: false, style: style, studio: false)
+            XCTAssertTrue(p.contains("search the web for the official front cover of \"Summer\" by Me"))
+            XCTAssertFalse(p.contains("attached to this message"))
+            XCTAssertTrue(Imagine.chatGPTPrompt(tape(), insert: false, style: style, studio: false).contains("attached to this message"))
+        }
+    }
 }

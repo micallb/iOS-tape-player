@@ -188,9 +188,30 @@ enum Imagine {
         """
     }
 
+    /// Whether the tape's cover goes to ChatGPT with the prompt. Apple lets Apple Music's
+    /// artwork be used only for playback and playlists, so a tape with Apple Music or library
+    /// songs, or a podcast's picture, goes without it, and the prompt has ChatGPT look the cover up instead (MB).
+    static func sendsArtwork(_ tape: Tape) -> Bool {
+        tape.source == .files && tape.podcast == nil && !tape.allTracks.contains(where: \.isLibraryItem)
+    }
+
+    /// What the prompt says about the album's artwork: attached, or to be looked up.
+    private static func artworkNote(_ tape: Tape, title: String, artist: String) -> String {
+        guard !sendsArtwork(tape) else {
+            return "The picture attached to this message (if any) is the album's artwork."
+        }
+        return """
+        THE ALBUM'S ARTWORK is not attached, so find it yourself before designing. If this tape is one \
+        album, search the web for the official front cover of "\(title)" by \(artist): the original \
+        release's cover, checked against the artist, title and year, in the best quality you can find. That \
+        picture is what "the album's artwork" means below. If this is a mix rather than one album, or you can't find the \
+        right cover or can't use it, don't stop, ask or guess at it: make the cover without it.
+        """
+    }
+
     // MARK: ChatGPT (no API key: made in the user's own ChatGPT, imported here)
 
-    /// One message to paste into ChatGPT (with the album art): it writes the details,
+    /// One message to paste into ChatGPT (with the cover, where `sendsArtwork`): it writes the details,
     /// paints the pictures, chooses the cassette's own settings and hands everything back
     /// as one zip for Spindle to open. `style` picks a design made for this tape's music
     /// (the default) or the album's original release, as before.
@@ -293,7 +314,7 @@ enum Imagine {
         - Decoration: patterns and motifs drawn from the titles or the sound (waves, stars, grids, plants, \
         geometric forms, maps), print textures the scene used (halftone, risograph grain, photocopy), and \
         original illustration or abstract imagery of your own.
-        - Artwork: the attached album art may be the cover as it is, cropped, duotoned, repeated or framed, or \
+        - Artwork: the album's artwork may be the cover as it is, cropped, duotoned, repeated or framed, or \
         left out for a design of your own. Don't repaint or distort it.
 
         STILL NEVER: logos or trademarks of any kind (no real record-label, band, manufacturer or noise-reduction \
@@ -335,7 +356,7 @@ enum Imagine {
         Spindle, this request or "imagined", never describe the pictures, no disclaimers or captions. Real people \
         and events: only well-documented facts, never invented quotes. No song lyrics anywhere.
 
-        The picture attached to this message (if any) is the album's artwork.
+        \(artworkNote(tape, title: title, artist: artist))
 
         Do all of this in one go, without asking me anything:
 
@@ -378,7 +399,7 @@ enum Imagine {
         return """
         \(dossierPrompt(tape, title: title, artist: artist, facts: facts))
 
-        The picture attached to this message (if any) is the album's artwork.
+        \(artworkNote(tape, title: title, artist: artist))
 
         Do all of this in one go, without asking me anything:
 
@@ -404,13 +425,13 @@ enum Imagine {
         logos or marks (no Dolby or similar), and no imitation of them. Where a logo would sit, set the \
         label's name in plain type as a simple typographic wordmark of your own design. Tape-type and \
         noise-reduction details, where wanted, are plain words ("Type II · High Bias", "NR On"), not marks.
-        Pictures on the card: the ONLY picture allowed anywhere is the attached artwork. Never make up any \
+        Pictures on the card: the ONLY picture allowed anywhere is the album's artwork. Never make up any \
         other image: no photographs, no band or people, no instruments, studios, stages, rooms, places, \
         objects, landscapes, illustrations, patterns or textures. Everything else is type on card.
-        front.png: J-CARD FRONT, portrait 1024×1536, filling the frame. The attached album artwork as the \
+        front.png: J-CARD FRONT, portrait 1024×1536, filling the frame. The album's artwork as the \
         cover picture (don't repaint, extend or "improve" it), reduced to fit the panel inside your own \
         J-card layout, usually with a plain strip or margin carrying the artist and title in period type and \
-        the label's name as a plain wordmark. If no artwork is attached, a plain typographic cover of your own \
+        the label's name as a plain wordmark. If there is no artwork to use, a plain typographic cover of your own \
         design in the style of the period.
         inside.png: J-CARD REVERSE, landscape 1536×1024, filling the frame. The back of the whole card laid \
         flat with faint fold lines (flap, spine, panel): typeset text on plain card in one or two inks. Side A \

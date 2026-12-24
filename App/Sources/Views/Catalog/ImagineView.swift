@@ -3,7 +3,7 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 /// "Imagine the original" for one tape, made in your own ChatGPT: one button copies the
-/// album art and the prompt and opens ChatGPT; ChatGPT hands back one zip; open it with
+/// prompt (and the cover, unless it came with Apple Music songs) and opens ChatGPT; ChatGPT hands back one zip; open it with
 /// Spindle (or import it here) and the tape is dressed.
 struct ImagineView: View {
     let tape: Tape
@@ -82,7 +82,7 @@ enum ChatGPTApp {
         let facts = Imagine.knownFacts(for: tape)
         Imagine.willSend(tape, library: library)
         var items: [[String: Any]] = []
-        if let art = library.artwork(for: tape), let jpg = art.jpegData(compressionQuality: 0.9) {
+        if Imagine.sendsArtwork(tape), let art = library.artwork(for: tape), let jpg = art.jpegData(compressionQuality: 0.9) {
             items.append([UTType.jpeg.identifier: jpg])
         }
         items.append([UTType.utf8PlainText.identifier: Imagine.chatGPTPrompt(tape, insert: insert, facts: facts)])
@@ -122,7 +122,9 @@ private struct ChatGPTImagine: View {
 
     var body: some View {
         Section {
-            step(1, "Copy and open ChatGPT", "The album art and a prompt go on the clipboard, then the ChatGPT app opens. Your tape is saved first.") {
+            step(1, "Copy and open ChatGPT", Imagine.sendsArtwork(tape)
+                 ? "The cover and a prompt go on the clipboard, then the ChatGPT app opens. Your tape is saved first."
+                 : "A prompt goes on the clipboard, then the ChatGPT app opens. It looks up the album's cover itself. Your tape is saved first.") {
                 ActionButton(title: sent ? "Copied. Open ChatGPT again" : "Generate with ChatGPT",
                              symbol: sent ? "checkmark.circle" : "sparkles", kind: .primary, busy: sending, action: send)
             }
@@ -144,7 +146,7 @@ private struct ChatGPTImagine: View {
         Section {
             DisclosureGroup("More ways", isExpanded: $more) {
                 Button(action: shareBoth) {
-                    Label("Share art & prompt to the ChatGPT app", systemImage: ChromeSymbol.share)
+                    Label(Imagine.sendsArtwork(tape) ? "Share cover & prompt to the ChatGPT app" : "Share the prompt to the ChatGPT app", systemImage: ChromeSymbol.share)
                 }
                 .frame(minHeight: ChromeMetrics.hit)
                 PhotosPicker(selection: $picks, maxSelectionCount: 4, matching: .images) {
@@ -207,7 +209,7 @@ private struct ChatGPTImagine: View {
     private func shareBoth() {
         Imagine.willSend(tape, library: library)
         var items: [Any] = [prompt]
-        if let art = library.artwork(for: tape) { items.insert(art, at: 0) }
+        if Imagine.sendsArtwork(tape), let art = library.artwork(for: tape) { items.insert(art, at: 0) }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,

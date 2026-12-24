@@ -85,11 +85,13 @@ What this branch adds:
 * **The decks' looks** are still in the spirit of famous real machines, but carry no
   names, logos or model numbers. Keep new decks the same way, and make anything you
   sell an original design.
-* **Album art and cassette photos** shown on tapes come from Apple and the Cover Art
-  Archive, as in any music player. Don't put them in anything Spindle exports for
+* **Album art and cassette photos** shown on tapes come from Apple or
+  from the listener, as in any music player. Don't put them in anything Spindle exports for
   sharing or printing. **Not true today:** Studio's print-ready J-card, artwork and reel
-  loop exports draw the tape's cover, Apple's included, and the ChatGPT hand-off sends it
-  too. Guideline 4.5.2 keeps Apple Music artwork to playback and playlists. Undecided.
+  loop exports draw the tape's cover, Apple's included. Guideline 4.5.2 keeps Apple Music
+  artwork to playback and playlists. Undecided. The ChatGPT hand-off leaves the cover out
+  of any tape with Apple Music, library songs or a podcast (`Imagine.sendsArtwork`): the prompt asks
+  ChatGPT to look the cover up itself.
 * **Shared Apple Music playlists** are read from the playlist's public web page
   (`AppleMusicShare.playlistPage`), and an old podcast episode's title from its Apple
   Podcasts page. Neither is a documented service. MusicKit is the supported way to read
@@ -107,8 +109,8 @@ What this branch adds:
   built app says so.
 * **The ChatGPT "Imagine" hand-off** asks for an *original* cassette design in the style
   of the album's year, genre and scene: no real label, band or Dolby logos or marks, and
-  no copy of an existing cassette's artwork. The listener's own album art is the only
-  picture on it.
+  no copy of an existing cassette's artwork. The album's cover, which ChatGPT looks up
+  (or is given, for the listener's own files), is the only picture on it.
 
 ## Devices: iPhone only, made for the iPhone Duo
 
@@ -252,8 +254,9 @@ publishers, radio stations) and the ChatGPT hand-off; keep it in step with the c
 > screen off. Spindle Studio is a one-time, non-consumable purchase (Settings › Spindle
 > Studio, with Restore Purchases) that adds rooms, players, cassette styles and exports;
 > playing music never needs it. The tips in Settings (Keep the reels turning) are optional
-> consumable purchases that unlock nothing. "Design with ChatGPT" copies a prompt and the
-> cover to the clipboard and opens the user's own ChatGPT, only when they tap it.
+> consumable purchases that unlock nothing. "Design with ChatGPT" copies a prompt to
+> the clipboard and opens the user's own ChatGPT, only when they tap it. Apple Music artwork
+> is never included; a cover goes along only for tapes made of the user's own files.
 > To try it without signing in to anything: open the tape shelf, insert the demo tape and
 > press PLAY.
 

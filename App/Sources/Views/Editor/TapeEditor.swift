@@ -499,7 +499,7 @@ struct TapeEditor: View {
                 IconButton(symbol: sentToChatGPT ? "checkmark.circle" : "sparkles", label: "Make with ChatGPT",
                            showsLabel: chatWords) { Task { await generate() } }
                     .disabled(sending || allTracks.isEmpty)
-                    .accessibilityHint("Copies the album art and a prompt, and opens ChatGPT")
+                    .accessibilityHint("Copies a prompt for this tape, and opens ChatGPT")
                     .layoutPriority(1)
                 IconButton(symbol: "square.and.arrow.down", label: "Import from ChatGPT", showsLabel: chatWords) { importingZip = true }
                     .layoutPriority(1)
@@ -836,7 +836,7 @@ struct TapeEditor: View {
         sentToChatGPT = false
     }
 
-    /// Copy the art and the prompt and open the ChatGPT app.
+    /// Copy the prompt (and the cover, where it may go) and open the ChatGPT app.
     func generate() async {
         guard !sending else { return }
         sending = true
