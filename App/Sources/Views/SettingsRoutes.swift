@@ -62,7 +62,7 @@ enum SettingsRoute: String, CaseIterable, Identifiable, Hashable {
         case .playback: ["volume", "auto reverse", "resume", "start", "beginning", "hiss", "wow", "flutter", "EQ", "haptics", "keep awake", "pocket", "sound effects"]
         case .music: ["library", "versions", "backup", "restore", "import"]
         case .studio: ["purchase", "restore purchases", "unlock", "journal"]
-        case .about: ["tip", "support", "version"]
+        case .about: ["tip", "support", "version", "privacy"]
         }
     }
 

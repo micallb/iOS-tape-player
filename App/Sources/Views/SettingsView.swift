@@ -325,7 +325,7 @@ struct SettingsView: View {
                     ForEach(VersionPreference.allCases) { Text($0.name).tag($0) }
                 }
             } header: {
-                Text("Recording from Apple Music")
+                Text("Tapes from Apple Music")
             } footer: {
                 Text("When an album or song comes both explicit and clean, search shows the one you prefer. \"Show both\" lists each, marked E or CLEAN.")
             }
@@ -335,11 +335,15 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// The version, and the tip jar.
+    /// The version, the privacy policy, and the tip jar.
     private var about: some View {
         Form {
             Section {
                 LabeledContent("Version", value: version)
+                // App Review asks for the privacy policy inside the app too.
+                Link("Privacy policy", destination: URL(string: "https://chariot.ventures/spindle/privacy")!)
+            } footer: {
+                Text("Apple Music and Apple Podcasts are trademarks of Apple Inc. ChatGPT is a trademark of OpenAI. Spindle isn't affiliated with or endorsed by either. Artwork and recordings belong to their owners.")
             }
             TipJarSection()
         }
@@ -437,7 +441,7 @@ struct PlayerPicker: View {
             Section {
                 EmptyView()
             } footer: {
-                Text("Colours, materials, keys and features follow the original machines. Their makers' names and logos aren't reproduced.")
+                Text("Inspired by the cassette players of the time. Spindle isn't made, approved or endorsed by any maker of cassette equipment.")
             }
         }
         .navigationTitle("Player")
@@ -678,9 +682,9 @@ private struct MusicAccessSection: View {
 
     private var footer: String {
         switch access {
-        case .allowed: "Spindle can record albums and playlists from your library and Apple Music."
-        case .notAsked: "Spindle needs your library to record albums and playlists from it and from Apple Music."
-        case .denied: "Recording from your library and Apple Music is off. In Settings, turn on Media & Apple Music for Spindle."
+        case .allowed: "Spindle can make tapes of albums and playlists from your library and Apple Music. The Apple Music songs on a new tape are added to your library, so it can play offline."
+        case .notAsked: "Spindle needs access to make tapes of albums and playlists from your library and Apple Music."
+        case .denied: "Tapes from your library and Apple Music are off. In Settings, turn on Media & Apple Music for Spindle."
         case .restricted: "Screen Time or a device profile keeps Spindle from your music library."
         case .unavailable: "This copy of Spindle was built without music library access."
         }

@@ -9,7 +9,7 @@ and its work comes into this branch by merging. Nothing about the SideStore buil
 | | SideStore build | App Store build |
 |---|---|---|
 | Project | `xcodegen generate` (`project.yml`) | `xcodegen generate --spec appstore.yml` (`project.yml` plus the App Store settings on top) |
-| Code | the same | the same, compiled with `APPSTORE` set (no code needs it today) |
+| Code | the same | the same, compiled with `APPSTORE` set (only the share extension differs) |
 | Devices | iPhone and iPad | **iPhone only** (`TARGETED_DEVICE_FAMILY` 1, set in `appstore.yml`) |
 | Only in this build | – | `appstore.yml`, `AppStore/` (privacy manifest, export options), the `appstore.yml` workflow |
 | CI | `build.yml`: unsigned IPA, SideStore source | `appstore.yml`: compile check and unsigned IPA on every push; TestFlight upload from this branch once the keys are set |
@@ -43,8 +43,10 @@ share extension"):
    Review Guidelines (2.5.1) and the Apple Music rules (4.5.2). It never worked
    reliably, either. The radio is internet radio by stream address.
 2. **The share extension.** It opened Spindle by looking up `UIApplication`'s `openURL:`
-   by name, an API app extensions aren't allowed. Podcasts come in through the search
-   in the podcasts crate, or by pasting an Apple Podcasts link there.
+   by name, an API app extensions aren't allowed. It has since come back for Apple Music
+   links. The SideStore build still opens Spindle that way; with `APPSTORE` set that code
+   is left out, and the extension copies the link for *Paste a link* instead. The App
+   Store workflow fails if the code turns up in the built extension.
 
 A licensing pass then cleared everything shown in the app (development-branch commit
 "Spindle's own decks: no real makers' names, model numbers or trademarks"):
@@ -55,8 +57,8 @@ A licensing pass then cleared everything shown in the app (development-branch co
 * "Dolby NR" was retouched out of the four photographed decks that printed it.
 * The bundled sounds were checked at their sources: both recordings are CC0, and
   everything else (other sounds, the demo tape, the icon) is generated for Spindle.
-* Settings › About › Acknowledgements credits Apple and the sound recordists, and says the designs are Spindle's own. The link to the source
-  repository (which offered the sideloaded build) is gone.
+* Settings › About & support links to the privacy policy and carries the trademark line.
+  The fonts' licences (SIL OFL) ship as text files in the app.
 
 What this branch adds:
 
@@ -85,7 +87,15 @@ What this branch adds:
   sell an original design.
 * **Album art and cassette photos** shown on tapes come from Apple and the Cover Art
   Archive, as in any music player. Don't put them in anything Spindle exports for
-  sharing or printing.
+  sharing or printing. **Not true today:** Studio's print-ready J-card, artwork and reel
+  loop exports draw the tape's cover, Apple's included, and the ChatGPT hand-off sends it
+  too. Guideline 4.5.2 keeps Apple Music artwork to playback and playlists. Undecided.
+* **Shared Apple Music playlists** are read from the playlist's public web page
+  (`AppleMusicShare.playlistPage`), and an old podcast episode's title from its Apple
+  Podcasts page. Neither is a documented service. MusicKit is the supported way to read
+  a playlist. Undecided.
+* **New Apple Music tapes add their songs to the listener's library**
+  (`TapeLibrary.add`). The permission prompt and Settings say so; keep them saying so.
 * **`NSAllowsArbitraryLoads`** stays on, because internet radio and many podcast feeds
   are still plain `http://`. App Review accepts this for user-chosen streams. The review
   notes below explain it.
@@ -187,6 +197,9 @@ count of tips given on this iPhone, for the thank-you line.
 
    Each needs a display name, a short description ("A tip for Spindle's developer.
    Unlocks nothing; thank you!"), a price and a review screenshot of the tip jar.
+   Then, type **Non-Consumable**: `com.micallb.spindle.studio.lifetime`, *Spindle Studio*
+   (suggested $19.99), with a review screenshot of the Studio sheet. Without it the sheet
+   says Studio isn't available, which App Review treats as a broken purchase.
 3. Submit them **with the app version** the first time (the version page has an
    In-App Purchases section to add them to).
 
@@ -220,8 +233,9 @@ Spindle Studio changes nothing here:
 * **The Studio purchase** is processed by Apple, like the tips. The privacy policy should
   mention the journal and personal-room photos as on-device data; keep it in step.
 
-**Privacy policy**: the full policy is published at https://chariot.ventures/spindle/privacy.
-It lists every outside service the app contacts (Apple's search and Apple Music, podcast
+**Privacy policy**: goes at https://chariot.ventures/spindle/privacy, which Settings › About
+& support links to. On December 24, 2026 that address was a "page not found": publish
+[PRIVACY_POLICY.md](PRIVACY_POLICY.md) there before submitting. It lists every outside service the app contacts (Apple's search and Apple Music, podcast
 publishers, radio stations) and the ChatGPT hand-off; keep it in step with the code.
 
 **Notes for App Review** (App Store Connect › the version › App Review Information):
@@ -231,9 +245,15 @@ publishers, radio stations) and the ChatGPT hand-off; keep it in step with the c
 > subscription; playback always starts from a key the user presses), podcast episodes
 > recorded from public RSS feeds, and internet radio stations the user adds by address.
 > NSAllowsArbitraryLoads is set because many internet radio streams and podcast feeds
-> are served over plain HTTP. Background audio keeps the tape or radio playing with the
-> screen off. The tips in Settings (Keep the reels turning) are optional consumable purchases
-> that unlock nothing; every feature is available without them.
+> are served over plain HTTP. "Record a tape" is the app's cassette theme: nothing from
+> Apple Music is ever recorded, copied, downloaded or exported as audio; a tape made from
+> Apple Music is a list of songs that Apple's player plays. Only podcast episodes, from
+> their publishers' own feeds, are saved as files. Background audio keeps the tape or radio playing with the
+> screen off. Spindle Studio is a one-time, non-consumable purchase (Settings › Spindle
+> Studio, with Restore Purchases) that adds rooms, players, cassette styles and exports;
+> playing music never needs it. The tips in Settings (Keep the reels turning) are optional
+> consumable purchases that unlock nothing. "Design with ChatGPT" copies a prompt and the
+> cover to the clipboard and opens the user's own ChatGPT, only when they tap it.
 > To try it without signing in to anything: open the tape shelf, insert the demo tape and
 > press PLAY.
 

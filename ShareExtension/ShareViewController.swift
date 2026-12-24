@@ -3,8 +3,8 @@ import UniformTypeIdentifiers
 
 /// Share › Spindle: an album, song, playlist or artist shared from the Music app (or any
 /// music.apple.com link) is handed to Spindle, which opens and offers to record it or
-/// start a mixtape with it. If Spindle can't be opened from here, the link is copied so
-/// it can be pasted in Spindle's Record a tape screen.
+/// start a mixtape with it. In the App Store build, where a share extension isn't allowed
+/// to open its app, the link is copied, ready for Paste a link in Spindle.
 final class ShareViewController: UIViewController {
     private let titleLabel = UILabel()
     private let messageLabel = UILabel()
@@ -15,7 +15,9 @@ final class ShareViewController: UIViewController {
         view.backgroundColor = .systemBackground
         titleLabel.text = "Spindle"
         titleLabel.font = .preferredFont(forTextStyle: .headline)
+        #if !APPSTORE
         messageLabel.text = "Opening Spindle…"
+        #endif
         messageLabel.font = .preferredFont(forTextStyle: .body)
         messageLabel.textColor = .secondaryLabel
         messageLabel.numberOfLines = 0
@@ -45,16 +47,18 @@ final class ShareViewController: UIViewController {
             show("Spindle takes links to albums, songs, playlists and artists from Apple Music.")
             return
         }
+        #if !APPSTORE
         var c = URLComponents()
         c.scheme = "spindle"
         c.host = "share"
         c.queryItems = [URLQueryItem(name: "url", value: link.absoluteString)]
         if let target = c.url, openContainingApp(target) {
             extensionContext?.completeRequest(returningItems: nil)
-        } else {
-            UIPasteboard.general.url = link
-            show("The link is copied. Open Spindle, tap + to record a tape, and paste it under More ways, From an Apple Music link.")
+            return
         }
+        #endif
+        UIPasteboard.general.url = link
+        show("The link is copied. Open Spindle, start a new tape from Apple Music, and tap the button beside Paste a link.")
     }
 
     private func show(_ text: String) {
@@ -96,7 +100,8 @@ final class ShareViewController: UIViewController {
         return detector.matches(in: text, options: [], range: NSRange(text.startIndex..., in: text)).compactMap(\.url).first
     }
 
-    /// Ask the system to open Spindle. A share extension has no direct way to open its
+    #if !APPSTORE
+    /// Sideloaded builds only: App Review rejects this. Ask the system to open Spindle. A share extension has no direct way to open its
     /// own app; the application object up the responder chain still answers the same
     /// open request an app makes. False if it isn't there to ask.
     private func openContainingApp(_ url: URL) -> Bool {
@@ -113,4 +118,5 @@ final class ShareViewController: UIViewController {
         }
         return false
     }
+    #endif
 }

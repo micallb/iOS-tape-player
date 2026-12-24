@@ -5,7 +5,7 @@
 #   xcodegen generate --spec appstore.yml
 #
 # App Store-only files live in AppStore/. Code that must differ between the builds goes
-# behind `#if APPSTORE` (none does today). See docs/APP_STORE.md.
+# behind `#if APPSTORE` (the share extension's way of opening Spindle does). See docs/APP_STORE.md.
 include:
   - project.yml
 
@@ -33,5 +33,7 @@ targets:
   SpindleShare:
     settings:
       base:
+        # Leaves out opening Spindle from the share sheet, which App Review doesn't allow.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APPSTORE
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"

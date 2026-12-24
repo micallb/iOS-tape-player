@@ -88,7 +88,7 @@ targets:
           - DMSans-Regular.ttf
           - DMSans-Bold.ttf
           - IBMPlexMono-Regular.ttf
-        NSAppleMusicUsageDescription: Spindle turns albums and playlists from your music library and Apple Music into cassettes.
+        NSAppleMusicUsageDescription: Spindle plays albums, songs and playlists from your music library and Apple Music as cassettes, and adds the songs on a new tape to your library so it can play offline.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

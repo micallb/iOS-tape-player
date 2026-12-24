@@ -51,7 +51,7 @@ struct TipJarSection: View {
     }
 
     private var footer: String {
-        let base = "A tip helps an independent developer keep making Spindle. It's optional and unlocks nothing: everything in Spindle is yours whether you tip or not."
+        let base = "A tip helps an independent developer keep making Spindle. It's optional and unlocks nothing: Spindle works the same whether you tip or not."
         guard jar.given > 0 else { return base }
         return base + " You've tipped \(jar.given) time\(jar.given == 1 ? "" : "s"). Thank you."
     }
