@@ -734,15 +734,14 @@ final class DeckController {
         currentTrack = trackIndex(at: positionInSide)
     }
 
-    /// Apple Music tapes once took the audio as mixable, so another app's recording (a
-    /// dictation, a voice memo) only turned them down instead of pausing them as music apps
-    /// do (MB). They take it for themselves now, like a file tape, unless that once stopped
-    /// the Apple Music player outright on this phone, when they mix again from then on.
-    private var appleMusicMixes: Bool {
-        get { UserDefaults.standard.bool(forKey: "audio.appleMusicMixes") }
-        set { UserDefaults.standard.set(newValue, forKey: "audio.appleMusicMixes") }
-    }
-    private var exclusiveAudio: Bool { tape?.source == .files || !appleMusicMixes }
+    /// A file tape takes the audio for itself, as a music app does. An Apple Music tape can't:
+    /// iOS plays it from another process, and the deck's own sounds would be fighting it for
+    /// the audio (they did from f55b680, when some tapes began refusing to play).
+    private var exclusiveAudio: Bool { tape?.source == .files }
+
+    /// An Apple Music tape is just starting: iOS's "someone took the audio" is about our own
+    /// music, and pausing for it would stop the tape the instant PLAY is pressed.
+    private var takenByOurselves: Bool { (backend as? SystemMusicBackend)?.isSettling == true }
 
     private func startTape() {
         if backendSide != playingSide { loadSide() }
@@ -780,16 +779,6 @@ final class DeckController {
 
     private func externalStop() {
         guard transport == .playing else { return }
-        // An Apple Music tape stopped the moment it started, online, with Spindle taking the
-        // audio for itself: on this phone the Apple Music player can't share that, so mix
-        // from now on and carry on playing rather than stopping.
-        if tape?.source != .files, !appleMusicMixes, Availability.shared.online,
-           CACurrentMediaTime() - spinUpStart < 4 {
-            appleMusicMixes = true
-            setSession(exclusive: false)
-            backend?.play(at: positionInSide)
-            return
-        }
         fx.play(.stop)
         halt()
     }
@@ -1127,7 +1116,7 @@ final class DeckController {
             switch type {
             case .began:
                 // A call or another app took the audio: pause quietly, to carry on after.
-                guard self.isRunning else { return }
+                guard self.isRunning, !self.takenByOurselves else { return }
                 self.togglePause(quietly: true)
                 self.pausedBySystem = true
             case .ended:
@@ -1148,7 +1137,7 @@ final class DeckController {
                   let type = AVAudioSession.SilenceSecondaryAudioHintType(rawValue: raw) else { return }
             switch type {
             case .begin:
-                guard self.isRunning else { return }
+                guard self.isRunning, !self.takenByOurselves else { return }
                 self.togglePause(quietly: true)
                 self.pausedBySystem = true
             case .end:
