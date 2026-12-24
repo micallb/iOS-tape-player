@@ -6,12 +6,18 @@ import SwiftUI
 /// it out and read it, and open its booklet from there.
 struct TapeObjectViewer: View {
     let tape: Tape
+    /// Just the case to look at and turn, with no hint or buttons (the tape editor's preview).
+    var bare = false
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
     @State private var stage: ObjectStage.Model?
     @State private var mode: ExploreMode = .packed
     @State private var reading: Reading?
+    /// The tape the stage was built for: a new tape starts packed; a new look of the same
+    /// tape (an edit in the designer) keeps the case as it was being looked at.
+    @State private var builtFor: UUID?
     @Environment(\.tableSurface) private var surface
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Words and buttons on the table round the case.
     private var ink: Color { surface.isLight ? surface.ink : .white }
@@ -22,35 +28,51 @@ struct TapeObjectViewer: View {
 
     var body: some View {
         ZStack {
-            Group {
-                if let stage {
-                    ObjectStage(model: stage, deck: deck, mode: mode) { thing in touched(thing) }
-                        .grain(0.05)
-                } else {
-                    ProgressView().tint(ink)
+            // The words and buttons sit under the case, in their own room, never over it
+            // (MB: the hint lay across the foot of the case).
+            VStack(spacing: 8) {
+                Group {
+                    if let stage {
+                        ObjectStage(model: stage, deck: deck, mode: mode) { thing in touched(thing) }
+                            .grain(0.05)
+                    } else {
+                        ProgressView().tint(ink)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // While the J-card or booklet is held up, its own row is the only one: the
+                // case's buttons are not left showing faintly under it (MB).
+                if !bare, reading == nil {
+                    Text(hint)
+                        .font(.caption)
+                        .foregroundStyle(.tableInk(0.55))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, ChromeSpace.l)
+                        .allowsHitTesting(false)
+                        .onceHint(.caseObjects)
+                    controls
+                        .padding(.bottom, 6)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            VStack(spacing: 8) {
-                Spacer()
-                Text(hint)
-                    .font(.caption)
-                    .foregroundStyle(.tableInk(0.55))
-                    .multilineTextAlignment(.center)
-                    .allowsHitTesting(false)
-                controls
-            }
-            .padding(.bottom, 6)
             if let reading {
                 inspector(reading)
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: reading)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: reading)
         // Rebuilt when the tape is relabelled too, so the case shows its new look.
         .task(id: "\(tape.id)|\(tape.lookKey)") {
-            reading = nil
-            mode = .packed
+            // In the editor the look changes at every step of a colour drag: build the
+            // scene once it settles, not for every step (each is a new set of prints).
+            if bare, stage != nil {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+            }
+            if builtFor != tape.id {
+                reading = nil
+                mode = .packed
+                builtFor = tape.id
+            }
             stage = await Objects3D.caseStage(tape, library: library)
         }
     }
@@ -66,7 +88,8 @@ struct TapeObjectViewer: View {
 
     private func touched(_ thing: String) {
         switch thing {
-        case "jcard": reading = .jcard
+        // In the editor's preview the J-card stays in its case: no reader over the preview.
+        case "jcard": if !bare { reading = .jcard }
         case "cassette", "case": if mode == .packed { mode = .out }
         default: break
         }
@@ -95,50 +118,95 @@ struct TapeObjectViewer: View {
         }
         .font(.footnote.weight(.semibold))
         .buttonStyle(.bordered)
+        // Large controls: each key a 44-point target, the same in every viewer.
+        .controlSize(.large)
         .tint(ink)
         .disabled(stage == nil)
     }
 
-    /// The J-card or the booklet, held up in front of everything else.
+    /// The J-card or the booklet, laid on a felt reading mat over the table: the case behind
+    /// softened, one row of actions under the mat, and a tap on the table to put it away.
+    /// No see-through black box, no floating close key, nothing drawn over another control
+    /// (MB, after 1.29.96).
     private func inspector(_ what: Reading) -> some View {
         ZStack {
-            Color.black.opacity(0.72)
-                .ignoresSafeArea()
+            // The table, not a box: tapping anywhere off the mat puts it away.
+            Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture { reading = nil }
-            VStack(spacing: 10) {
-                HStack {
-                    Text(what == .jcard ? "J-card · drag or tap to turn it over" : "Booklet")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.6))
-                    Spacer()
+                .accessibilityHidden(true)
+            VStack(spacing: ChromeSpace.m) {
+                ReadingMat {
+                    VStack(spacing: ChromeSpace.s) {
+                        Text(what == .jcard ? "J-card · drag or tap to turn it over" : "Booklet")
+                            .font(.caption)
+                            .foregroundStyle(.tableInk(0.6))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Group {
+                            switch what {
+                            case .jcard: JCardInHand(tape: tape)
+                            case .booklet: Booklet(tape: tape)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                HStack(spacing: ChromeSpace.s) {
+                    Button {
+                        reading = what == .jcard ? .booklet : .jcard
+                    } label: {
+                        Label(what == .jcard ? "Read the booklet" : "Back to the J-card",
+                              systemImage: what == .jcard ? "book.pages" : "menucard")
+                    }
                     Button { reading = nil } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.title2)
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(.white)
+                        Label("Put it away", systemImage: "tray.and.arrow.down")
                     }
-                    .accessibilityLabel("Close")
-                }
-                Group {
-                    switch what {
-                    case .jcard: JCardInHand(tape: tape)
-                    case .booklet: Booklet(tape: tape)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Button {
-                    reading = what == .jcard ? .booklet : .jcard
-                } label: {
-                    Label(what == .jcard ? "Read the booklet" : "Back to the J-card",
-                          systemImage: what == .jcard ? "book.pages" : "menucard")
                 }
                 .font(.footnote.weight(.semibold))
                 .buttonStyle(.bordered)
-                .tint(.white)
+                .controlSize(.large)
+                .tint(ink)
+                .padding(.bottom, 6)
             }
-            .padding(12)
+            .padding(.horizontal, ChromeSpace.m)
+            .padding(.top, ChromeSpace.s)
         }
+        .background {
+            // The case behind, still there but out of focus, so the mat reads as nearer.
+            Rectangle().fill(.black.opacity(0.18)).allowsHitTesting(false)
+        }
+    }
+}
+
+/// A dark felt mat, stitched round its edge, set down on the table to read a J-card or
+/// a booklet on: the room's own material rather than a see-through panel.
+struct ReadingMat<Content: View>: View {
+    @ViewBuilder let content: Content
+    private let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+
+    var body: some View {
+        content
+            .padding(ChromeSpace.l)
+            .background {
+                shape
+                    .fill(LinearGradient(colors: [Color(red: 0.16, green: 0.18, blue: 0.17),
+                                                  Color(red: 0.10, green: 0.11, blue: 0.105)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .grain(0.22)
+                    .clipShape(shape)
+                    // The felt's thickness: a lit top edge and a darker foot.
+                    .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.14), .black.opacity(0.35)],
+                                                               startPoint: .top, endPoint: .bottom), lineWidth: 1.5))
+                    // Its stitching, just inside the edge.
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            .padding(7)
+                    )
+                    // Lying on the table: a close, firm shadow, not a glow.
+                    .shadow(color: .black.opacity(0.45), radius: 3, y: 2)
+            }
+            .onFelt()
     }
 }
 
@@ -209,6 +277,8 @@ private struct Turnable<Front: View, Back: View>: View {
     @State private var angle: Double = 0
     @State private var drag: Double = 0
     @State private var tilt: Double = 0
+    /// Reduce Motion: the card turns over at once rather than spinning.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         FlipCard(angle: angle + drag, front: front, back: back)
@@ -229,14 +299,14 @@ private struct Turnable<Front: View, Back: View>: View {
                             angle += drag
                             drag = 0
                         }
-                        withAnimation(.spring(response: 0.6, dampingFraction: 0.78)) {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.78)) {
                             angle = target
                             tilt = 0
                         }
                     }
             )
             .onTapGesture {
-                withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.8)) {
                     angle = (angle / 180).rounded() * 180 + 180
                 }
             }

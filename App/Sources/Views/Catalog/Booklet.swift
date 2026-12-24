@@ -10,6 +10,8 @@ enum BookletPage: Hashable {
     case song(Side, Int, TrackRef)
     case credits(String)
     case card(ReleaseCard)
+    /// Notes of your own, written in the tape editor (Studio): a page of them, and which.
+    case notes(String, page: Int, of: Int)
 
     /// The band, the recording, the studio, the tracklist, a page for each song with
     /// something to read, credits, the notes, then inserts, the label and anything else.
@@ -31,6 +33,12 @@ enum BookletPage: Hashable {
         if let r = o?.recording { out.append(.recording(r)) }
         add(["Studio"])
         out.append(.tracklist)
+        if let n = tape.linerNotes?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty {
+            // Long notes run on over as many pages as they need, broken between paragraphs
+            // or sentences, never mid-word.
+            let parts = NotesPaginator.pages(n, perPage: 1100)
+            for (i, part) in parts.enumerated() { out.append(.notes(part, page: i + 1, of: parts.count)) }
+        }
         for side in [Side.a, .b] {
             for (i, t) in tape.tracks(side).enumerated() where o?.note(for: t.title) != nil || lyrics.contains(t.id) {
                 out.append(.song(side, i + 1, t))
@@ -58,19 +66,30 @@ struct Booklet: View {
         let pages = BookletPage.pages(for: tape, lyrics: withLyrics)
         GeometryReader { geo in
             let w = max(220, min(geo.size.width - 28, 640))
-            let h = max(300, geo.size.height - 16)
-            PageCurlBook(count: pages.count, index: $index) { n in
-                AnyView(
-                    BookletPageView(page: pages[min(n, pages.count - 1)], tape: tape)
-                        .environment(library)
-                        .environment(deck)
-                        .environment(light)
-                )
+            let h = max(300, geo.size.height - 16 - ChromeMetrics.hit)
+            VStack(spacing: ChromeSpace.s) {
+                PageCurlBook(count: pages.count, index: $index) { n in
+                    AnyView(
+                        BookletPageView(page: pages[min(n, pages.count - 1)], tape: tape)
+                            .environment(library)
+                            .environment(deck)
+                            .environment(light)
+                    )
+                }
+                .frame(width: w, height: h)
+                .shadow(color: .black.opacity(0.55), radius: 16, y: 10)
+                .id(tape.id)
+                .accessibilityElement(children: .contain)
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: turn(1, of: pages.count)
+                    case .decrement: turn(-1, of: pages.count)
+                    @unknown default: break
+                    }
+                }
+                pageControls(count: pages.count)
             }
-            .frame(width: w, height: h)
-            .shadow(color: .black.opacity(0.55), radius: 16, y: 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .id(tape.id)
         }
         .task(id: tape.id) {
             var found = Set<UUID>()
@@ -79,6 +98,35 @@ struct Booklet: View {
             }
             withLyrics = found
         }
+    }
+
+    /// Where you are in the booklet, with keys to turn back and on: the same as swiping
+    /// the page, for anyone who'd rather tap or can't swipe.
+    private func pageControls(count: Int) -> some View {
+        HStack(spacing: ChromeSpace.l) {
+            Button { turn(-1, of: count) } label: {
+                Image(systemName: "chevron.left").frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+            }
+            .disabled(index == 0)
+            .accessibilityLabel("Previous page")
+            Text("Page \(min(index, max(count - 1, 0)) + 1) of \(max(count, 1))")
+                .font(ChromeType.numeric)
+                .foregroundStyle(.white.opacity(0.75))
+                .accessibilityHidden(true)
+            Button { turn(1, of: count) } label: {
+                Image(systemName: "chevron.right").frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+            }
+            .disabled(index >= count - 1)
+            .accessibilityLabel("Next page")
+        }
+        .foregroundStyle(.white.opacity(0.85))
+        .buttonStyle(PressDim())
+        .frame(height: ChromeMetrics.hit)
+    }
+
+    private func turn(_ by: Int, of count: Int) {
+        guard count > 0 else { return }
+        index = min(max(index + by, 0), count - 1)
     }
 }
 
@@ -150,6 +198,13 @@ struct BookletPageView: View {
             TextPage(kicker: "CREDITS", title: tape.artist, pal: pal) {
                 Text(text)
                     .font(.system(size: 14, design: .serif))
+                    .lineSpacing(5)
+            }
+        case .notes(let text, let page, let count):
+            TextPage(kicker: count > 1 ? "LINER NOTES \u{00B7} \(page) OF \(count)" : "LINER NOTES",
+                     title: page == 1 ? tape.title : "\(tape.title), continued", pal: pal) {
+                Text(text)
+                    .font(.system(size: 16, design: .serif))
                     .lineSpacing(5)
             }
         case .card(let c):
@@ -392,5 +447,58 @@ struct PageCurlBook: UIViewControllerRepresentable {
             // Report the new page after this UIKit callback, not during it.
             DispatchQueue.main.async { [weak self] in self?.parent.index = i }
         }
+    }
+}
+
+/// Long text split into pages: whole paragraphs where they fit, else whole sentences, else
+/// whole words, each page at most about `perPage` characters.
+enum NotesPaginator {
+    static func pages(_ text: String, perPage: Int) -> [String] {
+        let limit = max(200, perPage)
+        var pages: [String] = []
+        var current = ""
+        func flush() {
+            let t = current.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { pages.append(t) }
+            current = ""
+        }
+        func add(_ piece: String, joiner: String) {
+            if current.isEmpty {
+                current = piece
+            } else if current.count + joiner.count + piece.count <= limit {
+                current += joiner + piece
+            } else {
+                flush()
+                current = piece
+            }
+        }
+        for paragraph in text.components(separatedBy: "\n\n") {
+            let p = paragraph.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !p.isEmpty else { continue }
+            if p.count <= limit {
+                add(p, joiner: "\n\n")
+                continue
+            }
+            // A paragraph longer than a page: by sentences, then by words.
+            var first = true
+            for sentence in sentences(p) {
+                if sentence.count <= limit {
+                    add(sentence, joiner: first ? "\n\n" : " ")
+                } else {
+                    for word in sentence.split(separator: " ") { add(String(word), joiner: " ") }
+                }
+                first = false
+            }
+        }
+        flush()
+        return pages.isEmpty ? [text] : pages
+    }
+
+    private static func sentences(_ p: String) -> [String] {
+        var out: [String] = []
+        p.enumerateSubstrings(in: p.startIndex..<p.endIndex, options: .bySentences) { sub, _, _, _ in
+            if let t = sub?.trimmingCharacters(in: .whitespaces), !t.isEmpty { out.append(t) }
+        }
+        return out.isEmpty ? [p] : out
     }
 }

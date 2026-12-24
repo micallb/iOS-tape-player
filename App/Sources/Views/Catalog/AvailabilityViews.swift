@@ -22,15 +22,17 @@ enum AvailabilitySymbol {
 /// or a banner.
 struct OfflineIndicator: View {
     @Environment(\.tableSurface) private var surface
+    /// Readable and growing with Dynamic Type (it was a fixed 8 to 9 points).
+    @ScaledMetric(relativeTo: .caption2) private var textSize: CGFloat = 11
     var body: some View {
         let offline = !Availability.shared.online
         Group {
             if offline {
                 HStack(spacing: 4) {
                     Image(systemName: AvailabilitySymbol.offline)
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: textSize, weight: .bold))
                     Text("OFFLINE")
-                        .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                        .font(.system(size: textSize, weight: .heavy, design: .monospaced))
                         .tracking(1.4)
                         .fixedSize()
                 }

@@ -69,6 +69,9 @@ jobs:
           echo "Using $XC, iOS SDK $SDK"
           python3 -c "import sys; v=tuple(map(int,'$SDK'.split('.')[:2])); sys.exit(0 if v>=(27,1) else 'iOS SDK $SDK is older than 27.1: the iPhone Duo would not get its full inner screen')"
 
+      - name: Studio test switch stays out of this build (source check)
+        run: python3 scripts/check_studio_isolation.py
+
       - name: Generate the App Store project
         run: |
           brew install xcodegen

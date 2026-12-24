@@ -208,6 +208,18 @@ simulator), a description, a support URL, a **privacy policy URL**, and the age 
 questionnaire. Under App Privacy, answer **"No, we do not collect data"**
 (tips are processed by Apple; Spindle never sees payment details).
 
+Spindle Studio changes nothing here:
+
+* **Listening journal**: time listened per day and per tape, kept in a file on the device
+  only (capped at 400 days, cleared from the journal screen). It is never sent anywhere, so
+  it isn't "collected" in Apple's sense.
+* **Personal rooms**: the listener picks a photo with the system photo picker or Files.
+  Spindle gets only that one picture, copies it into its own Artwork folder (which backups
+  carry) and asks for **no photo library permission**, so no `NSPhotoLibraryUsageDescription`
+  is needed.
+* **The Studio purchase** is processed by Apple, like the tips. The privacy policy should
+  mention the journal and personal-room photos as on-device data; keep it in step.
+
 **Privacy policy**: the full policy is published at https://chariot.ventures/spindle/privacy.
 It lists every outside service the app contacts (Apple's search and Apple Music, podcast
 publishers, radio stations) and the ChatGPT hand-off; keep it in step with the code.

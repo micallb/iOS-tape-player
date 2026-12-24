@@ -100,4 +100,6 @@ extension View {
 
 extension Notification.Name {
     static let tapeDragBegan = Notification.Name("tapeDragBegan")
+    /// A tape carried to the foot of the cover screen's shelf, toward the player.
+    static let tapeDragNearPlayer = Notification.Name("tapeDragNearPlayer")
 }

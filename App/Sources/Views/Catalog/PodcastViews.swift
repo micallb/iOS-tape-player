@@ -7,7 +7,7 @@ struct PodcastSearchView: View {
     var body: some View {
         NavigationStack {
             PodcastBrowser()
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .sheetBottom(close: "Done") { dismiss() }
         }
     }
 }
@@ -18,6 +18,8 @@ struct PodcastBrowser: View {
     @State private var query = ""
     @State private var results: [Podcasts.Show] = []
     @State private var searching = false
+    /// The words the results are for, so "nothing found" is only said once a search is done.
+    @State private var searched = ""
 
     /// Shows already on tapes, newest first.
     private var yourShows: [Podcasts.Show] {
@@ -47,24 +49,25 @@ struct PodcastBrowser: View {
                     }
                 }
             } else if searching {
-                HStack { Spacer(); ProgressView(); Spacer() }
-            } else if query.isEmpty && yourShows.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "dot.radiowaves.up.forward").font(.system(size: 34, weight: .light))
-                    Text("Record a podcast onto a tape").font(.headline)
-                    Text("Search for a show, then record an episode. It's fetched into Spindle and plays like any tape, even with no signal.")
-                        .font(.subheadline).multilineTextAlignment(.center)
+                HStack { Spacer(); ProgressView("Searching…"); Spacer() }
+                    .listRowBackground(Color.clear)
+            }
+        }
+        .overlay {
+            if results.isEmpty && !searching {
+                if query.isEmpty && yourShows.isEmpty {
+                    EmptyStateView(symbol: "dot.radiowaves.up.forward", title: "Record a podcast onto a tape",
+                                   message: "Search for a show, then record an episode. It's fetched into Spindle and plays like any tape, even with no signal.")
+                } else if !searched.isEmpty && searched == query {
+                    EmptyStateView(symbol: "magnifyingglass", title: "No shows found",
+                                   message: "Try other words, or paste a link from Apple Podcasts. Searching needs a connection.")
                 }
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 30)
-                .listRowBackground(Color.clear)
             }
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search, or paste an Apple Podcasts link")
         .task(id: query) {
             let q = query
-            guard !q.trimmingCharacters(in: .whitespaces).isEmpty else { results = []; return }
+            guard !q.trimmingCharacters(in: .whitespaces).isEmpty else { results = []; searched = ""; return }
             try? await Task.sleep(nanoseconds: 450_000_000)
             guard !Task.isCancelled else { return }
             searching = true
@@ -77,6 +80,7 @@ struct PodcastBrowser: View {
             }
             guard !Task.isCancelled else { return }
             results = found
+            searched = q
             searching = false
         }
         .navigationDestination(for: Podcasts.Show.self) { PodcastShowView(show: $0) }
@@ -152,9 +156,11 @@ struct PodcastShowView: View {
             }
             Section {
                 if loading {
-                    HStack { Spacer(); ProgressView(); Spacer() }
+                    HStack { Spacer(); ProgressView("Reading the show…"); Spacer() }
                 } else if episodes.isEmpty {
-                    Text("This show's feed couldn't be read.").foregroundStyle(.secondary)
+                    Label("This show's episodes couldn't be read. Check the connection, then come back to try again.",
+                          systemImage: "exclamationmark.circle")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
                 ForEach(episodes.prefix(120)) { ep in
                     row(ep)
@@ -186,6 +192,10 @@ struct PodcastShowView: View {
                 Text(detail(ep)).font(.caption).foregroundStyle(.secondary)
                 if !ep.summary.isEmpty {
                     Text(ep.summary).font(.caption).foregroundStyle(.tertiary).lineLimit(2)
+                }
+                if failed.contains(ep.id), recording[ep.id] == nil {
+                    Label("Couldn't record it. Check the connection and try again.", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
                 }
             }
             Spacer(minLength: 4)
@@ -234,6 +244,9 @@ struct PodcastShowView: View {
     }
 
     private func record(_ ep: Podcasts.Episode) {
+        // One recording per episode: a second tap while it records, or once it's on a
+        // tape, does nothing.
+        guard recording[ep.id] == nil, recorded(ep) == nil else { return }
         failed.remove(ep.id)
         recording[ep.id] = 0
         deck.fx.play(.keyDown)

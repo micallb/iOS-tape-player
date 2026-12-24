@@ -79,6 +79,8 @@ struct LabelDesign {
         case .analog: return analog
         case .studioTake: return studioTake
         case .original, .photo, .classic, .stripes, .kraft, .artwork, .minimal: return nil
+        // Studio families are drawn in code (StudioFamily.labelDesign), not curated artwork.
+        case .archive, .index, .meridian, .vector: return nil
         }
     }
 

@@ -23,3 +23,15 @@ targets:
         # Apple has no way to limit an app to one iPhone model, so this is the narrowest
         # supported setting. Decide before release: an update can't drop iPad later.
         TARGETED_DEVICE_FAMILY: "1"
+      configs:
+        # The App Store flavour has no Studio phone-test switch in any configuration.
+        StudioPhoneTest:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APPSTORE
+
+  # Share › Spindle: signed with the app's team like the app (its bundle ID needs registering
+  # alongside com.micallb.spindle in App Store Connect).
+  SpindleShare:
+    settings:
+      base:
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"

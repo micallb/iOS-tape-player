@@ -6,6 +6,13 @@ name: Build IPA
 # Release with the IPA and a SideStore / AltStore source:
 #   https://github.com/<owner>/<repo>/releases/latest/download/source.json
 
+# Until Spindle is on the App Store, this sideloaded build is the real one, so it is built
+# in the StudioPhoneTest configuration: Settings › Developer › Studio Testing can unlock
+# Spindle Studio without a purchase (there is no App Store to buy it from). The App Store
+# build (appstore.yml + its workflow) can never contain that switch. When Spindle is on the
+# App Store and Studio can be bought, change -configuration below back to Release and the
+# two "StudioPhoneTest-iphoneos" paths back to "Release-iphoneos" (docs/STUDIO.md).
+
 # Only the development branch builds here: the production branch has its own
 # App Store build. Mac build minutes are free on public repos but metered on private
 # ones, so nothing else spends them.
@@ -41,6 +48,15 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos
 
+      - name: Studio test switch stays out of this build (source check)
+        run: python3 scripts/check_studio_isolation.py
+
+      - name: The Listening Room is free, bundled and readable (source check)
+        run: python3 scripts/check_listening_room.py
+
+      - name: App-wide UX keeps every control and a still canvas (source check)
+        run: python3 scripts/check_appwide_ux.py
+
       - name: Generate Xcode project
         run: |
           brew install xcodegen
@@ -49,7 +65,7 @@ jobs:
       - name: Build (unsigned)
         run: |
           set -o pipefail
-          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Release \
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration StudioPhoneTest \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
@@ -58,14 +74,17 @@ jobs:
 
       - name: Check SDK (Duo full-screen needs iOS 27.1+)
         run: |
-          SDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" build/Build/Products/Release-iphoneos/Spindle.app/Info.plist)
+          SDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" build/Build/Products/StudioPhoneTest-iphoneos/Spindle.app/Info.plist)
           echo "Built with $SDK"
           python3 -c "import sys,re; v=tuple(map(int,re.findall(r'\d+','$SDK')[:2])); sys.exit(0 if v>=(27,1) else 'SDK too old for iPhone Duo inner screen')"
+          # Until the App Store: the Studio switch must be in the sideloaded app.
+          strings build/Build/Products/StudioPhoneTest-iphoneos/Spindle.app/Spindle | grep -q "Studio phone-test build" \
+            || { echo "Studio test switch missing"; exit 1; }
 
       - name: Package IPA
         run: |
           mkdir -p dist/Payload
-          cp -R build/Build/Products/Release-iphoneos/Spindle.app dist/Payload/
+          cp -R build/Build/Products/StudioPhoneTest-iphoneos/Spindle.app dist/Payload/
           (cd dist && zip -qry Spindle.ipa Payload)
           cp docs/icon.png dist/icon.png
           ls -la dist
@@ -96,6 +115,36 @@ jobs:
 
           $NOTES" --target "$GITHUB_SHA" --latest
           gh release delete ci-log -y --cleanup-tag || true
+
+      # After the release, so a test that fails still leaves the phone build to try; the
+      # run then shows as failed with the test results in the failure log.
+      - name: Unit tests (simulator)
+        run: |
+          set -o pipefail
+          # The newest iPhone simulator this runner has; the tests need one.
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, re, sys
+          d = json.load(sys.stdin)['devices']
+          # Runtime keys look like com.apple.CoreSimulator.SimRuntime.iOS-27-3; sort by the
+          # version numbers in them and ignore anything else in the key.
+          def version(k):
+              m = re.search(r'SimRuntime\.iOS-([\d-]+)', k)
+              return [int(x) for x in m.group(1).split('-') if x] if m else []
+          ios = sorted((k for k in d if re.search(r'SimRuntime\.iOS-\d', k)), key=version)
+          for k in reversed(ios):
+              phones = [x for x in d[k] if x['name'].startswith('iPhone')]
+              if phones:
+                  print(phones[0]['udid']); break
+          ")
+          if [ -z "$UDID" ]; then
+            echo "::warning::No iPhone simulator on this runner, so the unit tests did not run."
+            exit 0
+          fi
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build-tests \
+            CODE_SIGNING_ALLOWED=NO test 2>&1 | tee test.log | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          cat test.log >> build.log
+          grep -q "TEST SUCCEEDED" test.log
 
       - name: Publish failure log
         if: failure() && github.event_name != 'pull_request'

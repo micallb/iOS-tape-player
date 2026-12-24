@@ -38,11 +38,31 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
     case smoke, black, clear, white, red, cobalt, amber, mint, pink
     /// The clear shell with a sea-glass tint laid over it (the Studio Take label's pairing).
     case frostedBlue = "frosted_blue"
+    /// Spindle Studio shells: an existing shell photograph with a native material over it.
+    case graphite, tealTint = "teal_tint", champagne, charcoalMatte = "charcoal_matte"
     var id: String { rawValue }
 
     /// The shell photograph it is drawn from, and the material tint laid over it, if any.
-    var skinName: String { self == .frostedBlue ? "shell_clear" : "shell_\(rawValue)" }
+    var skinName: String {
+        switch self {
+        case .frostedBlue, .tealTint: "shell_clear"
+        case .graphite: "shell_smoke"
+        case .champagne, .charcoalMatte: "shell_white"
+        default: "shell_\(rawValue)"
+        }
+    }
     var tintName: String? { self == .frostedBlue ? "shell_frosted_blue_tint" : nil }
+
+    /// A Studio shell's material, drawn over its photograph in code.
+    var material: ShellMaterial? {
+        switch self {
+        case .graphite: ShellMaterial(tint: Color(hex: 0x3E4A5C), strength: 0.5, finish: .gloss)
+        case .tealTint: ShellMaterial(tint: Color(hex: 0x1F7F7A), strength: 0.46, finish: .gloss)
+        case .champagne: ShellMaterial(tint: Color(hex: 0xC9B48A), strength: 0.62, finish: .satin)
+        case .charcoalMatte: ShellMaterial(tint: Color(hex: 0x2E2F31), strength: 0.9, finish: .matte)
+        default: nil
+        }
+    }
 
     var name: String {
         switch self {
@@ -56,6 +76,10 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
         case .mint: "Mint"
         case .pink: "Bubblegum"
         case .frostedBlue: "Frosted blue"
+        case .graphite: "Smoked graphite"
+        case .tealTint: "Teal tint"
+        case .champagne: "Satin champagne"
+        case .charcoalMatte: "Matte charcoal"
         }
     }
 
@@ -71,6 +95,10 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
         case .mint: Color(red: 0.55, green: 0.85, blue: 0.74)
         case .pink: Color(red: 0.95, green: 0.55, blue: 0.72)
         case .frostedBlue: Color(hex: 0x6F9FA8)
+        case .graphite: Color(hex: 0x3A4352)
+        case .tealTint: Color(hex: 0x2A8A84)
+        case .champagne: Color(hex: 0xD6C49E)
+        case .charcoalMatte: Color(hex: 0x323335)
         }
     }
 
@@ -83,21 +111,43 @@ enum ShellStyle: String, Codable, CaseIterable, Identifiable {
         case .red, .cobalt, .amber: 0.72
         case .mint, .pink: 0.82
         case .frostedBlue: 0.55
+        case .graphite: 0.62
+        case .tealTint: 0.5
+        case .champagne, .charcoalMatte: 1.0
         }
     }
 
-    var isLight: Bool { [.clear, .white, .mint, .pink, .amber, .frostedBlue].contains(self) }
+    var isLight: Bool { [.clear, .white, .mint, .pink, .amber, .frostedBlue, .tealTint, .champagne].contains(self) }
+
+    /// Spindle Studio shells (docs/STUDIO.md).
+    var isStudio: Bool { material != nil }
+    /// The shells anyone can choose.
+    static var free: [ShellStyle] { allCases.filter { !$0.isStudio } }
+}
+
+/// The material of a Studio shell: a colour laid over the photograph where the plastic is
+/// (its own transparency kept), and the surface it has.
+struct ShellMaterial {
+    enum Finish { case gloss, satin, matte }
+    var tint: Color
+    /// How much of the tint covers the photograph's own colour (0...1).
+    var strength: Double
+    var finish: Finish
 }
 
 enum LabelStyle: String, Codable, CaseIterable, Identifiable {
     case original, photo, classic, stripes, kraft, artwork, minimal
     /// The curated designs: finished artwork with the title, side and length set live.
     case hifi, personal, analog, studioTake = "studio_take"
+    /// Spindle Studio label families, drawn natively (StudioCassettes.swift).
+    case archive, index, meridian, vector
     var id: String { rawValue }
     /// Printed like a shop-bought album cassette rather than written by hand.
     var isPrinted: Bool { self == .original || self == .photo }
     /// The layout of a curated design, if this is one.
     var design: LabelDesign? { LabelDesign.forStyle(self) }
+    /// Spindle Studio label families.
+    var isStudio: Bool { studioFamily != nil }
     var name: String {
         switch self {
         case .original: "Pre-recorded (printed)"
@@ -111,6 +161,50 @@ enum LabelStyle: String, Codable, CaseIterable, Identifiable {
         case .personal: "Personal"
         case .analog: "Analog"
         case .studioTake: "Studio Take"
+        case .archive: "Archive"
+        case .index: "Index"
+        case .meridian: "Meridian"
+        case .vector: "Vector"
+        }
+    }
+}
+
+/// The hubs inside the shell (Studio): white as most cassettes had, or moulded in a colour.
+enum HubColor: String, Codable, CaseIterable, Identifiable {
+    case white, black, smoke, red, cobalt, gold
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .white: "White"
+        case .black: "Black"
+        case .smoke: "Smoke"
+        case .red: "Red"
+        case .cobalt: "Cobalt"
+        case .gold: "Gold"
+        }
+    }
+
+    /// Multiplied over the white hub, so its moulding and teeth still show.
+    var tint: Color {
+        switch self {
+        case .white: .white
+        case .black: Color(white: 0.22)
+        case .smoke: Color(red: 0.55, green: 0.55, blue: 0.6)
+        case .red: Color(red: 0.86, green: 0.2, blue: 0.18)
+        case .cobalt: Color(red: 0.2, green: 0.36, blue: 0.82)
+        case .gold: Color(red: 0.9, green: 0.72, blue: 0.32)
+        }
+    }
+
+    var uiColor: UIColor {
+        switch self {
+        case .white: UIColor(white: 0.93, alpha: 1)
+        case .black: UIColor(white: 0.16, alpha: 1)
+        case .smoke: UIColor(red: 0.46, green: 0.46, blue: 0.5, alpha: 1)
+        case .red: UIColor(red: 0.78, green: 0.16, blue: 0.14, alpha: 1)
+        case .cobalt: UIColor(red: 0.16, green: 0.3, blue: 0.74, alpha: 1)
+        case .gold: UIColor(red: 0.85, green: 0.66, blue: 0.27, alpha: 1)
         }
     }
 }
@@ -134,10 +228,18 @@ enum TapeType: String, Codable, CaseIterable, Identifiable {
 /// How a home-made tape is lettered: typed, punched on a label maker or rubbed on
 /// letter by letter, the ways people who cared made a tape look finished.
 enum InkStyle: String, Codable, CaseIterable, Identifiable {
-    case typewriter, labelMaker, labelMakerRed, rubOn
+    /// The label-maker tapes (black and red) were retired in 1.29.93 (MB: "get rid of
+    /// those"): a tape stored with either decodes as typewriter, below.
+    case typewriter, rubOn
     /// The curated labels' lettering, each selectable on any label. The ballpoint's stored
     /// value is not "ballpoint": that was a pre-1.6 ink, and those tapes still read as typed.
     case precisionPrint, ballpoint = "ballpointPen", feltTip
+    /// The Listening Room's serif, free on any label: set in upper and lower case as
+    /// written, like a title on a quiet printed card. Since 1.29.94 it's Libre Baskerville,
+    /// a sturdy book serif made for reading at small sizes (Cormorant's hairlines looked
+    /// cheap at label size, and New York read the same; MB asked for another typeface).
+    /// The stored value is unchanged.
+    case listeningRoom
     var id: String { rawValue }
 
     /// Tapes from before 1.6 were handwritten (ballpoint, marker, felt-tip, pencil): they read as typed.
@@ -149,54 +251,55 @@ enum InkStyle: String, Codable, CaseIterable, Identifiable {
     var name: String {
         switch self {
         case .typewriter: "Typewriter"
-        case .labelMaker: "Label maker, black tape"
-        case .labelMakerRed: "Label maker, red tape"
         case .rubOn: "Rub-on letters"
         case .precisionPrint: "Precision print"
         case .ballpoint: "Ballpoint pen"
         case .feltTip: "Felt-tip pen"
+        case .listeningRoom: "Listening Room serif"
         }
     }
-    /// What the lettering reads as from across the room: the ink, or the label-maker tape.
+    /// What the lettering reads as from across the room: its ink. A tape's own lettering
+    /// colour (Studio) takes the ink's place while it's drawn.
     var color: Color {
+        if let o = InkStyle.drawingOverride { return o }
+        return baseColor
+    }
+
+    private var baseColor: Color {
         switch self {
         case .typewriter: Color(red: 0.11, green: 0.11, blue: 0.13)
-        case .labelMaker: Color(red: 0.07, green: 0.07, blue: 0.08)
-        case .labelMakerRed: Color(red: 0.66, green: 0.08, blue: 0.1)
         case .rubOn: Color(red: 0.05, green: 0.05, blue: 0.06)
         case .precisionPrint: Color(hex: 0x24272F)
         case .ballpoint: Color(hex: 0x263B67)
         case .feltTip: Color(hex: 0x272821)
+        case .listeningRoom: Color(hex: 0x302C24)
         }
     }
-    var isLabelTape: Bool { self == .labelMaker || self == .labelMakerRed }
-    /// Colour of the letters themselves.
-    var letterColor: Color { isLabelTape ? Color(white: 0.95) : color }
     func font(_ size: CGFloat) -> Font {
         switch self {
         case .typewriter: .custom("AmericanTypewriter", size: size * 0.86)
-        case .labelMaker, .labelMakerRed: .system(size: size * 0.78, weight: .heavy).width(.condensed)
         case .rubOn: .custom("HelveticaNeue-CondensedBlack", size: size * 0.92)
         case .precisionPrint: .custom(LabelFont.printBold, size: size * 0.82)
         case .ballpoint: .custom(LabelFont.hand, size: size * 1.12)
         case .feltTip: .custom(LabelFont.handBold, size: size * 1.12)
+        case .listeningRoom: .custom(RoomAppearance.listeningRoom.serif, size: size * 0.82)
         }
     }
-    /// Label makers, transfer sheets and the compact print only came in capitals.
+    /// Transfer sheets and the compact print only came in capitals.
     func text(_ s: String) -> String {
         switch self {
-        case .typewriter, .ballpoint, .feltTip: s
-        case .labelMaker, .labelMakerRed, .rubOn, .precisionPrint: s.uppercased()
+        case .typewriter, .ballpoint, .feltTip, .listeningRoom: s
+        case .rubOn, .precisionPrint: s.uppercased()
         }
     }
     /// Letter spacing, as a fraction of the size.
     var tracking: CGFloat {
         switch self {
         case .typewriter: 0
-        case .labelMaker, .labelMakerRed: 0.09
         case .rubOn: 0.03
         case .precisionPrint: 0.16
         case .ballpoint, .feltTip: 0
+        case .listeningRoom: 0.02
         }
     }
 }
@@ -224,6 +327,16 @@ struct Tape: Codable, Identifiable, Hashable {
     var originalChecked: Bool?
     /// A podcast episode recorded off the air onto this tape.
     var podcast: PodcastInfo?
+    /// A Spindle Studio J-card (and spine) the tape is dressed in; nil for the usual card.
+    /// Optional, so libraries and backups from before it decode as they were.
+    var jcard: JCardStyle?
+    /// Studio: the colour of the hubs the tape winds on; nil for the usual white.
+    var hubs: HubColor?
+    /// Studio: notes of your own, printed as a page of the tape's booklet.
+    var linerNotes: String?
+    /// Studio: colours picked freely, the case tray, spine, J-card inside, tape, window,
+    /// formulation name and sounds (see `TapeLook`).
+    var look: TapeLook?
 
     // Physical state — a tape remembers where it was left, like the real thing.
     /// Seconds of tape wound onto the side-A take-up reel.
@@ -235,7 +348,7 @@ struct Tape: Codable, Identifiable, Hashable {
     /// Everything the printed shell, label, J-card and spine show: when it changes, pictures
     /// made of the tape are out of date.
     var lookKey: String {
-        "\(title)|\(artist)|\(label.rawValue)|\(shell.rawValue)|\(ink.rawValue)|\(tapeType.rawValue)|\(minutesPerSide)|\(artworkFile ?? "")"
+        "\(title)|\(artist)|\(label.rawValue)|\(shell.rawValue)|\(ink.rawValue)|\(tapeType.rawValue)|\(minutesPerSide)|\(artworkFile ?? "")|\(jcard?.rawValue ?? "")|\(hubs?.rawValue ?? "")|\(look.map { String(describing: $0) } ?? "")"
     }
     var lengthName: String { "C\(Int((minutesPerSide * 2).rounded()))" }
 

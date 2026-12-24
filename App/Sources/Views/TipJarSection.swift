@@ -15,22 +15,27 @@ struct TipJarSection: View {
                         Button {
                             Task { @MainActor in message = await jar.tip(p) }
                         } label: {
-                            HStack(spacing: 12) {
+                            HStack(spacing: ChromeSpace.m) {
                                 Image(systemName: jar.symbol(of: p))
-                                    .frame(width: 26)
-                                    .foregroundStyle(.tint)
+                                    .frame(width: 28)
+                                    .foregroundStyle(.chromeAccent())
+                                    .accessibilityHidden(true)
                                 Text(jar.name(of: p)).foregroundStyle(.primary)
                                 Spacer()
                                 if jar.buying == p.id {
                                     ProgressView()
                                 } else {
+                                    // The App Store's own price, as it gives it.
                                     Text(p.displayPrice)
-                                        .font(.callout.weight(.semibold).monospacedDigit())
+                                        .font(ChromeType.numeric.weight(.semibold))
                                         .foregroundStyle(.secondary)
                                 }
                             }
+                            .frame(minHeight: ChromeMetrics.row)
+                            .contentShape(Rectangle())
                         }
                         .disabled(jar.buying != nil)
+                        .accessibilityLabel("\(jar.name(of: p)), \(p.displayPrice)")
                     }
                 } header: {
                     Text("Keep the reels turning")
@@ -46,8 +51,8 @@ struct TipJarSection: View {
     }
 
     private var footer: String {
-        let base = "Enjoying Spindle? A tip helps an independent developer keep making it. It's entirely optional: everything in Spindle is yours whether you tip or not."
+        let base = "A tip helps an independent developer keep making Spindle. It's optional and unlocks nothing: everything in Spindle is yours whether you tip or not."
         guard jar.given > 0 else { return base }
-        return base + " You've tipped \(jar.given) time\(jar.given == 1 ? "" : "s") — thank you."
+        return base + " You've tipped \(jar.given) time\(jar.given == 1 ? "" : "s"). Thank you."
     }
 }

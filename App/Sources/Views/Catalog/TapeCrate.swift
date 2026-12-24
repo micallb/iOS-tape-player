@@ -7,13 +7,20 @@ import UIKit
 /// next one out; drag up to tip it back. Each case clicks past. Tap a case behind to jump
 /// to it, tap the lifted one to put it in the deck, hold it for its menu (or drag it onto
 /// the player).
+///
+/// On the opened Duo held upright the same cases stand side by side on a low shelf
+/// instead (arrangement .shelf): swipe left or right to slide them along, tap one beside
+/// to bring it to the middle, tap the middle one to put it in the deck.
 struct TapeCrate: View {
     let tapes: [Tape]
     @Binding var focused: UUID?
     let actions: TapeActions
     /// A sideways swipe: to the next crate (+1) or the one before (-1).
     var onSideways: ((Int) -> Void)? = nil
+    /// Deep crate, flicked front to back, or a wide shelf, slid side to side.
+    var arrangement: CrateArrangement = .crate
     @Environment(DeckController.self) var deck
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(TapeLibrary.self) var library
     @Environment(MotionLight.self) var light
     /// How far the current drag has flicked, in cases (+ = toward the back of the crate).
@@ -29,14 +36,19 @@ struct TapeCrate: View {
     /// Points of drag per case.
     private let step: CGFloat = 64
 
+    private var onShelf: Bool { arrangement == .shelf }
+
     private var index: Int {
         tapes.firstIndex { $0.id == focused } ?? 0
     }
 
     var body: some View {
         GeometryReader { geo in
-            let detailsH: CGFloat = 108
-            let areaH = max(200, geo.size.height - detailsH)
+            // On the shelf the name and buttons share one row, so the cases get the height.
+            let detailsH: CGFloat = onShelf ? 60 : 108
+            // The shelf never takes more than its pane has, so it can't run into the details.
+            let areaH = onShelf ? max(90, geo.size.height - detailsH) : max(200, geo.size.height - detailsH)
+            let area = CGSize(width: geo.size.width, height: areaH)
             let i = index
             let store = Availability.shared
             let unavailable = Set(tapes.filter { store.isUnavailable($0) }.map(\.id))
@@ -44,14 +56,14 @@ struct TapeCrate: View {
                 ZStack {
                     if let stage {
                         CrateView(stage: stage, tapes: tapes, position: Double(i) + Double(drag), dragging: dragging,
-                                  unavailable: unavailable)
+                                  unavailable: unavailable, viewport: area, snaps: reduceMotion)
                             .grain(0.05)
                             .offset(x: sideways)
                             .opacity(1 - min(0.5, abs(sideways) / 600))
                     }
                     Color.clear
                         .contentShape(Rectangle())
-                        .gesture(flick(count: tapes.count, index: i))
+                        .gesture(flick(count: tapes.count, index: i, step: onShelf ? ShelfFit.step(for: area) : step))
                         .simultaneousGesture(SpatialTapGesture().onEnded { v in tapped(at: v.location) })
                         .contextMenu {
                             if tapes.indices.contains(i) { TapeMenu(tape: tapes[i], actions: actions) }
@@ -74,11 +86,20 @@ struct TapeCrate: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(tapes.indices.contains(i)
                     ? "\(tapes[i].title), \(tapes[i].artist)\(unavailable.contains(tapes[i].id) ? ", needs a connection" : "")"
-                    : "Crate")
-                .accessibilityHint("Swipe up or down to flick through the cases. Double-tap to put it in the deck.")
-                .accessibilityAction(named: "Next crate") { onSideways?(1) }
-                .accessibilityAction(named: "Previous crate") { onSideways?(-1) }
+                        + (onShelf && deck.tape?.id == tapes[i].id ? ", in the deck" : "")
+                    : (onShelf ? "Shelf" : "Crate"))
+                .accessibilityValue(onShelf && !tapes.isEmpty ? "\(i + 1) of \(tapes.count)" : "")
+                .accessibilityHint(onShelf
+                    ? "Swipe up or down to move along the shelf. Double-tap to put it in the deck."
+                    : "Swipe up or down to flick through the cases. Double-tap to put it in the deck.")
+                .accessibilityAction(named: onShelf ? "Next tape" : "Next crate") {
+                    if onShelf { go(to: i + 1) } else { onSideways?(1) }
+                }
+                .accessibilityAction(named: onShelf ? "Previous tape" : "Previous crate") {
+                    if onShelf { go(to: i - 1) } else { onSideways?(-1) }
+                }
                 .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier(onShelf ? "tapeShelf" : "tapeCrate")
                 .accessibilityAction { if tapes.indices.contains(i) { actions.load(tapes[i], false) } }
                 .accessibilityAdjustableAction { dir in
                     switch dir {
@@ -88,13 +109,13 @@ struct TapeCrate: View {
                     }
                 }
                 if tapes.indices.contains(i) {
-                    TapeDetails(tape: tapes[i], actions: actions)
+                    TapeDetails(tape: tapes[i], actions: actions, compact: onShelf)
                         .padding(.horizontal, 16)
                         .frame(height: detailsH - 4, alignment: .top)
                 }
             }
         }
-        .onAppear { if stage == nil { stage = CrateStage() } }
+        .onAppear { if stage == nil { stage = CrateStage(arrangement: arrangement) } }
     }
 
     private func tapped(at point: CGPoint) {
@@ -102,9 +123,15 @@ struct TapeCrate: View {
         if k == index { actions.load(tapes[k], false) } else { go(to: k) }
     }
 
-    private func flick(count: Int, index i: Int) -> some Gesture {
+    private func flick(count: Int, index i: Int, step: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 8)
             .onChanged { v in
+                if onShelf {
+                    // Only a sideways drag slides the shelf; up and down are left alone.
+                    if axis == nil { axis = abs(v.translation.width) >= abs(v.translation.height) ? .horizontal : .vertical }
+                    if axis == .horizontal { track(-v.translation.width / step, count: count, index: i) }
+                    return
+                }
                 if axis == nil {
                     axis = onSideways != nil && abs(v.translation.width) > abs(v.translation.height) * 1.3 ? .horizontal : .vertical
                 }
@@ -112,22 +139,23 @@ struct TapeCrate: View {
                     sideways = v.translation.width * 0.6
                     return
                 }
-                dragging = true
-                var p = v.translation.height / step
-                // Rubber-band past either end of the crate.
-                let lo = -CGFloat(i), hi = CGFloat(count - 1 - i)
-                if p < lo { p = lo + (p - lo) * 0.25 }
-                if p > hi { p = hi + (p - hi) * 0.25 }
-                drag = p
-                let t = Int(p.rounded())
-                if t != tick {
-                    tick = t
-                    haptic.selectionChanged()
-                    deck.fx.play(.click)
-                }
+                track(v.translation.height / step, count: count, index: i)
             }
             .onEnded { v in
                 defer { axis = nil }
+                if onShelf {
+                    guard axis == .horizontal else { return }
+                    dragging = false
+                    // Dragging left brings the cases on the right to the middle. Let go
+                    // still, it lands on the case under your finger; flicked, it carries on
+                    // a little way (never more than a few cases).
+                    let moved = -v.translation.width / step
+                    let fling = abs(v.velocity.width) > 350
+                        ? max(-4, min(4, -(v.predictedEndTranslation.width - v.translation.width) / step * 0.6)) : 0
+                    let target = min(max(i + Int((moved + fling).rounded()), 0), count - 1)
+                    land(on: target)
+                    return
+                }
                 if axis == .horizontal {
                     let w = v.predictedEndTranslation.width
                     if abs(w) > 120 {
@@ -141,6 +169,23 @@ struct TapeCrate: View {
                 let target = min(max(i + Int(predicted.rounded()), 0), count - 1)
                 land(on: target)
             }
+    }
+
+    /// Follow the finger, `cases` from the current one, with a click at each case passed.
+    private func track(_ cases: CGFloat, count: Int, index i: Int) {
+        dragging = true
+        var p = cases
+        // Rubber-band past either end of the crate.
+        let lo = -CGFloat(i), hi = CGFloat(count - 1 - i)
+        if p < lo { p = lo + (p - lo) * 0.25 }
+        if p > hi { p = hi + (p - hi) * 0.25 }
+        drag = p
+        let t = Int(p.rounded())
+        if t != tick {
+            tick = t
+            haptic.selectionChanged()
+            deck.fx.play(.click)
+        }
     }
 
     private func go(to k: Int) {
@@ -162,14 +207,62 @@ struct TapeCrate: View {
 
 // MARK: - The crate in 3D
 
+/// How the cases in the 3D crate stand.
+enum CrateArrangement {
+    /// One behind another in a deep crate, flicked front to back.
+    case crate
+    /// Side by side on a low display shelf, the chosen one in the middle facing you.
+    case shelf
+}
+
+/// How the shelf fits the pane it is given: how many cases stand either side of the middle
+/// one, and how far a drag moves it. The same numbers drive the gesture and the scene.
+enum ShelfFit {
+    static let caseW: Double = 69.6, caseH: Double = 110.5, caseD: Double = 17.2
+    /// The lens: a little longer than the crate's, so the cases aren't distorted at the sides.
+    static let fieldOfView: Double = 26
+    /// Half the height the camera keeps in view around the cases (shelf and a margin).
+    static let halfHeight: Double = 72
+
+    /// Cases either side of the middle one: two in a wide pane (five in all), else one.
+    static func reach(for area: CGSize) -> Int {
+        guard area.width > 0, area.height > 0 else { return 1 }
+        let aspect = Double(area.width / area.height)
+        // Five fit when they need the cases no more than a fifth smaller than the height allows.
+        let needed = halfWidth(reach: 2) / (heightDistance * tanHalf * 1.2)
+        return aspect >= needed ? 2 : 1
+    }
+
+    /// Where a case `p` places from the middle stands across the shelf.
+    static func x(_ p: Double) -> Double {
+        let m = abs(p), near = min(m, 1), far = max(0, m - 1)
+        return (p < 0 ? -1 : 1) * (caseW * 1.06 * near + caseW * 0.8 * far)
+    }
+
+    /// Half the shelf's width for `reach` cases either side, to the outside of its ends.
+    static func halfWidth(reach: Int) -> Double { x(Double(reach)) + caseW / 2 + 16 }
+
+    static var tanHalf: Double { tan(fieldOfView / 2 * .pi / 180) }
+    /// How far back the camera stands for the cases to fill the pane's height.
+    static var heightDistance: Double { halfHeight / tanHalf }
+
+    /// Points of drag that slide the shelf by one case: about one case's width on screen.
+    static func step(for area: CGSize) -> CGFloat {
+        let r = reach(for: area)
+        return max(64, area.width / CGFloat(2 * r + 1))
+    }
+}
+
 private struct CrateView: UIViewRepresentable {
     let stage: CrateStage
     let tapes: [Tape]
     let position: Double
     let dragging: Bool
     let unavailable: Set<UUID>
+    var viewport: CGSize = .zero
+    var snaps = false
     @Environment(TapeLibrary.self) var library
-    @Environment(\.spindleEnvironment) var env
+    @Environment(\.stageLook) var env
 
     func makeCoordinator() -> CrateStage { stage }
 
@@ -183,13 +276,15 @@ private struct CrateView: UIViewRepresentable {
         v.rendersContinuously = false
         stage.setRoom(env)
         stage.attach(v)
-        stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, library: library)
+        stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, library: library,
+                     viewport: viewport, snaps: snaps)
         return v
     }
 
     func updateUIView(_ v: SCNView, context: Context) {
         stage.setRoom(env)
-        stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, library: library)
+        stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, library: library,
+                     viewport: viewport, snaps: snaps)
     }
 
     static func dismantleUIView(_ v: SCNView, coordinator: CrateStage) {
@@ -201,6 +296,7 @@ private struct CrateView: UIViewRepresentable {
 /// eased toward where the flick puts it.
 @MainActor
 final class CrateStage {
+    let arrangement: CrateArrangement
     private let scene: SCNScene
     private let camera: SCNNode
     private let shelf = SCNNode()
@@ -223,6 +319,13 @@ final class CrateStage {
     /// Cases dimmed for want of a connection, and how each drawn case is shown now.
     private var unavailable: Set<UUID> = []
     private var veiled: [UUID: Bool] = [:]
+    /// The shelf: its boards (rebuilt when the pane wants more or fewer cases beside the
+    /// middle one), the pane it is framed for, and whether to move without springing.
+    private let furniture = SCNNode()
+    private var reach = 0
+    private var viewport: CGSize = .zero
+    private var snaps = false
+    private var room: StageLook?
 
     private static let caseW: CGFloat = 69.6, caseH: CGFloat = 110.5, caseD: CGFloat = 17.2
     /// Distance between cases standing in the crate.
@@ -230,19 +333,27 @@ final class CrateStage {
     private static let innerW: CGFloat = 78, board: CGFloat = 8
     private static let frontZ: CGFloat = 70, backZ: CGFloat = -205
 
-    init() {
+    init(arrangement: CrateArrangement = .crate) {
+        self.arrangement = arrangement
         scene = Objects3D.baseScene(floorY: -6.5)
         // No screen-space occlusion here: it crawls in bands over cases on the move.
-        camera = Objects3D.camera(fieldOfView: 30, occlusion: false)
-        Pose.looking(from: SCNVector3(0, 320, 232), at: SCNVector3(0, 62, -30)).apply(to: camera)
+        camera = Objects3D.camera(fieldOfView: arrangement == .shelf ? ShelfFit.fieldOfView : 30, occlusion: false)
         scene.rootNode.addChildNode(camera)
         scene.rootNode.addChildNode(shelf)
-        buildCrate()
+        switch arrangement {
+        case .crate:
+            Pose.looking(from: SCNVector3(0, 320, 232), at: SCNVector3(0, 62, -30)).apply(to: camera)
+            buildCrate()
+        case .shelf:
+            scene.rootNode.addChildNode(furniture)
+            frameShelf(for: CGSize(width: 3, height: 1))
+        }
     }
 
-    /// The room's light and crate wood (only does anything when the room changed).
-    func setRoom(_ env: SpindleEnvironment) {
-        Objects3D.apply(env, to: scene)
+    /// The room's light and the crate's material (only does anything when they changed).
+    func setRoom(_ look: StageLook) {
+        room = look
+        Objects3D.apply(look, to: scene)
     }
 
     func attach(_ v: SCNView) {
@@ -257,6 +368,7 @@ final class CrateStage {
             }
         }
         let l = CADisplayLink(target: proxy, selector: #selector(StageLinkProxy.step))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         l.add(to: .main, forMode: .common)
         link = l
         lastTime = CACurrentMediaTime()
@@ -267,8 +379,15 @@ final class CrateStage {
         link = nil
     }
 
-    func update(tapes: [Tape], position: Double, dragging: Bool, unavailable: Set<UUID>, library: TapeLibrary) {
+    func update(tapes: [Tape], position: Double, dragging: Bool, unavailable: Set<UUID>, library: TapeLibrary,
+                viewport: CGSize = .zero, snaps: Bool = false) {
         self.library = library
+        self.snaps = snaps
+        if arrangement == .shelf, viewport.width > 0, viewport.height > 0, viewport != self.viewport {
+            self.viewport = viewport
+            frameShelf(for: viewport)
+            dirty = true
+        }
         if tapes.map(\.id) != self.tapes.map(\.id) { dirty = true }
         if unavailable != self.unavailable {
             self.unavailable = unavailable
@@ -297,7 +416,11 @@ final class CrateStage {
             var n: SCNNode? = h.node
             while let node = n {
                 if let s = node.name, let id = UUID(uuidString: s) {
-                    if (places[id] ?? 0) > -0.5 { return id }
+                    switch arrangement {
+                    // On the shelf any case you can see can be tapped.
+                    case .shelf: if !(nodes[id]?.isHidden ?? true), (nodes[id]?.opacity ?? 0) > 0.3 { return id }
+                    case .crate: if (places[id] ?? 0) > -0.5 { return id }
+                    }
                     break
                 }
                 n = node.parent
@@ -313,7 +436,8 @@ final class CrateStage {
         let dt = min(1.0 / 20, max(1.0 / 240, now - lastTime))
         lastTime = now
         var moved = false
-        if dragging {
+        if dragging || snaps {
+            // Following the finger, or Reduce Motion: straight there, no spring.
             if x != target { x = target; velocity = 0; moved = true }
         } else if abs(target - x) > 0.0008 || abs(velocity) > 0.0008 {
             // A gently damped spring, so a flick lands with a little give.
@@ -340,7 +464,10 @@ final class CrateStage {
         let count = tapes.count
         var keep = Set<UUID>()
         if count > 0 {
-            let lo = max(0, Int(x.rounded(.down)) - 2), hi = min(count - 1, Int(x.rounded(.up)) + 9)
+            // The crate shows a couple tipped forward and the cases standing behind; the
+            // shelf, those either side of the middle and one more coming in at each end.
+            let before = arrangement == .shelf ? reach + 1 : 2, after = arrangement == .shelf ? reach + 1 : 9
+            let lo = max(0, Int(x.rounded(.down)) - before), hi = min(count - 1, Int(x.rounded(.up)) + after)
             if lo <= hi {
                 for k in lo...hi {
                     let t = tapes[k]
@@ -374,6 +501,7 @@ final class CrateStage {
     }
 
     private func place(_ node: SCNNode, _ p: Double) {
+        if arrangement == .shelf { return placeOnShelf(node, p) }
         let behind = max(0, p), ahead = max(0, -p)
         let lift = 26 * max(0, 1 - abs(p))
         let z = -Float(behind) * Self.spacing + Float(min(ahead, 1)) * 6 + Float(max(0, ahead - 1)) * 2.5
@@ -385,6 +513,24 @@ final class CrateStage {
         var opacity = 1.0
         if behind > 8 { opacity = 1 - (behind - 8) }
         if ahead > 1.3 { opacity = 1 - (ahead - 1.3) / 0.6 }
+        node.opacity = CGFloat(max(0, min(1, opacity)))
+        node.isHidden = opacity <= 0.01
+    }
+
+    /// On the shelf: the case at `p` = 0 upright in the middle, a little forward, facing
+    /// you; those beside it turned in toward you and set back, the further ones tucked
+    /// a little behind their neighbours, the way a small shop display stands them.
+    private func placeOnShelf(_ node: SCNNode, _ p: Double) {
+        let m = abs(p), near = min(m, 1), far = max(0, m - 1)
+        let side: Double = p < 0 ? -1 : 1
+        let z = 8 * (1 - near) - 14 * near - 8 * far
+        let yaw = -side * (0.40 * near + 0.10 * far)
+        node.position = SCNVector3(Float(ShelfFit.x(p)), 0, Float(z))
+        // Leaning back a touch against the back board.
+        node.eulerAngles = SCNVector3(-0.05, Float(yaw), 0)
+        // Cases slide in and out of view past the ends of the shelf.
+        let edge = Double(reach)
+        let opacity = 1 - max(0, m - edge - 0.3) / 0.6
         node.opacity = CGFloat(max(0, min(1, opacity)))
         node.isHidden = opacity <= 0.01
     }
@@ -481,6 +627,74 @@ final class CrateStage {
         let edge = sleeved(shell.withAlphaComponent(1))
         // SCNBox: front, right, back, left, top, bottom.
         return [front, edge, back, spine, edge, sleeved(UIColor(white: 0.12, alpha: 1))]
+    }
+
+    /// Frame the shelf for a pane: as many cases beside the middle one as its width allows,
+    /// the camera far enough back that the middle case (and the shelf under it) is whole.
+    private func frameShelf(for area: CGSize) {
+        let r = ShelfFit.reach(for: area)
+        if r != reach {
+            reach = r
+            buildShelf(reach: r)
+        }
+        let aspect = Double(area.width / max(area.height, 1))
+        let tanHalf = ShelfFit.tanHalf
+        // Too narrow for even one case either side whole: keep the middle one whole and
+        // let its neighbours run off the edges.
+        let halfW = aspect < 1.3 ? ShelfFit.caseW * 1.25 : ShelfFit.halfWidth(reach: r)
+        let distance = max(ShelfFit.heightDistance, halfW / (tanHalf * aspect)) + 24
+        let target = SCNVector3(0, 52, -8)
+        let tilt = 0.17
+        let eye = SCNVector3(0, Float(52 + distance * sin(tilt)), Float(-8 + distance * cos(tilt)))
+        Pose.looking(from: eye, at: target).apply(to: camera)
+    }
+
+    /// A shallow display shelf in the room's wood: a base board, a low rail along the front,
+    /// a back board lower than the cases, and sloping ends.
+    private func buildShelf(reach: Int) {
+        furniture.childNodes.forEach { $0.removeFromParentNode() }
+        let halfW = CGFloat(ShelfFit.halfWidth(reach: reach))
+        let front: CGFloat = 24, back: CGFloat = -66, b: CGFloat = 6
+        func wood(_ w: CGFloat, _ h: CGFloat) -> SCNMaterial {
+            let m = Objects3D.wood()
+            // The grain at the board's proportions rather than squeezed along it.
+            if w > h { m.diffuse.contentsTransform = SCNMatrix4MakeScale(1, Float(h / w), 1) }
+            return m
+        }
+        func board(_ w: CGFloat, _ h: CGFloat, _ l: CGFloat, _ p: SCNVector3, face: (CGFloat, CGFloat)) {
+            let box = SCNBox(width: w, height: h, length: l, chamferRadius: 1.2)
+            box.materials = [wood(face.0, face.1)]
+            let n = SCNNode(geometry: box)
+            n.position = p
+            furniture.addChildNode(n)
+        }
+        let depth = front - back
+        board(2 * halfW, b, depth, SCNVector3(0, Float(-b / 2), Float((front + back) / 2)), face: (2 * halfW, depth))
+        board(2 * halfW, 60, b, SCNVector3(0, 30, Float(back - b / 2)), face: (2 * halfW, 60))
+        board(2 * halfW, 11, 5, SCNVector3(0, 5.5 - Float(b), Float(front + 2.5)), face: (2 * halfW, 11))
+        // The ends: low at the front, up to the back board's height at the back.
+        let profile = UIBezierPath()
+        profile.move(to: CGPoint(x: -front - 5, y: -b))
+        profile.addLine(to: CGPoint(x: -front - 5, y: 12))
+        profile.addLine(to: CGPoint(x: -back + b, y: 60))
+        profile.addLine(to: CGPoint(x: -back + b, y: -b))
+        profile.close()
+        for s: Float in [-1, 1] {
+            let shape = SCNShape(path: profile, extrusionDepth: b)
+            shape.chamferRadius = 1
+            let m = wood(depth, 60)
+            shape.materials = [m, m, m]
+            let n = SCNNode(geometry: shape)
+            // The profile is drawn across (x = back to front) and turned to run front to back.
+            n.eulerAngles.y = .pi / 2
+            n.position = SCNVector3(s * Float(halfW - b / 2), 0, 0)
+            furniture.addChildNode(n)
+        }
+        // New boards take the room's wood.
+        if let room {
+            scene.rootNode.name = nil
+            Objects3D.apply(room, to: scene)
+        }
     }
 
     private func buildCrate() {

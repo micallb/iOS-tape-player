@@ -16,7 +16,10 @@ struct PocketDimmer: View {
     @State private var host = HostWindow()
     /// The screen that was dimmed, so waking restores the same one even after a fold.
     @State private var dimmedScreen: UIScreen?
-    let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    /// Only while pocket mode is on, a tape is running and Spindle is on screen is there
+    /// anything to watch for: no clock ticks the rest of the time.
+    private var watching: Bool { settings.pocketMode && deck.isRunning && phase == .active }
 
     var body: some View {
         ZStack {
@@ -38,12 +41,18 @@ struct PocketDimmer: View {
                     .accessibilityLabel("Screen dimmed. Tap to show the player.")
             }
         }
-        .onReceive(timer) { now in
-            guard settings.pocketMode, deck.isRunning, phase == .active else {
+        // A check every two seconds, made by a task that exists only while watching (a
+        // timer kept in the view itself was made again at every redraw of the view).
+        .task(id: watching) {
+            guard watching else {
                 if dimmed { wake() }
                 return
             }
-            if !dimmed, now.timeIntervalSince(lastTouch) > 20 { dim() }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                if !dimmed, Date().timeIntervalSince(lastTouch) > 20 { dim() }
+            }
         }
         .onChange(of: phase) { _, p in if p != .active, dimmed { wake() } }
     }

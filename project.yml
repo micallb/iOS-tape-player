@@ -4,6 +4,13 @@ options:
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
+# StudioPhoneTest: the Studio phone-test build only (a Release build with the test-only
+# Studio switch compiled in, SPINDLE_STUDIO_PHONE_TEST). See docs/STUDIO_TESTING.md.
+# Debug and Release never define that flag; the pre-build check below enforces it.
+configs:
+  Debug: debug
+  Release: release
+  StudioPhoneTest: release
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -32,6 +39,27 @@ targets:
         SWIFT_STRICT_CONCURRENCY: minimal
         CODE_SIGN_STYLE: Manual
         DEVELOPMENT_TEAM: ""
+      configs:
+        StudioPhoneTest:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) SPINDLE_STUDIO_PHONE_TEST
+        # The demo tapes for Settings › Developer › Load demo tapes, which only the
+        # phone-test build has: keep the file out of Release (and so the App Store).
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: DemoTapes.zip
+    preBuildScripts:
+      - name: Studio test switch only in StudioPhoneTest
+        basedOnDependencyAnalysis: false
+        script: |
+          case " ${SWIFT_ACTIVE_COMPILATION_CONDITIONS} " in
+            *" SPINDLE_STUDIO_PHONE_TEST "*)
+              if [ "${CONFIGURATION}" != "StudioPhoneTest" ]; then
+                echo "error: SPINDLE_STUDIO_PHONE_TEST is set in the ${CONFIGURATION} configuration; it belongs to StudioPhoneTest only."
+                exit 1
+              fi
+              case " ${SWIFT_ACTIVE_COMPILATION_CONDITIONS} " in
+                *" APPSTORE "*) echo "error: the Studio test switch can't be built into the App Store flavour."; exit 1;;
+              esac;;
+          esac
     info:
       path: App/Info.plist
       properties:
@@ -54,6 +82,12 @@ targets:
           - BarlowCondensed_700Bold.ttf
           - Caveat_400Regular.ttf
           - Caveat_700Bold.ttf
+          # The Listening Room's typography (SIL OFL 1.1; licences beside them).
+          - LibreBaskerville-Regular.ttf
+          - LibreBaskerville-Italic.ttf
+          - DMSans-Regular.ttf
+          - DMSans-Bold.ttf
+          - IBMPlexMono-Regular.ttf
         NSAppleMusicUsageDescription: Spindle turns albums and playlists from your music library and Apple Music into cassettes.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -84,4 +118,63 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [public.zip-archive, com.pkware.zip-archive]
-    scheme: {}
+        # Share › Spindle hands an Apple Music link over as spindle://share?url=…
+        CFBundleURLTypes:
+          - CFBundleURLName: com.micallb.spindle
+            CFBundleURLSchemes: [spindle]
+    dependencies:
+      - target: SpindleShare
+    scheme:
+      # Local StoreKit testing in Xcode (Studio and the tips); no effect on device builds.
+      storeKitConfiguration: StoreKit/Spindle.storekit
+      # Unit tests (App/Tests): run on a simulator with xcodebuild test; the device build
+      # never builds them.
+      testTargets:
+        - SpindleTests
+
+  # Share › Spindle: an album, song, playlist or artist shared from the Music app opens
+  # Spindle with its link (ShareExtension/ShareViewController.swift).
+  SpindleShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.micallb.spindle.share
+        PRODUCT_NAME: SpindleShare
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+        SKIP_INSTALL: YES
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Spindle
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+
+  # Unit tests for the designer's undo steps and canvas rules, Settings' pages and saved
+  # preferences, and the shared sizes (App/Tests). Hosted in the app, Debug only.
+  SpindleTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: App/Tests
+    dependencies:
+      - target: Spindle
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.micallb.spindle.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_STRICT_CONCURRENCY: minimal
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""

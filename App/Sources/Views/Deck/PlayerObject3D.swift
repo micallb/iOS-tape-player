@@ -3,9 +3,12 @@ import SceneKit
 
 // The chosen player as a thing on the table, to turn round and look at closely. Its
 // body is the photographed plate's own outline extruded to the machine's depth (handle
-// openings and all), the photograph is its face, the loaded tape sits behind the real
-// window under a pane of clear plastic, and the back carries a battery door and a rating
-// label. Tap the window to take the tape out, or to choose one to put in.
+// openings and all), the photograph is its face, and the back carries a battery door
+// and a rating label. The cassette door is the panel that opens on the real machine,
+// hung from its own hinge over a recessed bay with spindles, capstan, pinch roller and
+// head; the tape rides in the door's holder or stays on the spindles, as the machine
+// does it. Its keys are where the machine has them: in a slot, along the top, or on
+// the bumps down its side.
 
 /// Builds the model of one player.
 @MainActor
@@ -22,16 +25,30 @@ final class PlayerRig {
     private(set) var tapeNode: SCNNode?
     private var tapeRest: SCNVector3?
     /// The cassette door: a piece of the face on a hinge, carrying the window's glass
-    /// and the tape in its holder. Nil on a machine with no photographed plate.
+    /// (and, on a holder, the tape). Nil on a machine with no photographed plate.
     private var doorNode: SCNNode?
     /// The door's opening (root space) and where its hinge is.
     private var doorRect: CGRect = .zero
     private var hingePoint: CGPoint = .zero
+    private var hinge: PlayerMechanics.Edge = .bottom
+    /// How far it opens, in radians.
+    private var openAngle: Float = 0.42
+    /// The tape rides in the door (a holder), or stays on the spindles (a lid).
+    private var carried = true
+    private var damped = false
+    /// How far behind the face the tape sits in its bay.
+    private var tapeDepth: CGFloat = 0
+    /// A separate eject button on the face (root space).
+    private var ejectRect: CGRect?
     private var isOpen = false
-    /// The five transport keys as solid keys: stop/eject, rew, play, ff, pause.
+    /// The keys as solid keys, in the machine's order, each with what it does, where it
+    /// rests and which way it goes in when pressed.
     private var keyNodes: [SCNNode] = []
-    private var keyDepth: CGFloat = 1.5
+    private var keyFunctions: [KeyFunction] = []
+    private var keyRest: [SCNVector3] = []
+    private var keyTravel: [SCNVector3] = []
     private var latched: [Bool] = []
+
     /// Keys a finger is holding down right now.
     private var held: Set<Int> = []
     /// The loaded tape's turning parts: its two packs and two hubs (left, right as you
@@ -49,15 +66,16 @@ final class PlayerRig {
     init(model m: PlayerModel, tape: Tape?, side: Side, library: TapeLibrary) {
         self.library = library
         let assets = PlateAssets.find(m)
+        let mech = m.mechanics
         let aspect: CGFloat = assets.map { $0.layout.aspect } ?? 1.6
         let W = aspect >= 1 ? Self.size : Self.size * aspect
         let H = aspect >= 1 ? Self.size / aspect : Self.size
         // How deep the real things are, for their face.
         let D: CGFloat
         switch m.family {
-        case .portable: D = min(W, H) * 0.3
-        case .boombox: D = H * 0.42
-        case .homeDeck: D = W * 0.62
+        case .portable: D = min(W, H) * (mech.depth ?? 0.3)
+        case .boombox: D = H * (mech.depth ?? 0.42)
+        case .homeDeck: D = W * (mech.depth ?? 0.62)
         }
         // The face shaped by its height map, where the skin has one: knobs and bezels
         // stand off it, windows and grilles sink into it. The body comes forward to
@@ -84,21 +102,60 @@ final class PlayerRig {
             return CGRect(x: x, y: top - h, width: w, height: h).insetBy(dx: -grow, dy: -grow)
         }
 
-        var keys: [SCNNode] = []
-        var keysDepth: CGFloat = 1.5
+        var keys: [(node: SCNNode, function: KeyFunction, travel: SCNVector3)] = []
         if let assets, let outline = PlateOutline(assets: assets) {
             let unit = W / CGFloat(outline.width)
-            let shape = SCNShape(path: outline.path, extrusionDepth: D / unit)
-            shape.chamferRadius = 1.4
-            shape.chamferMode = inset > 0 ? .back : .both
+            let win = place(assets.layout.window, grow: W * 0.004)
+            window = win
+            let up = win.height > win.width
+            upright = up
+            let door = place(assets.door)
+            doorRect = door
+            let edge = assets.hinge
+            hinge = edge
+            carried = mech.carry == .door
+            damped = mech.damped
+            let degrees = mech.angle ?? (edge == .left || edge == .right ? 29 : 24)
+            openAngle = Float(degrees * .pi / 180)
+            if let e = mech.eject { ejectRect = place(e) }
+
+            // The bay: a recess as deep as a cassette is thick, cut into the front of
+            // the body behind the door (behind the shaped face's rim, where there is one).
+            let cassette = Self.tapeRect(window: win, upright: up)
+            let well = min(D * 0.55, max(2, min(cassette.width, cassette.height) * 0.22))
+            let depthIn = inset + well * 0.55
+            tapeDepth = depthIn
+            // Inside the door's edge, and well inside the body's (so it never cuts
+            // past a rounded corner).
+            let inner = CGRect(x: -W / 2, y: -H / 2, width: W, height: H).insetBy(dx: min(W, H) * 0.05, dy: min(W, H) * 0.05)
+            let opening = door.insetBy(dx: min(door.width, door.height) * 0.03, dy: min(door.width, door.height) * 0.03)
+                .intersection(inner)
             let body = Self.bodyMaterial(m.material, colour: outline.edgeColour)
             let front = Objects3D.plastic(outline.edgeColour, roughness: 0.6)
-            // SCNShape: front, back, sides, front chamfer, back chamfer.
-            shape.materials = [front, body, body, body, body]
-            let bodyNode = SCNNode(geometry: shape)
-            bodyNode.scale = SCNVector3(Float(unit), Float(unit), Float(unit))
-            bodyNode.name = "body"
-            root.addChildNode(bodyNode)
+            let pierced = outline.path.copy() as? UIBezierPath ?? UIBezierPath()
+            let hole = CGRect(x: opening.minX / unit, y: opening.minY / unit, width: opening.width / unit, height: opening.height / unit)
+            pierced.append(UIBezierPath(roundedRect: hole, cornerRadius: min(hole.width, hole.height) * 0.06))
+            pierced.usesEvenOddFillRule = true
+            // SCNShape: front, back, sides, front chamfer, back chamfer. The front slice
+            // has the bay cut through it; the core behind it is the bay's floor.
+            let skin = SCNShape(path: pierced, extrusionDepth: well / unit)
+            skin.chamferRadius = inset > 0 ? 0 : 1.4
+            skin.chamferMode = .front
+            skin.materials = [front, body, body, body, body]
+            let skinNode = SCNNode(geometry: skin)
+            skinNode.scale = SCNVector3(Float(unit), Float(unit), Float(unit))
+            skinNode.position = SCNVector3(0, 0, Float(D / 2 - well / 2))
+            skinNode.name = "body"
+            root.addChildNode(skinNode)
+            let core = SCNShape(path: outline.path, extrusionDepth: (D - well) / unit)
+            core.chamferRadius = 1.4
+            core.chamferMode = .back
+            core.materials = [Objects3D.plastic(UIColor(white: 0.05, alpha: 1), roughness: 0.85), body, body, body, body]
+            let coreNode = SCNNode(geometry: core)
+            coreNode.scale = SCNVector3(Float(unit), Float(unit), Float(unit))
+            coreNode.position = SCNVector3(0, 0, -Float(well / 2))
+            coreNode.name = "body"
+            root.addChildNode(coreNode)
             if inset > 0 {
                 // The sides carried forward to the shaped face, open in front so nothing
                 // covers what sinks into it.
@@ -110,37 +167,38 @@ final class PlayerRig {
                 open.writesToDepthBuffer = false
                 rim.materials = [open, open, body, body, body]
                 let rimNode = SCNNode(geometry: rim)
-                rimNode.scale = bodyNode.scale
+                rimNode.scale = skinNode.scale
                 rimNode.position.z = Float(D / 2 + inset / 2)
                 rimNode.name = "body"
                 root.addChildNode(rimNode)
             }
+            // The floor of the bay and the transport standing on it.
+            let floorZ = Float(D / 2 - well)
+            let backing: Any = Skin.image(mech.backing).map { $0 as Any } ?? UIColor(white: 0.06, alpha: 1)
+            root.addChildNode(Self.plane(backing, rect: opening, z: floorZ + 0.03, order: 1, name: "bay"))
+            root.addChildNode(Self.transport(in: cassette, upright: up, floor: floorZ, height: max(0.5, well * 0.45 - 0.15)))
 
-            let win = place(assets.layout.window, grow: W * 0.004)
-            window = win
-            let up = win.height > win.width
-            upright = up
-            let door = place(assets.door)
-            doorRect = door
-            // The compartment behind the door, and the transport in it.
-            root.addChildNode(Self.plane(UIColor(white: 0.035, alpha: 1), rect: door, z: fz + 0.03, order: 1, name: "bay"))
-            root.addChildNode(Self.plane(Self.bayImage(win.size), rect: win, z: fz + 0.05, order: 1, name: "bay"))
             let cut = Self.cutDoor(assets.plate, door: assets.door)
             // The face's relief, so it takes the light like a moulded, machined thing.
             let relief = PlateRelief.normalMap(for: m.id, plate: assets.plate)
-            // The door hangs from its bottom edge (an upright one from its side, like a
-            // book), at the face.
-            let hinge = SCNNode()
-            hinge.name = "door"
-            let hp = up ? CGPoint(x: door.maxX, y: door.midY) : CGPoint(x: door.midX, y: door.minY)
+            // The door hangs from its hinge edge, at the face.
+            let pivot = SCNNode()
+            pivot.name = "door"
+            let hp: CGPoint
+            switch edge {
+            case .bottom: hp = CGPoint(x: door.midX, y: door.minY)
+            case .top: hp = CGPoint(x: door.midX, y: door.maxY)
+            case .left: hp = CGPoint(x: door.minX, y: door.midY)
+            case .right: hp = CGPoint(x: door.maxX, y: door.midY)
+            }
             hingePoint = hp
-            hinge.position = SCNVector3(Float(hp.x), Float(hp.y), fz)
-            root.addChildNode(hinge)
-            doorNode = hinge
+            pivot.position = SCNVector3(Float(hp.x), Float(hp.y), fz)
+            root.addChildNode(pivot)
+            doorNode = pivot
             func local(_ r: CGRect) -> CGRect { r.offsetBy(dx: -hp.x, dy: -hp.y) }
             // A slab of the face: the photograph's piece in front, the body's colour
-            // round its edges (seen when it tips open).
-            let thick: CGFloat = 0.7
+            // round its edges (seen when it opens), and the window clear right through.
+            let thick: CGFloat = min(0.9, well * 0.3)
             let slab = SCNBox(width: max(door.width, 0.01), height: max(door.height, 0.01), length: thick, chamferRadius: 0)
             let doorFace = SCNMaterial()
             doorFace.lightingModel = .physicallyBased
@@ -153,44 +211,58 @@ final class PlayerRig {
                 doorFace.normal.intensity = 0.85
             }
             Objects3D.smooth(doorFace)
-            let edge = Objects3D.plastic(outline.edgeColour, roughness: 0.6)
+            let rimColour = Objects3D.plastic(outline.edgeColour, roughness: 0.6)
             let inside = Objects3D.plastic(UIColor(white: 0.06, alpha: 1), roughness: 0.8)
-            slab.materials = [doorFace, edge, inside, edge, edge, edge]
+            // Seen from inside, the window is a hole too (the back face's picture runs
+            // the other way round, so its mask is mirrored).
+            inside.transparent.contents = Self.mirrored(cut.door)
+            inside.transparencyMode = .aOne
+            inside.blendMode = .alpha
+            slab.materials = [doorFace, rimColour, inside, rimColour, rimColour, rimColour]
             let slabNode = SCNNode(geometry: slab)
             let dl = local(door)
             slabNode.position = SCNVector3(Float(dl.midX), Float(dl.midY), Float(0.2 - thick / 2))
             slabNode.renderingOrder = 6
             slabNode.castsShadow = false
             slabNode.name = "face"
-            hinge.addChildNode(slabNode)
-            // The keys in their slot, when the plate has one.
-            if let k = assets.layout.keys {
+            pivot.addChildNode(slabNode)
+
+            // The keys.
+            let caps = assets.caps
+            if let spots = mech.spots, spots.count >= mech.fitted.count {
+                // Keys that are part of the artwork: printed on the face, or the bumps on
+                // an edge, each a key of its own that goes in when pressed.
+                for (f, spot) in zip(mech.fitted, spots) {
+                    let r = place(spot)
+                    keys.append(Self.spotKey(f, cap: caps.indices.contains(f.rawValue) ? caps[f.rawValue] : nil,
+                                             rect: r, side: mech.spotSide, depth: D, frontZ: fz, root: root))
+                }
+            } else if let k = assets.layout.keys {
                 // Keys standing in their slot in the face, proud of it.
                 let slot = place(k, grow: W * 0.004)
                 let depth = max(1.2, min(slot.height * 0.3, 3))
-                let row = Self.keyRow(image: assets.keys, layout: assets.keyLayout, size: slot.size, depth: depth)
+                let row = Self.keyRow(caps: caps, places: Self.slotPlaces(assets), size: slot.size, depth: depth)
                 row.node.position = SCNVector3(Float(slot.midX), Float(slot.midY), fz + 0.1)
                 root.addChildNode(row.node)
-                keys = row.keys
-                keysDepth = depth
+                keys += row.keys
             } else {
-                // Keys of their own: along the top, piano-style, the way portables and
-                // boomboxes carry them.
-                // Only on the flat of the top: clear of anything standing up from it.
+                // Keys of their own along the top, piano-style, the way portables and
+                // boomboxes carry them. Only on the flat of the top: clear of anything
+                // standing up from it.
                 let ka = assets.keyLayout?.aspect ?? 4.5
+                let share = CGFloat(mech.fitted.count) / 5
                 let span = CGFloat(outline.topSpan.to - outline.topSpan.from) * unit
                 let spanMid = (CGFloat(outline.topSpan.from + outline.topSpan.to) / 2 - CGFloat(outline.width) / 2) * unit
                 let room = span > W * 0.3 ? span * 0.92 : W * 0.8
-                let kw = min(room, W * 0.8, D * 0.85 * ka)
-                let size = CGSize(width: kw, height: kw / ka)
+                let kw = min(room, W * 0.8 * share, D * 0.85 * ka * share)
+                let size = CGSize(width: kw, height: kw / (ka * share))
                 let depth = max(1.5, min(size.height * 0.35, 4))
                 let top = (CGFloat(outline.height) / 2 - CGFloat(outline.topRow)) * unit
-                let row = Self.keyRow(image: assets.keys, layout: assets.keyLayout, size: size, depth: depth)
+                let row = Self.keyRow(caps: caps, places: Self.slotPlaces(assets), size: size, depth: depth)
                 row.node.eulerAngles.x = -.pi / 2
                 row.node.position = SCNVector3(Float(span > W * 0.3 ? spanMid : 0), Float(top) + 0.1, 0)
                 root.addChildNode(row.node)
-                keys = row.keys
-                keysDepth = depth
+                keys += row.keys
             }
             // The clear pane in the window.
             let pane = SCNPlane(width: win.width, height: win.height)
@@ -201,7 +273,7 @@ final class PlayerRig {
             paneNode.renderingOrder = 5
             paneNode.castsShadow = false
             paneNode.name = "glass"
-            hinge.addChildNode(paneNode)
+            pivot.addChildNode(paneNode)
             // The photograph: the face itself.
             let faceMat = SCNMaterial()
             faceMat.lightingModel = .physicallyBased
@@ -283,11 +355,19 @@ final class PlayerRig {
         home.apply(to: camera)
         scene.rootNode.addChildNode(camera)
 
-        if let tape { tapeNode = makeTape(tape, side: side) }
-        keyNodes = keys
-        keyDepth = keysDepth
+        for (i, k) in keys.enumerated() { k.node.name = "key\(i)" }
+        keyNodes = keys.map { $0.node }
+        keyFunctions = keys.map { $0.function }
+        keyRest = keys.map { $0.node.position }
+        keyTravel = keys.map { $0.travel }
         latched = Array(repeating: false, count: keys.count)
+        if let tape { tapeNode = makeTape(tape, side: side) }
         updateInstruments(InstrumentReading())
+    }
+
+    /// What the key at an index does.
+    func function(at i: Int) -> KeyFunction {
+        keyFunctions.indices.contains(i) ? keyFunctions[i] : .stop
     }
 
     /// Which key a touch hit: the key itself, or the nearest one along the row.
@@ -297,22 +377,35 @@ final class PlayerRig {
             if let name = node.name, name.hasPrefix("key"), let i = Int(name.dropFirst(3)) { return i }
             if node.name == "keys" {
                 let x = hit.localCoordinates.x
-                return keyNodes.indices.min { abs(keyNodes[$0].position.x - x) < abs(keyNodes[$1].position.x - x) }
+                let row = node.parent
+                let mine = keyNodes.indices.filter { keyNodes[$0].parent === row }
+                return mine.min { abs(keyNodes[$0].position.x - x) < abs(keyNodes[$1].position.x - x) }
             }
             n = node.parent
         }
         return nil
     }
 
-    private func keyZ(_ down: Bool) -> Float { Float(keyDepth / 2 - (down ? keyDepth * 0.55 : 0)) }
+    /// Whether a touch landed on the face's own eject button.
+    func hitsEject(_ hit: SCNHitTestResult) -> Bool {
+        guard let ejectRect, hit.node.name == "face", hit.node.parent === root else { return false }
+        let p = root.convertPosition(hit.worldCoordinates, from: nil)
+        return ejectRect.insetBy(dx: -2, dy: -2).contains(CGPoint(x: CGFloat(p.x), y: CGFloat(p.y)))
+    }
+
+    private func keyPosition(_ i: Int, down: Bool) -> SCNVector3 {
+        down ? shifted(keyRest[i], keyTravel[i]) : keyRest[i]
+    }
 
     /// Keys the mechanism holds down (play, pause, a wind) stay down; the rest spring up.
+    /// `state` is by key function (STOP, REW, PLAY, FF, PAUSE).
     func setLatched(_ state: [Bool]) {
-        guard state.count == keyNodes.count, state != latched else { return }
-        latched = state
+        let mine = keyFunctions.map { f in state.indices.contains(f.rawValue) && state[f.rawValue] }
+        guard mine != latched else { return }
+        latched = mine
         SCNTransaction.begin()
         SCNTransaction.animationDuration = 0.12
-        for (i, key) in keyNodes.enumerated() { key.position.z = keyZ(state[i] || held.contains(i)) }
+        for i in keyNodes.indices { keyNodes[i].position = keyPosition(i, down: mine[i] || held.contains(i)) }
         SCNTransaction.commit()
     }
 
@@ -324,37 +417,52 @@ final class PlayerRig {
         let key = keyNodes[i]
         SCNTransaction.begin()
         SCNTransaction.animationDuration = down ? 0.05 : 0.1
-        key.position.z = keyZ(down || (latched.indices.contains(i) && latched[i]))
+        key.position = keyPosition(i, down: down || (latched.indices.contains(i) && latched[i]))
         SCNTransaction.commit()
     }
 
-    /// Which way a tape leaves the door, in the door's own space: up out of a door
-    /// hinged at its bottom, out of the free side of one hinged at its side.
+    /// Which way a tape leaves the bay. From a holder, in the door's own space: out of
+    /// its free edge, away from the hinge. Off the spindles under a lid: up out of the
+    /// bay first, then away from the hinge.
     private func outward(_ d: CGFloat) -> SCNVector3 {
-        upright ? SCNVector3(Float(-d), 0, 0) : SCNVector3(0, Float(d), 0)
+        let away: SCNVector3
+        switch hinge {
+        case .bottom: away = SCNVector3(0, Float(d), 0)
+        case .top: away = SCNVector3(0, Float(-d), 0)
+        case .left: away = SCNVector3(Float(d), 0, 0)
+        case .right: away = SCNVector3(Float(-d), 0, 0)
+        }
+        guard doorNode != nil, !carried else { return away }
+        return SCNVector3(away.x * 0.8, away.y * 0.8, Float(d) * 0.45)
     }
 
     private func shifted(_ v: SCNVector3, _ by: SCNVector3) -> SCNVector3 {
         SCNVector3(v.x + by.x, v.y + by.y, v.z + by.z)
     }
 
-    /// How far the eject spring pushes the tape up in its holder.
+    /// How far the eject spring pushes the tape in its holder (or lifts it off the
+    /// spindles when the lid is up).
     private var pop: SCNVector3 {
-        doorNode == nil ? SCNVector3(0, 0, 1.6) : outward((upright ? window.width : window.height) * 0.07)
+        guard doorNode != nil else { return SCNVector3(0, 0, 1.6) }
+        if !carried { return SCNVector3(0, 0, Float(tapeDepth * 0.5)) }
+        return outward((hinge == .left || hinge == .right ? window.width : window.height) * 0.07)
     }
 
-    /// EJECT: the door tips open on its hinge with the tape in it, pushed up a little in
-    /// its holder; shut, it swings back and the tape drops onto the spindles.
+    /// EJECT: the door opens on its hinge (with the tape in it, pushed up a little in
+    /// its holder, or off a tape that stays on the spindles); shut, it swings back and
+    /// the tape sits down on the spindles again.
     func setDoor(_ open: Bool) {
         isOpen = open
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = open ? 0.42 : 0.26
-        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: open ? .easeOut : .easeIn)
-        if let hinge = doorNode {
-            if upright {
-                hinge.eulerAngles.y = open ? 0.5 : 0
-            } else {
-                hinge.eulerAngles.x = open ? 0.42 : 0
+        SCNTransaction.animationDuration = damped ? (open ? 0.65 : 0.45) : (open ? 0.42 : 0.26)
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: damped ? .easeInEaseOut : (open ? .easeOut : .easeIn))
+        if let pivot = doorNode {
+            let a = open ? openAngle : 0
+            switch hinge {
+            case .bottom: pivot.eulerAngles.x = a
+            case .top: pivot.eulerAngles.x = -a
+            case .right: pivot.eulerAngles.y = a
+            case .left: pivot.eulerAngles.y = -a
             }
         }
         if let node = tapeNode, let rest = tapeRest {
@@ -371,7 +479,8 @@ final class PlayerRig {
     private var slideVector: SCNVector3 {
         guard let node = tapeNode else { return outward(0) }
         let (lo, hi) = node.boundingBox
-        return outward(CGFloat(upright ? hi.x - lo.x : hi.y - lo.y) * 1.05)
+        let across = hinge == .left || hinge == .right
+        return outward(CGFloat(across ? hi.x - lo.x : hi.y - lo.y) * 1.05)
     }
 
     /// A finger has hold of the tape: where on screen pulling it all the way out goes.
@@ -437,36 +546,45 @@ final class PlayerRig {
         SCNTransaction.commit()
     }
 
-    /// The cassette, sized to fill the window the way the 2D face does, standing in the
-    /// door's holder (only as much of it as the door holds).
+    /// The cassette, sized to fill the window the way the 2D face does: in the door's
+    /// holder (only as much of it as the holder holds), or down on the spindles.
     func makeTape(_ tape: Tape, side: Side) -> SCNNode {
-        let ratio = CassetteGeometry.width / CassetteGeometry.height
-        let long = max(upright ? window.height : window.width, (upright ? window.width : window.height) * ratio) * 1.02
-        let size = upright ? CGSize(width: long / ratio, height: long) : CGSize(width: long, height: long / ratio)
         // The shell alone: the packs and hubs behind its window are parts of their own,
         // so they turn and wind while the tape plays.
         var img = Objects3D.shellImage(tape, side: side, library: library)
         if upright { img = Objects3D.rotatedClockwise(img, counter: true) }
-        var rect = CGRect(x: window.midX - size.width / 2, y: window.midY - size.height / 2,
-                          width: size.width, height: size.height)
+        var rect = Self.tapeRect(window: window, upright: upright)
         var full = rect
         var z = frontZ + 0.1
-        let parent = doorNode ?? root
-        if doorNode != nil {
-            let held = rect.intersection(doorRect)
-            if !held.isNull, held.width > 0.5, held.height > 0.5 {
-                if let whole = img, held.size != rect.size { img = Self.crop(whole, from: rect, to: held) }
-                rect = held
+        var parent = root
+        if let pivot = doorNode {
+            z = frontZ - Float(tapeDepth)
+            if carried {
+                parent = pivot
+                let held = rect.intersection(doorRect)
+                if !held.isNull, held.width > 0.5, held.height > 0.5 {
+                    if let whole = img, held.size != rect.size { img = Self.crop(whole, from: rect, to: held) }
+                    rect = held
+                }
+                rect = rect.offsetBy(dx: -hingePoint.x, dy: -hingePoint.y)
+                full = full.offsetBy(dx: -hingePoint.x, dy: -hingePoint.y)
+                z = -Float(tapeDepth)
             }
-            rect = rect.offsetBy(dx: -hingePoint.x, dy: -hingePoint.y)
-            full = full.offsetBy(dx: -hingePoint.x, dy: -hingePoint.y)
-            z = 0.1
         }
         let node = Self.plane(img.map { $0 as Any } ?? UIColor(white: 0.15, alpha: 1), rect: rect, z: z, order: 4, name: "tape")
         parent.addChildNode(node)
         tapeRest = node.position
         addReels(to: node, tape: tape, side: side, cassette: full, centre: CGPoint(x: rect.midX, y: rect.midY))
         return node
+    }
+
+    /// Where a whole cassette lies behind a window (root space): as long as the window,
+    /// standing on its end behind a tall one.
+    static func tapeRect(window: CGRect, upright: Bool) -> CGRect {
+        let ratio = CassetteGeometry.width / CassetteGeometry.height
+        let long = max(upright ? window.height : window.width, (upright ? window.width : window.height) * ratio) * 1.02
+        let size = upright ? CGSize(width: long / ratio, height: long) : CGSize(width: long, height: long / ratio)
+        return CGRect(x: window.midX - size.width / 2, y: window.midY - size.height / 2, width: size.width, height: size.height)
     }
 
     /// Packs and hubs behind the shell's window, where the cassette has them. `cassette`
@@ -673,7 +791,8 @@ final class PlayerRig {
             if let tape { tapeNode = makeTape(tape, side: side) }
             return
         }
-        let away = outward((upright ? max(doorRect.width, window.width) : max(doorRect.height, window.height)) * 1.3)
+        let across = hinge == .left || hinge == .right
+        let away = outward((across ? max(doorRect.width, window.width) : max(doorRect.height, window.height)) * 1.3)
         let wasOpen = isOpen
         let hadOld = tapeNode != nil
         if let old = tapeNode {
@@ -765,9 +884,11 @@ final class PlayerRig {
 
     // MARK: parts
 
-    /// Five solid keys in a row on a dark well, each wearing its own part of the keys
-    /// photograph. The row lies in x/y and the keys stand out along +z.
-    private static func keyRow(image: UIImage?, layout: KeyStripLayout?, size: CGSize, depth: CGFloat) -> (node: SCNNode, keys: [SCNNode]) {
+    /// Solid keys in a row on a dark well, each wearing its own cap from the keys
+    /// photograph. The row lies in x/y and the keys stand out along +z. `places` are
+    /// fractions of the row; an empty place is left as bare well.
+    private static func keyRow(caps: [UIImage], places: [(key: KeyFunction?, rect: CGRect)], size: CGSize,
+                               depth: CGFloat) -> (node: SCNNode, keys: [(node: SCNNode, function: KeyFunction, travel: SCNVector3)]) {
         let row = SCNNode()
         let well = SCNPlane(width: size.width, height: size.height)
         well.materials = [Objects3D.plastic(UIColor(white: 0.05, alpha: 1), roughness: 0.8)]
@@ -775,22 +896,13 @@ final class PlayerRig {
         wellNode.name = "keys"
         wellNode.castsShadow = false
         row.addChildNode(wellNode)
-        var rects: [CGRect] = (layout?.keys ?? []).prefix(5).compactMap { r in
-            r.count == 4 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) : nil
-        }
-        if rects.count < 5 {
-            rects = (0..<5).map { i in CGRect(x: 0.02 + CGFloat(i) * 0.196, y: 0.1, width: 0.18, height: 0.8) }
-        }
-        let cg = image?.cgImage
-        var keys: [SCNNode] = []
-        for (i, r) in rects.enumerated() {
+        var keys: [(node: SCNNode, function: KeyFunction, travel: SCNVector3)] = []
+        for place in places {
+            guard let f = place.key else { continue }
+            let r = place.rect
             let w = r.width * size.width, h = r.height * size.height
             let box = SCNBox(width: w * 0.97, height: h * 0.97, length: depth, chamferRadius: min(w, h) * 0.07)
-            var face: UIImage?
-            if let cg, let crop = cg.cropping(to: CGRect(x: r.minX * CGFloat(cg.width), y: r.minY * CGFloat(cg.height),
-                                                       width: r.width * CGFloat(cg.width), height: r.height * CGFloat(cg.height)).integral) {
-                face = UIImage(cgImage: crop)
-            }
+            let face: UIImage? = caps.indices.contains(f.rawValue) ? caps[f.rawValue] : nil
             let tone = face.map(averageColour) ?? UIColor(white: 0.7, alpha: 1)
             let front = Objects3D.plastic(UIColor(white: 0.7, alpha: 1), roughness: 0.45)
             front.diffuse.contents = face ?? tone
@@ -799,12 +911,136 @@ final class PlayerRig {
             // SCNBox: front, right, back, left, top, bottom.
             box.materials = [front, side, side, side, side, side]
             let key = SCNNode(geometry: box)
-            key.name = "key\(i)"
             key.position = SCNVector3(Float((r.midX - 0.5) * size.width), Float((0.5 - r.midY) * size.height), Float(depth / 2))
             row.addChildNode(key)
-            keys.append(key)
+            keys.append((key, f, SCNVector3(0, 0, -Float(depth * 0.55))))
         }
         return (row, keys)
+    }
+
+    /// The places along a key row: as photographed for the usual five, otherwise evenly
+    /// spaced in the machine's own order.
+    private static func slotPlaces(_ a: PlateAssets) -> [(key: KeyFunction?, rect: CGRect)] {
+        if a.mechanics.isStandardKeys, let l = a.keyLayout, l.keys.count >= 5, l.keys.allSatisfy({ $0.count == 4 }) {
+            return (0..<5).map { i in
+                let r = l.keys[i]
+                return (KeyFunction(rawValue: i), CGRect(x: r[0], y: r[1], width: r[2], height: r[3]))
+            }
+        }
+        let keys = a.mechanics.keys
+        let n = max(1, keys.count)
+        let first = a.keyLayout?.keys.first ?? []
+        let y = first.count == 4 ? first[1] : 0.1, h = first.count == 4 ? first[3] : 0.8
+        let gap = 0.012
+        let w = (1 - gap * Double(n + 1)) / Double(n)
+        return keys.enumerated().map { i, k in (k, CGRect(x: gap + Double(i) * (w + gap), y: y, width: w, height: h)) }
+    }
+
+    /// A key that is part of the plate's artwork, made solid where it is drawn: a key
+    /// printed on the face, or a bump on the top or right edge that pushes in.
+    private static func spotKey(_ f: KeyFunction, cap: UIImage?, rect r: CGRect, side: PlayerMechanics.SpotSide,
+                                depth D: CGFloat, frontZ fz: Float,
+                                root: SCNNode) -> (node: SCNNode, function: KeyFunction, travel: SCNVector3) {
+        let tone = cap.map(averageColour) ?? UIColor(white: 0.7, alpha: 1)
+        let plain = Objects3D.plastic(tone, roughness: 0.5)
+        let face = Objects3D.plastic(UIColor(white: 0.7, alpha: 1), roughness: 0.45)
+        face.diffuse.contents = cap ?? tone
+        Objects3D.smooth(face)
+        let box: SCNBox
+        let position: SCNVector3
+        let travel: SCNVector3
+        // How far an edge key stands out past its bump.
+        let out: CGFloat = 0.6
+        switch side {
+        case .front:
+            let k = max(1.2, min(r.height * 0.3, 3))
+            box = SCNBox(width: r.width * 0.96, height: r.height * 0.92, length: k, chamferRadius: min(r.width, r.height) * 0.07)
+            // SCNBox: front, right, back, left, top, bottom.
+            box.materials = [face, plain, plain, plain, plain, plain]
+            position = SCNVector3(Float(r.midX), Float(r.midY), fz + 0.2 + Float(k * 0.2))
+            travel = SCNVector3(0, 0, -Float(k * 0.5))
+        case .top:
+            box = SCNBox(width: r.width * 0.96, height: r.height + out, length: D * 0.7, chamferRadius: min(r.width, D) * 0.05)
+            box.materials = [plain, plain, plain, plain, face, plain]
+            position = SCNVector3(Float(r.midX), Float(r.midY + out / 2), 0)
+            travel = SCNVector3(0, -Float(min(r.height * 0.5, 1.2)), 0)
+        case .right:
+            box = SCNBox(width: r.width + out, height: r.height * 0.94, length: D * 0.7, chamferRadius: min(r.height, D) * 0.05)
+            box.materials = [plain, face, plain, plain, plain, plain]
+            position = SCNVector3(Float(r.midX + out / 2), Float(r.midY), 0)
+            travel = SCNVector3(-Float(min(r.width * 0.5, 1.2)), 0, 0)
+        }
+        let node = SCNNode(geometry: box)
+        node.position = position
+        root.addChildNode(node)
+        return (node, f, travel)
+    }
+
+    /// The transport on the bay's floor, laid out to the cassette's own measurements:
+    /// the two drive spindles with their teeth, the head block, the capstan with its
+    /// pinch roller, and a tape guide.
+    private static func transport(in tape: CGRect, upright: Bool, floor: Float, height: CGFloat) -> SCNNode {
+        let node = SCNNode()
+        node.name = "bay"
+        let s = (upright ? tape.height : tape.width) / CassetteGeometry.width
+        // Cassette millimetres (from its top left, label side up) to root space.
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            upright ? CGPoint(x: tape.minX + y * s, y: tape.minY + x * s)
+                : CGPoint(x: tape.minX + x * s, y: tape.maxY - y * s)
+        }
+        let steel = Objects3D.metal(UIColor(white: 0.78, alpha: 1))
+        let dark = Objects3D.plastic(UIColor(white: 0.1, alpha: 1), roughness: 0.7)
+        let rubber = Objects3D.moulded(UIColor(white: 0.05, alpha: 1), roughness: 0.9)
+        func post(_ r: CGFloat, _ h: CGFloat, _ m: SCNMaterial, at p: CGPoint) -> SCNNode {
+            let c = SCNCylinder(radius: max(0.05, r), height: max(0.05, h))
+            c.radialSegmentCount = 24
+            c.materials = [m]
+            let n = SCNNode(geometry: c)
+            n.eulerAngles.x = .pi / 2
+            n.position = SCNVector3(Float(p.x), Float(p.y), floor + Float(h / 2))
+            n.name = "bay"
+            return n
+        }
+        for hub in [CassetteGeometry.leftHub, CassetteGeometry.rightHub] {
+            let p = at(hub.x, hub.y)
+            node.addChildNode(post(7 * s, 0.25, dark, at: p))
+            node.addChildNode(post(2.6 * s, height, steel, at: p))
+            for k in 0..<6 {
+                let a = Float(k) * .pi / 3
+                let tooth = SCNBox(width: 1.2 * s, height: 0.7 * s, length: max(0.05, height * 0.6), chamferRadius: 0)
+                tooth.materials = [steel]
+                let t = SCNNode(geometry: tooth)
+                let r = Float(3.1 * s)
+                t.position = SCNVector3(Float(p.x) + r * cos(a), Float(p.y) + r * sin(a), floor + Float(height * 0.3))
+                t.eulerAngles.z = a
+                t.name = "bay"
+                node.addChildNode(t)
+            }
+        }
+        let headAt = at(CassetteGeometry.width / 2, 59)
+        let head = SCNBox(width: (upright ? 6 : 12.4) * s, height: (upright ? 12.4 : 6) * s, length: max(0.05, height),
+                          chamferRadius: 0.8 * s)
+        head.materials = [steel]
+        let headNode = SCNNode(geometry: head)
+        headNode.position = SCNVector3(Float(headAt.x), Float(headAt.y), floor + Float(height / 2))
+        headNode.name = "bay"
+        node.addChildNode(headNode)
+        node.addChildNode(post(1.0 * s, height, steel, at: at(69, 58)))
+        node.addChildNode(post(3.1 * s, height * 0.9, rubber, at: at(75.5, 58)))
+        node.addChildNode(post(1.2 * s, height * 0.8, steel, at: at(30.6, 58)))
+        return node
+    }
+
+    /// A picture flipped left to right.
+    private static func mirrored(_ img: UIImage) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = img.scale
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: img.size, format: format).image { ctx in
+            ctx.cgContext.translateBy(x: img.size.width, y: 0)
+            ctx.cgContext.scaleBy(x: -1, y: 1)
+            img.draw(at: .zero)
+        }
     }
 
     private static func averageColour(_ img: UIImage) -> UIColor {
@@ -852,30 +1088,6 @@ final class PlayerRig {
         case .rubber: return Objects3D.moulded(colour, roughness: 0.85)
         case .translucent: return Objects3D.moulded(colour.withAlphaComponent(1), roughness: 0.3)
         case .plastic: return Objects3D.moulded(colour, roughness: 0.5)
-        }
-    }
-
-    /// Behind the window: the dark well with the two drive spindles and the head.
-    private static func bayImage(_ size: CGSize) -> UIImage {
-        let px = CGSize(width: 400, height: max(40, 400 * size.height / max(size.width, 1)))
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: px, format: format).image { ctx in
-            let g = ctx.cgContext
-            let cols = [UIColor(white: 0.1, alpha: 1).cgColor, UIColor(white: 0.03, alpha: 1).cgColor] as CFArray
-            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cols, locations: [0, 1]) {
-                g.drawLinearGradient(grad, start: .zero, end: CGPoint(x: 0, y: px.height), options: [])
-            }
-            let tall = px.height > px.width
-            let s = min(tall ? px.height : px.width, (tall ? px.width : px.height) * CassetteGeometry.width / CassetteGeometry.height) / CassetteGeometry.width
-            for dx in [-CassetteGeometry.hubSpacing / 2, CassetteGeometry.hubSpacing / 2] {
-                let c = tall ? CGPoint(x: px.width / 2, y: px.height / 2 + dx * s) : CGPoint(x: px.width / 2 + dx * s, y: px.height / 2)
-                let r = 3.4 * s
-                UIColor(white: 0.13, alpha: 1).setFill()
-                g.fillEllipse(in: CGRect(x: c.x - r * 2.2, y: c.y - r * 2.2, width: r * 4.4, height: r * 4.4))
-                UIColor(white: 0.62, alpha: 1).setFill()
-                g.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
-            }
         }
     }
 
@@ -1130,11 +1342,9 @@ struct PlayerObjectViewer: View {
                             .font(.caption).foregroundStyle(.white.opacity(0.55))
                     }
                     Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark.circle.fill").font(.title)
-                            .symbolRenderingMode(.hierarchical).foregroundStyle(.white)
-                    }
-                    .accessibilityLabel("Close")
+                    // The same round key as every pane's close, at the right, without a halo.
+                    SheetCloseButton { dismiss() }
+                        .environment(\.colorScheme, .dark)
                 }
                 Spacer()
                 Text(deck.tape == nil
@@ -1163,12 +1373,11 @@ struct PlayerObjectViewer: View {
             await PlateRelief.prepare(model.id)
             rig = await PlayerRig(model: model, tape: deck.tape, side: deck.faceUp, library: library)
         }
-        .sheet(isPresented: $choosing) {
-            TapeChooser { tape in
+        .fullScreenCover(isPresented: $choosing) {
+            TapeChooser(pick: { tape in
                 choosing = false
                 deck.insert(tape, autoplay: false)
-            }
-            .presentationDetents([.medium, .large])
+            }, close: { choosing = false })
         }
     }
 }
@@ -1176,6 +1385,7 @@ struct PlayerObjectViewer: View {
 /// A short list of your tapes, most recently played first, to put one in.
 struct TapeChooser: View {
     let pick: (Tape) -> Void
+    var close: () -> Void = {}
     @Environment(TapeLibrary.self) private var library
 
     var body: some View {
@@ -1191,6 +1401,7 @@ struct TapeChooser: View {
             .navigationTitle("Put a tape in")
             .navigationBarTitleDisplayMode(.inline)
         }
+        .sheetBottom(action: close)
     }
 }
 
@@ -1214,7 +1425,7 @@ struct PlayerStage: UIViewRepresentable {
     /// The deck, whose reels turn the loaded tape's and whose counter and levels the
     /// face's instruments show.
     var deck: DeckController? = nil
-    @Environment(\.spindleEnvironment) private var env
+    @Environment(\.stageLook) private var env
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -1338,6 +1549,8 @@ struct PlayerStage: UIViewRepresentable {
             guard let deck, link == nil else { return }
             self.deck = deck
             let l = CADisplayLink(target: ReelLinkProxy(self), selector: #selector(ReelLinkProxy.step))
+            // The reels follow the deck's own clock, which runs at 60 at most.
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
             l.add(to: .main, forMode: .common)
             link = l
         }
@@ -1439,7 +1652,7 @@ struct PlayerStage: UIViewRepresentable {
                 pressStart = p
                 MainActor.assumeIsolated {
                     rig?.hold(i, down: true)
-                    onKey?(i, true)
+                    onKey?(rig?.function(at: i).rawValue ?? i, true)
                 }
             case .changed:
                 if pressedKey != nil, hypot(p.x - pressStart.x, p.y - pressStart.y) > 24 { letGo() }
@@ -1455,7 +1668,7 @@ struct PlayerStage: UIViewRepresentable {
             pressedKey = nil
             MainActor.assumeIsolated {
                 rig?.hold(i, down: false)
-                onKey?(i, false)
+                onKey?(rig?.function(at: i).rawValue ?? i, false)
             }
         }
 
@@ -1464,6 +1677,15 @@ struct PlayerStage: UIViewRepresentable {
             let hits = v.hitTest(g.location(in: v), options: [SCNHitTestOption.searchMode: SCNHitTestSearchMode.all.rawValue])
             // Keys answer to `pressed`, the moment they're touched.
             if onKey != nil, key(at: g.location(in: v)) != nil { return }
+            // The face's own eject button, on a deck that has one.
+            if let onKey, let rig {
+                let eject: Bool = MainActor.assumeIsolated { hits.contains { rig.hitsEject($0) } }
+                if eject {
+                    onKey(KeyFunction.eject.rawValue, true)
+                    onKey(KeyFunction.eject.rawValue, false)
+                    return
+                }
+            }
             if hits.contains(where: { ["bay", "tape"].contains($0.node.name ?? "") }) {
                 MainActor.assumeIsolated {
                     if rig?.tapeNode != nil {
@@ -1508,6 +1730,7 @@ struct PlayerSpace: View {
     var onDone: (() -> Void)?
     @Environment(DeckController.self) private var deck
     @Environment(TapeLibrary.self) private var library
+    @Environment(AppSettings.self) private var settings
     @Environment(\.tableSurface) private var surface
     @State private var rig: PlayerRig?
     @State private var resets = 0
@@ -1515,6 +1738,9 @@ struct PlayerSpace: View {
     @State private var hints = 0
 
     private func flashHint() {
+        // A hint: once, then never again unless Settings bring hints back.
+        guard settings.showHints || Hints.shows(.takeTapeOut) else { return }
+        Hints.seen(.takeTapeOut)
         hints += 1
         let mine = hints
         deck.haptics.tap()
@@ -1540,7 +1766,13 @@ struct PlayerSpace: View {
                 ProgressView().tint(surface.isLight ? surface.ink : .white).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             HStack(spacing: 8) {
-                Text(hint ? "Hold the tape, then slide it out" : "Drag to turn · pinch to zoom · press its keys")
+                Group {
+                    if hint {
+                        Text("Hold the tape, then slide it out")
+                    } else {
+                        Text("Drag to turn · pinch to zoom · press its keys").onceHint(.turnPlayer)
+                    }
+                }
                     .font(.caption2)
                     .foregroundStyle(.tableInk(0.55))
                     .lineLimit(1)
@@ -1566,17 +1798,19 @@ struct PlayerSpace: View {
 }
 
 extension DeckController {
-    /// STOP/EJECT, REW, PLAY, FF, PAUSE pressed (down) or let go on a solid machine,
-    /// the same as the keys on the flat face: REW and FF act for as long as they're held.
+    /// A key pressed (down) or let go on a solid machine, by `KeyFunction`, the same
+    /// as the keys on the flat face: REW and FF act for as long as they're held.
     func pressKey(_ i: Int, down: Bool) {
-        switch i {
-        case 1: pressRewind(down: down)
-        case 3: pressFastForward(down: down)
+        let f = KeyFunction(rawValue: i) ?? .stop
+        switch f {
+        case .rewind: pressRewind(down: down)
+        case .fastForward: pressFastForward(down: down)
         default:
             guard down else { return }
-            switch i {
-            case 0: pressStop()
-            case 2: pressPlay()
+            switch f {
+            case .stop: pressStop()
+            case .play: pressPlay()
+            case .eject: pressEject()
             default: togglePause()
             }
         }
