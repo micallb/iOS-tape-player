@@ -119,15 +119,12 @@ final class AppSettings {
     /// from the room, so choosing another room and coming back finds it as it was left.
     var matchRoomAppearance = true
     var versions: VersionPreference = .explicit
-    /// 2D: a machine's side keys wait in a drawer at the right edge, so the machine fills
-    /// the screen. Off: they stand beside it, as before 1.30.
-    var keysInDrawer = true
-    /// 2D: the now playing bar (tape/radio switch, song, skip) waits in a drawer at the
-    /// bottom edge. Off: it sits under the machine, always in view.
-    var nowPlayingInDrawer = true
+    /// The player's keys (play, wind, stop, pause) in the control column beside the 3D
+    /// player too. In 2D they're always there, whichever machine is out.
+    var columnIn3D = false
     /// Drag across the now playing bar to wind through the song.
     var scrubNowPlaying = true
-    /// How tall the now playing bar is when it slides out of the side drawer.
+    /// How tall the now playing bar is when its key in the control column brings it out.
     var nowPlayingRibbon: RibbonSize = .expanded
     /// A tape picked from the crate and played starts from the very start of side A.
     /// On: it picks up where it was last played, as before 1.29.94.
@@ -145,16 +142,11 @@ final class AppSettings {
     var columnOrder: [ColumnItem] = ColumnItem.allCases
     var columnHidden: Set<ColumnItem> = []
     /// The column's keys as shown: in the chosen order (any key added since goes at the
-    /// end), without the hidden ones. Settings always shows.
+    /// end), without the hidden ones. Settings
+    /// and the player's keys always show.
     var columnItems: [ColumnItem] {
         columnOrderShown.filter { !$0.canHide || !columnHidden.contains($0) }
     }
-    /// The machine's side keys go to the column: chosen, and not hidden from it (hidden,
-    /// they stand beside the machine instead, so a player never loses its keys).
-    var keysToColumn: Bool { keysInDrawer && !columnHidden.contains(.keys) }
-    /// The now playing bar waits for its key: chosen, and the key not hidden (hidden, the
-    /// bar sits under the machine).
-    var stripAway: Bool { nowPlayingInDrawer && !columnHidden.contains(.nowPlaying) }
     /// Every key in the chosen order, any key added since at the end.
     var columnOrderShown: [ColumnItem] {
         var order: [ColumnItem] = []
@@ -227,8 +219,7 @@ final class AppSettings {
         }
         if d.object(forKey: "matchRoomAppearance") != nil { matchRoomAppearance = d.bool(forKey: "matchRoomAppearance") }
         if let v = d.string(forKey: "versions").flatMap(VersionPreference.init(rawValue:)) { versions = v }
-        if d.object(forKey: "keysInDrawer") != nil { keysInDrawer = d.bool(forKey: "keysInDrawer") }
-        if d.object(forKey: "nowPlayingInDrawer") != nil { nowPlayingInDrawer = d.bool(forKey: "nowPlayingInDrawer") }
+        if d.object(forKey: "columnIn3D") != nil { columnIn3D = d.bool(forKey: "columnIn3D") }
         if d.object(forKey: "scrubNowPlaying") != nil { scrubNowPlaying = d.bool(forKey: "scrubNowPlaying") }
         // Expanded unless a size is stored: a missing or unknown value (a new install, or a
         // backup from before the setting) reads as Expanded every time. A stored Compact is
@@ -291,8 +282,7 @@ final class AppSettings {
         d.set(environment.rawValue, forKey: "environment")
         d.set(matchRoomAppearance, forKey: "matchRoomAppearance")
         d.set(versions.rawValue, forKey: "versions")
-        d.set(keysInDrawer, forKey: "keysInDrawer")
-        d.set(nowPlayingInDrawer, forKey: "nowPlayingInDrawer")
+        d.set(columnIn3D, forKey: "columnIn3D")
         d.set(scrubNowPlaying, forKey: "scrubNowPlaying")
         d.set(nowPlayingRibbon.rawValue, forKey: "nowPlayingRibbon")
     }

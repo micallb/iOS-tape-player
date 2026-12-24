@@ -59,9 +59,9 @@ extension TapeEditor {
         }
     }
 
-    var originalSection: some View {
-        Section {
-            if let o = draft.original {
+    @ViewBuilder var originalSection: some View {
+        if let o = draft.original {
+            Section {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(o.artist) — \(o.title)").font(.subheadline.weight(.semibold))
                     Text(o.summary).font(.caption).foregroundStyle(.secondary)
@@ -69,29 +69,13 @@ extension TapeEditor {
                         Text("Songs follow the original side A / side B order.").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-            }
-            Button { Task { await generate() } } label: {
-                HStack {
-                    Label(sentToChatGPT ? "Copied. Paste it in a new ChatGPT chat" : "Generate with ChatGPT",
-                          systemImage: sentToChatGPT ? "checkmark.circle.fill" : "sparkles")
-                    if sending { Spacer(); ProgressView() }
-                }
-            }
-            .disabled(sending || allTracks.isEmpty)
-            Button { importingZip = true } label: {
-                Label("Import from ChatGPT", systemImage: "square.and.arrow.down")
-            }
-            if let zipNote { Text(zipNote).font(.footnote).foregroundStyle(.secondary) }
-            if draft.original != nil {
                 Button("Forget the original", role: .destructive) {
                     draft.original = nil
                     if draft.label == .photo { draft.label = .original }
                 }
+            } header: {
+                Text("Original release")
             }
-        } header: {
-            Text("Original release")
-        } footer: {
-            Text("Generate copies the album art and a prompt and opens the ChatGPT app: start a new chat and paste. It looks up the original cassette and prints its J-card and label. Then import the zip it gives you, \(Imagine.packageName(draft)), or open it with Spindle straight from ChatGPT.")
         }
     }
 }

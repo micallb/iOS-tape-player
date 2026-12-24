@@ -292,6 +292,21 @@ final class DeckController {
         toggleDoor()
     }
 
+    /// The machine's REC key: Spindle records onto tapes in its own maker, so the key opens
+    /// "Record a tape".
+    func pressRecord() {
+        wake()
+        fx.play(.click)
+        haptics.tap()
+        NotificationCenter.default.post(name: .crateNewTape, object: nil)
+    }
+
+    /// The control column's STOP: a second press opens (or shuts) the door on every machine,
+    /// the ones with an EJECT key of their own too, so the column always does the same thing.
+    func pressColumnStop() {
+        if transport == .stopped { pressEject() } else { pressStop() }
+    }
+
     /// `quietly`: paused by the system (a call, headphones pulled), not by a finger, so
     /// no key sound or buzz.
     func togglePause(quietly: Bool = false) {

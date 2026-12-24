@@ -7,7 +7,7 @@ struct StudioSettingsSection: View {
     var body: some View {
         Section {
             NavigationLink {
-                StudioSettingsView()
+                StudioSettingsView().pushedPage()
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "recordingtape")
@@ -94,7 +94,7 @@ struct StudioSettingsView: View {
 
             Section {
                 NavigationLink {
-                    ListeningJournalView()
+                    ListeningJournalView().pushedPage()
                 } label: {
                     SettingsNavRow(symbol: "book.closed", title: "Listening journal", summary: "Time spent with each tape")
                 }

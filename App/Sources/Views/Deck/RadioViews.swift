@@ -378,6 +378,7 @@ private struct StationRow: View {
                 HStack(spacing: 10) {
                     Text(String(format: "%.1f", station.frequency))
                         .font(.system(.body, design: .monospaced).weight(.semibold))
+                        .foregroundStyle(.secondary)
                         .frame(width: 54, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(station.name).foregroundStyle(.primary)
@@ -393,7 +394,7 @@ private struct StationRow: View {
                 .frame(minHeight: ChromeMetrics.hit)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(PressDim())
             .accessibilityLabel("\(station.name), \(String(format: "%.1f", station.frequency))")
             .accessibilityAddTraits(radio.isOn && radio.tuned?.id == station.id ? .isSelected : [])
             .accessibilityHint("Tunes to this station")
@@ -570,8 +571,8 @@ private struct EarlierRow: View {
             Spacer(minLength: 4)
             Text(song.at.formatted(date: .omitted, time: .shortened)).font(.caption2).foregroundStyle(.tertiary)
             if let link = song.link {
-                Link(destination: link) { Image(systemName: "music.note") }
-                    .buttonStyle(.borderless)
+                Link(destination: link) { Image(systemName: "music.note").foregroundStyle(.tint) }
+                    .buttonStyle(PressDim())
                     .accessibilityLabel("Find it in Apple Music")
             }
         }

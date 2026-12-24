@@ -81,7 +81,7 @@ PLAYERS = {
     "s85": dict(
         src="s85_silver_front",
         body=(31, 28, 962, 1481),
-        window=(303, 288, 420, 794),
+        window=(303, 288, 420, 828),
         door=(84, 32, 862, 1206),
         keys=[(95, 1330, 212, 128), (318, 1330, 206, 128), (530, 1330, 210, 128), (745, 1330, 190, 128)],
         rule=(98, 186, 836, 6),
@@ -218,6 +218,19 @@ def height_map(pid, p, W, H, ox, oy):
     return hm
 
 
+def open_window(plate, window):
+    """Cut a plate's window: the tape runs behind it. Its bezel stays, and a trace of the
+    glass's own tone."""
+    x, y, w, h = window
+    inset = 5
+    cut = Image.new("L", (plate.width * 2, plate.height * 2), 0)
+    ImageDraw.Draw(cut).rounded_rectangle(
+        [(x + inset) * 2, (y + inset) * 2, (x + w - inset) * 2, (y + h - inset) * 2], radius=20, fill=255)
+    cut = np.asarray(cut.resize(plate.size, Image.LANCZOS)).astype(np.float32) / 255
+    a = np.asarray(plate.getchannel("A")).astype(np.float32)
+    plate.putalpha(Image.fromarray(np.clip(a * (1 - cut) + 26 * cut, 0, 255).astype(np.uint8)))
+
+
 def players():
     for pid, p in PLAYERS.items():
         src = Image.open(os.path.join(SRC, "players", p["src"] + ".png")).convert("RGBA")
@@ -231,6 +244,9 @@ def players():
         a = np.asarray(plate.getchannel("A")).astype(np.int32)
         a = np.where(a >= 200, 255, a).astype(np.uint8)
         plate.putalpha(Image.fromarray(a))
+        if pid != "t94":
+            wx, wy, ww, wh = p["window"]
+            open_window(plate, (wx - bx, wy - by, ww, wh))
         out = os.path.join(SKIN, f"face_{pid}.webp")
         plate.save(out, "WEBP", quality=90, method=6)
         layout = {"size": [bw, bh], "window": frac(p["window"], bx, by, bw, bh)}

@@ -154,7 +154,7 @@ struct TapeEditor: View {
             if let reset {
                 Button("Reset", action: reset)
                     .font(.footnote.weight(.semibold))
-                    .buttonStyle(.borderless)
+                    .buttonStyle(RowAction())
                     .frame(minHeight: ChromeMetrics.hit)
                     .accessibilityLabel("Reset \(g.title.lowercased())")
             }
@@ -374,7 +374,7 @@ struct TapeEditor: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !keyboardUp { bottomBar(compact: geo.size.width < 560) }
+                if !keyboardUp { bottomBar(width: geo.size.width) }
             }
         }
         .onChange(of: draft) { old, new in
@@ -462,40 +462,70 @@ struct TapeEditor: View {
         .background(.bar)
     }
 
-    /// The one bar of the editor, pinned at the bottom: Cancel, Undo, Redo, Designs and
-    /// Done (or Save), the same in every layout and never scrolled away.
-    func bottomBar(compact: Bool) -> some View {
-        HStack(spacing: ChromeSpace.s) {
-            Button {
-                if draft != opened { confirmDiscard = true } else { finish() }
-            } label: {
-                Text("Cancel").frame(minHeight: ChromeMetrics.hit)
+    /// The one bar of the editor, pinned at the bottom: Cancel, Undo, Redo, Designs, the two
+    /// steps with ChatGPT (copy and open it, then import what it made) and Done (or Save),
+    /// the same in every layout and never scrolled away. Words where there's room for them.
+    func bottomBar(width: CGFloat) -> some View {
+        let words = width >= 900, chatWords = width >= 720
+        return VStack(spacing: 0) {
+            if let note = chatNote {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, ChromeSpace.s)
             }
-            .accessibilityHint(draft != opened ? "Asks before discarding your changes" : "")
-            Spacer(minLength: 0)
-            IconButton(symbol: ChromeSymbol.undo, label: history.undoName.map { "Undo \($0)" } ?? "Undo",
-                       showsLabel: !compact, action: undo)
-                .disabled(!history.canUndo)
-            IconButton(symbol: ChromeSymbol.redo, label: history.redoName.map { "Redo \($0)" } ?? "Redo",
-                       showsLabel: !compact, action: redo)
-                .disabled(!history.canRedo)
-            IconButton(symbol: ChromeSymbol.designs, label: "Designs", showsLabel: !compact) { showingDesigns = true }
-            Spacer(minLength: 0)
-            Button {
-                save()
-            } label: {
-                Text(isNew ? "Save" : "Done")
-                    .fontWeight(.semibold)
-                    .padding(.horizontal, ChromeSpace.m)
-                    .frame(minHeight: ChromeMetrics.hit)
+            HStack(spacing: chatWords ? ChromeSpace.s : 3) {
+                Button {
+                    if draft != opened { confirmDiscard = true } else { finish() }
+                } label: {
+                    Group {
+                        if chatWords { Text("Cancel") } else { Image(systemName: "xmark").fontWeight(.semibold) }
+                    }
+                    .frame(minWidth: ChromeMetrics.hit, minHeight: ChromeMetrics.hit)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressDim())
+                .accessibilityLabel("Cancel")
+                .accessibilityHint(draft != opened ? "Asks before discarding your changes" : "")
+                Spacer(minLength: 0)
+                IconButton(symbol: ChromeSymbol.undo, label: history.undoName.map { "Undo \($0)" } ?? "Undo",
+                           showsLabel: words, action: undo)
+                    .disabled(!history.canUndo)
+                IconButton(symbol: ChromeSymbol.redo, label: history.redoName.map { "Redo \($0)" } ?? "Redo",
+                           showsLabel: words, action: redo)
+                    .disabled(!history.canRedo)
+                IconButton(symbol: ChromeSymbol.designs, label: "Designs", showsLabel: words) { showingDesigns = true }
+                IconButton(symbol: sentToChatGPT ? "checkmark.circle" : "sparkles", label: "Make with ChatGPT",
+                           showsLabel: chatWords) { Task { await generate() } }
+                    .disabled(sending || allTracks.isEmpty)
+                    .accessibilityHint("Copies the album art and a prompt, and opens ChatGPT")
+                    .layoutPriority(1)
+                IconButton(symbol: "square.and.arrow.down", label: "Import from ChatGPT", showsLabel: chatWords) { importingZip = true }
+                    .layoutPriority(1)
+                Spacer(minLength: 0)
+                Button {
+                    save()
+                } label: {
+                    Text(isNew ? "Save" : "Done")
+                        .fontWeight(.semibold)
+                        .fixedSize()
+                        .padding(.horizontal, chatWords ? ChromeSpace.m : 2)
+                        .frame(minHeight: ChromeMetrics.hit)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(allTracks.isEmpty)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(allTracks.isEmpty)
+            .padding(.vertical, ChromeSpace.s)
         }
-        .padding(.horizontal, ChromeSpace.l)
-        .padding(.vertical, ChromeSpace.s)
+        .padding(.horizontal, chatWords ? ChromeSpace.l : ChromeSpace.s)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
+    }
+
+    /// What to do next with ChatGPT, or why a file couldn't be used, over the bar.
+    var chatNote: String? {
+        zipNote ?? (sentToChatGPT ? "Copied. Paste it in a new ChatGPT chat, then import the file it gives you." : nil)
     }
 
     /// Saved looks: use one, save this tape's, copy another tape's, and manage them.
@@ -684,7 +714,7 @@ struct TapeEditor: View {
                 Text("In use").font(.caption).foregroundStyle(.secondary)
             } else {
                 Button("Use") { step("Design \u{201C}\(p.name)\u{201D}") { p.apply(to: &draft) } }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(RowAction())
             }
             Menu {
                 Button {
@@ -738,7 +768,7 @@ struct TapeEditor: View {
                 .frame(minHeight: ChromeMetrics.row)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressDim())
             .accessibilityElement(children: .combine)
             .accessibilityHint("Opens Spindle Studio")
         }
@@ -777,7 +807,7 @@ struct TapeEditor: View {
             ColorPicker(title, selection: colour(key, default: fallback), supportsOpacity: false)
             if draft.studioLook[keyPath: key] != nil {
                 Button("Reset") { step("Reset \(title.lowercased())") { draft.studioLook[keyPath: key] = nil } }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(RowAction())
                     .font(.footnote)
                     .frame(minHeight: ChromeMetrics.hit)
             }
@@ -810,6 +840,7 @@ struct TapeEditor: View {
     func generate() async {
         guard !sending else { return }
         sending = true
+        zipNote = nil
         await ChatGPTApp.send(draft, insert: withInsert, library: library)
         sending = false
         sentToChatGPT = true

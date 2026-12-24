@@ -167,7 +167,10 @@ struct CatalogView: View {
 
     private func browser(railed: Bool) -> some View {
         VStack(spacing: 12) {
-            if !railed {
+            if holdingTape {
+                // Looking at the tape in the deck: the whole pane is its own (searching is
+                // for the crate, a tap away).
+            } else if !railed {
                 toolbar
             } else if searching || !query.isEmpty {
                 searchRow
@@ -225,7 +228,7 @@ struct CatalogView: View {
                     JCardTracklist().padding(.horizontal, 4)
                 case .booklet:
                     if let t = deck.tape {
-                        TapeObjectViewer(tape: library.tape(t.id) ?? t)
+                        TapeObjectViewer(tape: library.tape(t.id) ?? t, onBack: studio ? { backToCrate() } : nil)
                     } else {
                         VStack(spacing: 10) {
                             Image(systemName: "book.pages").font(.system(size: 34, weight: .light))
@@ -238,7 +241,19 @@ struct CatalogView: View {
                 }
             }
         }
-        .padding(.top, 14)
+        .padding(.top, holdingTape ? ChromeSpace.xs : 14)
+    }
+
+    /// The opened Duo with the tape in the deck on show in this pane, to turn over and read.
+    private var holdingTape: Bool {
+        studio && (showingPlaying3D || mode == .booklet) && deck.tape != nil
+    }
+
+    private func backToCrate() {
+        withAnimation(.easeInOut(duration: 0.25)) {
+            showingPlaying3D = false
+            if mode == .booklet { mode = .rack }
+        }
     }
 
     var body: some View {
@@ -332,11 +347,6 @@ struct CatalogView: View {
         }
         .onChange(of: focused) { _, id in if let id { savedFocus = id.uuidString } }
         // The player's control column, beside the tapes on the opened Duo.
-        .onReceive(NotificationCenter.default.publisher(for: .crateStartSearch)) { _ in
-            guard studio else { return }
-            showingPlaying3D = false
-            searchFocused = true
-        }
         .onReceive(NotificationCenter.default.publisher(for: .crateNewTape)) { _ in
             guard studio else { return }
             if shelf == .podcasts { showPodcasts = true } else { showNew = true }
@@ -357,27 +367,11 @@ struct CatalogView: View {
         }
     }
 
-    /// The tape in the deck in 3D, to turn over, open and read while it plays, with the
-    /// way back to the crate under it (and in the control column).
+    /// The tape in the deck in 3D, to turn over, open and read while it plays, with the way
+    /// back to the crate among its own keys (and in the control column).
     private func playing3D(_ t: Tape) -> some View {
-        VStack(spacing: ChromeSpace.s) {
-            TapeObjectViewer(tape: library.tape(t.id) ?? t)
-                .transition(.opacity)
-            Button {
-                withAnimation(.easeInOut(duration: 0.25)) { showingPlaying3D = false }
-            } label: {
-                Label("Back to the tapes", systemImage: "square.stack.3d.down.right")
-                    .font(ChromeType.control)
-                    .lineLimit(1)
-                    .padding(.horizontal, ChromeSpace.l)
-                    .frame(height: ChromeMetrics.pairedHeight)
-                    .foregroundStyle(.tableInk(0.9))
-                    .background(Capsule().fill(surface.chip))
-                    .overlay(Capsule().strokeBorder(surface.chipEdge))
-            }
-            .buttonStyle(PressDim())
-            .padding(.bottom, ChromeSpace.s)
-        }
+        TapeObjectViewer(tape: library.tape(t.id) ?? t, onBack: { backToCrate() })
+            .transition(.opacity)
     }
 
     /// A design left open when the screens were rebuilt (a fold, an unfold) or when iOS
@@ -476,7 +470,7 @@ struct CatalogView: View {
                         Capsule().fill(s == shelf ? AnyShapeStyle(TableAccent()) : AnyShapeStyle(Color.clear)).frame(width: 26, height: 2.5)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressDim())
                 .accessibilityAddTraits(s == shelf ? .isSelected : [])
             }
         }
@@ -617,7 +611,7 @@ struct CatalogView: View {
                 .contentShape(Rectangle().inset(by: -3))
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(PressDim())
         .accessibilityLabel("Sort tapes: \(sort.name)")
     }
 
@@ -631,7 +625,7 @@ struct CatalogView: View {
                 .foregroundStyle(.tableInk(0.9))
                 .contentShape(Rectangle().inset(by: -3))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressDim())
         .accessibilityLabel(shelf == .podcasts ? "Record a podcast" : "Record a new tape")
     }
 
@@ -684,7 +678,7 @@ struct CatalogView: View {
                 .foregroundStyle(on ? AnyShapeStyle(TableAccent()) : AnyShapeStyle(Color.white.opacity(0.9)))
                 .contentShape(Rectangle().inset(by: -3))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressDim())
         .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -1078,7 +1072,7 @@ private struct TapeRack: View {
                                     .foregroundStyle(.white.opacity(0.7))
                                     .background(RoundedRectangle(cornerRadius: 3).strokeBorder(.white.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressDim())
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
@@ -1092,6 +1086,11 @@ private struct TapeRack: View {
                     .padding(.bottom, 24)
                 }
                 .onAppear { if let f = focused { proxy.scrollTo(f, anchor: .center) } }
+                // Put in the player: its row closes up to just the empty slot.
+                .onChange(of: deck.tape?.id) { _, id in
+                    guard let id, focused == id else { return }
+                    withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) { focused = nil }
+                }
             }
             // Fade the ends of the scroll into the table instead of cutting them off.
             .mask(
@@ -1117,17 +1116,25 @@ private struct RackSlot: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TapeSpine(tape: tape, loaded: loaded, unavailable: Availability.shared.isUnavailable(tape))
+            Group {
+                if loaded {
+                    // Its case has gone to stand under the player: an empty slot is left
+                    // where it lives (MB's idea, in place of a spine sticking out).
+                    EmptySlot(tape: tape)
+                        .transition(.opacity)
+                } else {
+                    TapeSpine(tape: tape, loaded: false, unavailable: Availability.shared.isUnavailable(tape))
+                        // Lifted up out of the crate toward you: a touch bigger, its shadow
+                        // dropping onto the cases below. It stays between the crate's boards.
+                        .scaleEffect(pulled ? 1.025 : 1)
+                        .shadow(color: .black.opacity(pulled ? 0.75 : 0), radius: pulled ? 12 : 5, y: pulled ? 9 : 3)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
                 .frame(height: spineH)
-                // Lifted up out of the crate toward you: a touch bigger, its shadow dropping
-                // onto the cases below. It stays between the crate's boards.
-                .scaleEffect(pulled ? 1.025 : 1)
-                .shadow(color: .black.opacity(pulled ? 0.75 : (loaded ? 0.5 : 0)), radius: pulled ? 12 : 5, y: pulled ? 9 : 3)
-                // The empty case of the tape in the deck stands a little out of the row, the
-                // way a case you took a tape from is left sticking out.
-                .offset(x: loaded && !pulled ? rackW * 0.045 : 0)
-                .zIndex(pulled || loaded ? 1 : 0)
-                .onTapGesture { if pulled { actions.load(tape, false) } else { pull() } }
+                .animation(.spring(response: 0.4, dampingFraction: 0.85), value: loaded)
+                .zIndex(pulled ? 1 : 0)
+                .onTapGesture { if pulled && !loaded { actions.load(tape, false) } else { pull() } }
                 .tapeDrag(tape.id) {
                     // Drag previews are drawn outside this view tree: hand them what they read.
                     // Out of its case, the cassette itself is what you carry to the deck.
@@ -1146,6 +1153,28 @@ private struct RackSlot: View {
     }
 }
 
+/// The slot a case has been taken from: the crate's dark floor, in the shadow of the cases
+/// either side of it.
+private struct EmptySlot: View {
+    let tape: Tape
+
+    var body: some View {
+        Rectangle()
+            .fill(Color(red: 0.03, green: 0.025, blue: 0.02))
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [.black.opacity(0.85), .clear], startPoint: .top, endPoint: .bottom).frame(height: 12)
+            }
+            .overlay(alignment: .bottom) {
+                // The top edge of the next case, catching a little light.
+                LinearGradient(colors: [.clear, .white.opacity(0.05)], startPoint: .top, endPoint: .bottom).frame(height: 8)
+            }
+            .contentShape(Rectangle())
+            .accessibilityElement()
+            .accessibilityLabel("Empty slot. \(tape.title) is in the player")
+            .accessibilityAddTraits(.isButton)
+    }
+}
+
 /// The side of a tape case: clear plastic with its ridges, the J-card spine inside.
 struct TapeSpine: View {
     let tape: Tape
@@ -1158,9 +1187,8 @@ struct TapeSpine: View {
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
-            // The tape in the player has no badge: its case stands a little out of the row
-            // where it's shelved (RackSlot), as a case you took a tape from is left (MB: the
-            // IN PLAYER pill was horrendous; MB chose the spine pulled out).
+            // No badge for the tape in the player: its case stands under the player and its
+            // slot in the crate is empty (RackSlot).
             ZStack {
                 SpineCard(tape: tape, width: geo.size.width, height: h)
                     .padding(.vertical, h * 0.14)
@@ -1773,7 +1801,7 @@ private struct NewTapeCard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: 6).strokeBorder(.tableInk(0.35), style: StrokeStyle(lineWidth: 2, dash: [7, 6])))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressDim())
     }
 }
 

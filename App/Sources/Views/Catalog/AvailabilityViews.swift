@@ -205,7 +205,7 @@ struct AvailabilityIcons: View {
                 .padding(.horizontal, 4)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(PressDim())
             .foregroundStyle(.tableInk(0.6))
             .fixedSize()
             .accessibilityLabel(symbols.compactMap { s in status?.meaning(of: s, podcast: tape.podcast != nil) }

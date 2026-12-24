@@ -234,14 +234,17 @@ final class PlayerRig {
                 // an edge, each a key of its own that goes in when pressed.
                 for (f, spot) in zip(mech.fitted, spots) {
                     let r = place(spot)
-                    keys.append(Self.spotKey(f, cap: caps.indices.contains(f.rawValue) ? caps[f.rawValue] : nil,
+                    // A key printed on the face wears its own piece of the plate; an edge
+                    // key wears its cap.
+                    let own = mech.spotSide == .front ? Self.piece(of: assets.plate, spot) : nil
+                    keys.append(Self.spotKey(f, cap: own ?? (caps.indices.contains(f.rawValue) ? caps[f.rawValue] : nil),
                                              rect: r, side: mech.spotSide, depth: D, frontZ: fz, root: root))
                 }
             } else if let k = assets.layout.keys {
                 // Keys standing in their slot in the face, proud of it.
                 let slot = place(k, grow: W * 0.004)
                 let depth = max(1.2, min(slot.height * 0.3, 3))
-                let row = Self.keyRow(caps: caps, places: Self.slotPlaces(assets), size: slot.size, depth: depth)
+                let row = Self.keyRow(caps: caps, places: mech.places, size: slot.size, depth: depth)
                 row.node.position = SCNVector3(Float(slot.midX), Float(slot.midY), fz + 0.1)
                 root.addChildNode(row.node)
                 keys += row.keys
@@ -258,7 +261,7 @@ final class PlayerRig {
                 let size = CGSize(width: kw, height: kw / (ka * share))
                 let depth = max(1.5, min(size.height * 0.35, 4))
                 let top = (CGFloat(outline.height) / 2 - CGFloat(outline.topRow)) * unit
-                let row = Self.keyRow(caps: caps, places: Self.slotPlaces(assets), size: size, depth: depth)
+                let row = Self.keyRow(caps: caps, places: mech.places, size: size, depth: depth)
                 row.node.eulerAngles.x = -.pi / 2
                 row.node.position = SCNVector3(Float(span > W * 0.3 ? spanMid : 0), Float(top) + 0.1, 0)
                 root.addChildNode(row.node)
@@ -902,7 +905,8 @@ final class PlayerRig {
             let r = place.rect
             let w = r.width * size.width, h = r.height * size.height
             let box = SCNBox(width: w * 0.97, height: h * 0.97, length: depth, chamferRadius: min(w, h) * 0.07)
-            let face: UIImage? = caps.indices.contains(f.rawValue) ? caps[f.rawValue] : nil
+            // Drawn out to fill its place without stretching its mark, as on the flat face.
+            let face: UIImage? = caps.indices.contains(f.rawValue) ? KeyCaps.fitted(caps[f.rawValue], to: CGSize(width: w * 100, height: h * 100)) : nil
             let tone = face.map(averageColour) ?? UIColor(white: 0.7, alpha: 1)
             let front = Objects3D.plastic(UIColor(white: 0.7, alpha: 1), roughness: 0.45)
             front.diffuse.contents = face ?? tone
@@ -918,22 +922,12 @@ final class PlayerRig {
         return (row, keys)
     }
 
-    /// The places along a key row: as photographed for the usual five, otherwise evenly
-    /// spaced in the machine's own order.
-    private static func slotPlaces(_ a: PlateAssets) -> [(key: KeyFunction?, rect: CGRect)] {
-        if a.mechanics.isStandardKeys, let l = a.keyLayout, l.keys.count >= 5, l.keys.allSatisfy({ $0.count == 4 }) {
-            return (0..<5).map { i in
-                let r = l.keys[i]
-                return (KeyFunction(rawValue: i), CGRect(x: r[0], y: r[1], width: r[2], height: r[3]))
-            }
-        }
-        let keys = a.mechanics.keys
-        let n = max(1, keys.count)
-        let first = a.keyLayout?.keys.first ?? []
-        let y = first.count == 4 ? first[1] : 0.1, h = first.count == 4 ? first[3] : 0.8
-        let gap = 0.012
-        let w = (1 - gap * Double(n + 1)) / Double(n)
-        return keys.enumerated().map { i, k in (k, CGRect(x: gap + Double(i) * (w + gap), y: y, width: w, height: h)) }
+    /// The plate's own picture of one part of it (fractions of the plate).
+    private static func piece(of plate: UIImage, _ r: [Double]) -> UIImage? {
+        guard r.count == 4, let cg = plate.cgImage else { return nil }
+        let w = Double(cg.width), h = Double(cg.height)
+        let px = CGRect(x: r[0] * w, y: r[1] * h, width: r[2] * w, height: r[3] * h).integral
+        return cg.cropping(to: px).map { UIImage(cgImage: $0) }
     }
 
     /// A key that is part of the plate's artwork, made solid where it is drawn: a key
@@ -1811,6 +1805,7 @@ extension DeckController {
             case .stop: pressStop()
             case .play: pressPlay()
             case .eject: pressEject()
+            case .record: pressRecord()
             default: togglePause()
             }
         }

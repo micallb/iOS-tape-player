@@ -35,7 +35,7 @@ enum SettingsRoute: String, CaseIterable, Identifiable, Hashable {
         case .listeningSpace:
             ["environment", "playerID", "matchRoomAppearance", "crateStyle", "playerStyle"]
         case .display:
-            ["nowPlayingRibbon", "nowPlayingInDrawer", "scrubNowPlaying", "keysInDrawer", "layoutMode",
+            ["nowPlayingRibbon", "scrubNowPlaying", "columnIn3D", "layoutMode",
              "foldToPlay", "unfoldToPause", "motionLighting", "showHints", "playingTapeIn3D", "justListenFillsScreen",
              "columnOrder", "columnHidden"]
         case .playback:

@@ -22,7 +22,7 @@ struct RoomPicker: View {
                         RoomRow(title: env.name, subtitle: env.subtitle, thumbnail: RoomThumb.image(env),
                                 chosen: settings.environment == env, item: env.studioItem)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressDim())
                 }
             } header: {
                 Text("Rooms")
@@ -58,9 +58,9 @@ struct RoomPicker: View {
                                     chosen: settings.environment == .personal && personal.activeID == room.id,
                                     item: .personalEnvironment)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressDim())
                         NavigationLink {
-                            PersonalRoomEditor(roomID: room.id)
+                            PersonalRoomEditor(roomID: room.id).pushedPage()
                         } label: {
                             EmptyView()
                         }
@@ -84,12 +84,12 @@ struct RoomPicker: View {
 
             Section {
                 NavigationLink {
-                    CrateMaterialPicker()
+                    CrateMaterialPicker().pushedPage()
                 } label: {
                     LabeledContent("Crate material", value: look.crate.name)
                 }
                 NavigationLink {
-                    StudioLightingView()
+                    StudioLightingView().pushedPage()
                 } label: {
                     HStack {
                         Text("Studio lighting")
@@ -219,7 +219,7 @@ struct CrateMaterialPicker: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressDim())
                 }
             } footer: {
                 Text("For the crate in 3D and the shelf's boards, in every room. The room's own wood follows the room.")

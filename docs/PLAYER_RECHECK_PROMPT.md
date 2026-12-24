@@ -16,7 +16,7 @@ THE 23 PLAYERS, AND WHAT THE APP HAS FOR THEM NOW
 Spindle copies each real machine's shape, materials, colours and layout, never its brand names or logos. The last three are Spindle's own original designs (no real machine): judge them from my screenshots and make them consistent and believable.
 Columns: id · name in the app · year · type · real machine it's based on · door hinge · tape carried by · transport keys in order · keys on · depth
 - hotline79 · Hotline · 1979 · portable · Sony Walkman TPS-L2 · right · transport · play, ff, rew, stop · right side · 0.33
-- pocket81 · Pocket II · 1981 · portable · Sony Walkman WM-2 (silver) · bottom · transport · rew, ff, play, stop · front slot · default
+- pocket81 · Pocket II · 1981 · portable · Sony Walkman WM-2 (silver) · left · transport · rew, ff, play, stop · front slot · default
 - ten83 · Ten · 1983 · portable · Sony Walkman WM-10 · bottom · transport · stop, rew, play, ff · front slot · 0.24
 - gold83 · Gold Drive · 1983 · portable · Sony Walkman WM-DD · bottom · transport · stop, rew, play, ff · front slot · 0.40
 - sports84 · Sports · 1984 · portable · Sony Sports Walkman WM-F5 · left · transport · stop, rew, play, ff · front slot · default

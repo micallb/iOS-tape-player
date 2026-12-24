@@ -177,8 +177,8 @@ private func frac(_ r: [Double], in size: CGSize) -> CGRect {
 
 /// The photographed key strip cut into one cap per key function.
 enum KeyCaps {
-    /// Caps by `KeyFunction` raw value: the strip's five, and an EJECT made from the
-    /// stop cap with its mark swapped for an eject mark.
+    /// Caps by `KeyFunction` raw value: the strip's five, then an EJECT and a RECORD made
+    /// from the stop cap with their own marks in place of its square.
     static func cut(_ strip: UIImage, layout: KeyStripLayout) -> [UIImage] {
         guard let cg = strip.cgImage, layout.keys.count >= 5 else { return [] }
         var caps: [UIImage] = []
@@ -189,13 +189,50 @@ enum KeyCaps {
             guard let crop = cg.cropping(to: px) else { return [] }
             caps.append(UIImage(cgImage: crop))
         }
-        caps.append(ejectCap(from: caps[0]))
+        caps.append(marked(caps[0], record: false))
+        caps.append(marked(caps[0], record: true))
         return caps
     }
 
-    /// The stop cap with its square covered in the cap's own colour and an eject mark
-    /// drawn in the square's colour.
-    private static func ejectCap(from stop: UIImage) -> UIImage {
+    private static var fittedCache: [String: UIImage] = [:]
+
+    /// The cap made to fill a place of another shape: its mark and its ends keep their
+    /// shape, and only the plain bands either side of the mark are drawn out (or in). It
+    /// used to be fitted inside its place, which left black holes between the keys.
+    static func fitted(_ cap: UIImage, to place: CGSize) -> UIImage {
+        guard let cg = cap.cgImage, cg.width > 20, cg.height > 0, place.width > 1, place.height > 1 else { return cap }
+        let w = CGFloat(cg.width), h = CGFloat(cg.height)
+        let target = (h * min(8, place.width / place.height)).rounded()
+        guard abs(target - w) > w * 0.03 else { return cap }
+        let key = "\(ObjectIdentifier(cap).hashValue)|\(Int(target / 4))"
+        if let done = fittedCache[key] { return done }
+        let end = (w * 0.08).rounded(), band = (w * 0.09).rounded()
+        let middle = w - 2 * (end + band)
+        let drawn = (target - 2 * end - middle) / 2
+        // Too narrow a place for its mark at full size: the whole cap is squeezed a little.
+        guard drawn >= 0 else { return cap }
+        // Source strip (x, width) and the width it's drawn at.
+        let strips: [(CGFloat, CGFloat, CGFloat)] = [(0, end, end), (end, band, drawn), (end + band, middle, middle),
+                                                     (w - end - band, band, drawn), (w - end, end, end)]
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: target, height: h), format: format).image { _ in
+            var x: CGFloat = 0
+            for (from, width, to) in strips where to > 0 {
+                if let piece = cg.cropping(to: CGRect(x: from, y: 0, width: width, height: h)) {
+                    // Half a pixel over its neighbour, so no seam shows between them.
+                    UIImage(cgImage: piece).draw(in: CGRect(x: x, y: 0, width: min(to + 0.5, target - x), height: h))
+                }
+                x += to
+            }
+        }
+        fittedCache[key] = image
+        return image
+    }
+
+    /// The stop cap with its square covered in the cap's own colour and an eject mark in
+    /// the square's colour, or a red record dot, drawn over it.
+    private static func marked(_ stop: UIImage, record: Bool) -> UIImage {
         guard let cg = stop.cgImage else { return stop }
         let body = colour(cg, at: CGPoint(x: 0.2, y: 0.5))
         let mark = colour(cg, at: CGPoint(x: 0.5, y: 0.5))
@@ -208,6 +245,12 @@ enum KeyCaps {
             let cover = CGRect(x: size.width / 2 - side * 0.24, y: size.height / 2 - side * 0.24, width: side * 0.48, height: side * 0.48)
             body.setFill()
             ctx.cgContext.fill(cover)
+            if record {
+                UIColor(red: 0.78, green: 0.12, blue: 0.1, alpha: 1).setFill()
+                ctx.cgContext.fillEllipse(in: CGRect(x: size.width / 2 - side * 0.14, y: size.height / 2 - side * 0.14,
+                                                     width: side * 0.28, height: side * 0.28))
+                return
+            }
             let w = side * 0.3, h = side * 0.16
             let top = CGPoint(x: size.width / 2, y: size.height / 2 - h * 0.85)
             let tri = UIBezierPath()
@@ -238,10 +281,12 @@ enum KeyCaps {
     }
 }
 
-/// The whole face when the chosen player has a photographed plate.
+/// The whole face when the chosen player has a photographed plate: the machine, the spine of
+/// the tape that's in it standing under it, and the one column of controls.
 struct PhotoFace: View {
-    /// The now playing bar, slid out of the side drawer.
+    /// The now playing bar, out on request from its button in the column.
     @State private var nowPlayingOut = false
+    @State private var showTape = false
     let assets: PlateAssets
     let fullBleed: Bool
     let showTapes: (() -> Void)?
@@ -249,57 +294,41 @@ struct PhotoFace: View {
     /// Just Listen (opened Duo): the key that starts it, and whether it's on.
     var justListen: (() -> Void)? = nil
     var listening = false
-    @Environment(AppSettings.self) var settings
-    @Environment(\.tableSurface) private var surface
-    @Environment(\.roomAppearance) private var room
-
     /// The opened Duo, where the tapes' pane beside the player has its controls in the
     /// player's column.
     var crateControls = false
+    /// The opened Duo held upright: the player has the lower pane, under the tapes, away
+    /// from the camera, so its name takes one small line and the column starts at the top.
+    var underTapes = false
+    @Environment(AppSettings.self) var settings
+    @Environment(DeckController.self) private var deck
+    @Environment(TapeLibrary.self) private var library
+    @Environment(\.tableSurface) private var surface
+    @Environment(\.roomAppearance) private var room
 
-    /// How the machine is laid out in a space, and whether its keys go to the column.
-    private struct Parts {
-        var plan: FacePlan
-        /// The keys have no place on the face (they used to wait in a drawer): they're
-        /// round buttons in the control column instead.
-        var keysInColumn: Bool
-    }
-
-    private func parts(_ size: CGSize, spatial: Bool) -> Parts {
-        let m = settings.player
-        let inner = CGSize(width: size.width - FaceMetrics.hPad(fullBleed) * 2,
-                           height: size.height - FaceMetrics.header - FaceMetrics.vPad(fullBleed))
-        let canLieDown = m.family == .portable && !["first87", "playroom80"].contains(m.id)
-        let expanded = settings.nowPlayingRibbon == .expanded
-        let plan = FacePlan.best(for: assets, portable: canLieDown, in: inner,
-                                 keysInDrawer: settings.keysToColumn, stripInDrawer: settings.stripAway,
-                                 ribbon: FaceMetrics.stripHeight(expanded: expanded))
-        let column = !spatial && plan.keysAside && settings.keysToColumn && assets.keys != nil && assets.keyLayout != nil
-        return Parts(plan: plan, keysInColumn: column)
+    /// What the column holds: the player's keys always in 2D, in 3D when Settings say so.
+    /// In Just Listen only the player's own keys stay.
+    private func contents(spatial: Bool) -> ColumnContents {
+        ColumnContents(settings: !listening, tapes: showTapes != nil && !listening,
+                       crate: crateControls && !listening, transport: !spatial || settings.columnIn3D)
     }
 
     var body: some View {
         // The machine as a solid, to spin round and look at closely: chosen in Settings.
         let spatial = settings.playerStyle == .threeD
         GeometryReader { outer in
+            let what = contents(spatial: spatial)
             let columnW = ControlColumn.width(fullBleed)
-            let withColumn = parts(CGSize(width: outer.size.width - columnW, height: outer.size.height), spatial: spatial)
-            // In Just Listen the column steps aside, unless it holds the machine's keys.
-            let showColumn = !listening || withColumn.keysInColumn
+            // In Just Listen the column steps aside unless it holds the player's keys.
+            let showColumn = !listening || what.transport
             let faceW = outer.size.width - (showColumn ? columnW : 0)
-            let p = showColumn ? withColumn : parts(CGSize(width: faceW, height: outer.size.height), spatial: spatial)
-            let stripInColumn = p.keysInColumn && settings.stripAway
             HStack(spacing: 0) {
-                face(p, size: CGSize(width: faceW, height: outer.size.height), spatial: spatial, stripInColumn: stripInColumn)
+                face(CGSize(width: faceW, height: outer.size.height), spatial: spatial)
                     .frame(width: faceW, height: outer.size.height)
                 if showColumn {
-                    ControlColumn(fullBleed: fullBleed,
-                                  showTapes: listening ? nil : showTapes,
-                                  justListen: listening ? nil : justListen,
-                                  showSettings: listening ? nil : showSettings,
-                                  crateControls: crateControls && !listening,
-                                  transport: p.keysInColumn ? assets.mechanics : nil,
-                                  nowPlaying: stripInColumn ? $nowPlayingOut : nil)
+                    ControlColumn(fullBleed: fullBleed, contents: what,
+                                  topPad: FaceMetrics.columnTop(fullBleed: fullBleed, underTapes: underTapes), showTapes: showTapes, justListen: justListen,
+                                  showSettings: showSettings, nowPlaying: $nowPlayingOut)
                         .frame(width: columnW, height: outer.size.height)
                 }
             }
@@ -307,67 +336,31 @@ struct PhotoFace: View {
         // On the cover screen the machine takes the whole width, edge to edge.
         .ignoresSafeArea(.container, edges: fullBleed ? .horizontal : [])
         .animation(.easeInOut(duration: 0.35), value: spatial)
+        .fullScreenCover(isPresented: $showTape) { TapeInHandSheet() }
     }
 
     @ViewBuilder
-    private func face(_ p: Parts, size: CGSize, spatial: Bool, stripInColumn: Bool) -> some View {
+    private func face(_ size: CGSize, spatial: Bool) -> some View {
         let m = settings.player
+        let headerH = FaceMetrics.headerHeight(underTapes: underTapes)
         let inner = CGSize(width: size.width - FaceMetrics.hPad(fullBleed) * 2,
-                           height: size.height - FaceMetrics.header - FaceMetrics.vPad(fullBleed))
-        // In 2D the side keys and the now playing bar can wait off the face (Settings),
-        // leaving the room they took to the machine.
-        let keysDrawer = settings.keysToColumn
-        let stripDrawer = settings.stripAway
+                           height: size.height - headerH - FaceMetrics.vPad(fullBleed))
+        let plan = FacePlan.best(for: assets, portable: m.liesDown,
+                                 in: CGSize(width: inner.width, height: inner.height - FaceMetrics.spine - FaceMetrics.gap))
         let expanded = settings.nowPlayingRibbon == .expanded
-        let ribbonH = FaceMetrics.stripHeight(expanded: expanded)
-        let plan = p.plan
-        let barWidth = min(max(300, inner.width - 24), 560)
         VStack(spacing: FaceMetrics.gap) {
-            header(m).frame(height: FaceMetrics.header - FaceMetrics.gap)
-            Group {
+            header(m).frame(height: headerH - FaceMetrics.gap)
+            VStack(spacing: FaceMetrics.gap) {
                 if spatial {
-                    VStack(spacing: FaceMetrics.gap) {
-                        PlayerSpace(model: m, onEmptyWindow: showTapes ?? {})
-                        SourceStrip(style: m.display, plate: true).frame(height: FaceMetrics.strip)
-                    }
-                    .transition(.opacity)
-                } else if plan.keysAside, !keysDrawer, assets.keys != nil, let layout = assets.keyLayout {
-                    HStack(alignment: .center, spacing: FaceMetrics.gap + 4) {
-                        VStack(spacing: FaceMetrics.gap) {
-                            plate(plan)
-                            SourceStrip(style: m.display, plate: true, expanded: stripDrawer && expanded)
-                                .frame(width: max(plan.plate.width, 280),
-                                       height: stripDrawer ? ribbonH : FaceMetrics.strip)
-                        }
-                        PhotoKeyColumn(assets: assets)
-                            .frame(width: FaceMetrics.column, height: min(inner.height, FaceMetrics.columnHeight(layout)))
-                    }
+                    PlayerSpace(model: m, onEmptyWindow: showTapes ?? {})
+                        .transition(.opacity)
                 } else {
-                    VStack(spacing: FaceMetrics.gap) {
-                        plate(plan)
-                        if !stripDrawer {
-                            SourceStrip(style: m.display, plate: true)
-                                .frame(maxWidth: plan.keysAside ? plan.plate.width : .infinity)
-                                .frame(height: FaceMetrics.strip)
-                        }
-                        if plan.keysBelow {
-                            if assets.keys != nil, let layout = assets.keyLayout {
-                                PhotoKeys(assets: assets)
-                                    .aspectRatio(layout.aspect, contentMode: .fit)
-                                    .frame(height: FaceMetrics.keyRow)
-                            } else {
-                                TransportKeys().frame(height: 70)
-                            }
-                        }
-                        // The keys aren't in the column to keep it company: the bar goes
-                        // under the machine and its keys, compact or expanded as set.
-                        if stripDrawer && !stripInColumn {
-                            SourceStrip(style: m.display, plate: true, expanded: expanded)
-                                .frame(maxWidth: min(inner.width, max(plan.plate.width, 320)))
-                                .frame(height: ribbonH)
-                        }
-                    }
+                    plate(plan)
                 }
+                // Its room is kept with no tape in, so the machine never changes size as a
+                // tape goes in.
+                inPlayer(width: min(inner.width, max(240, min(420, (spatial ? inner.width : plan.plate.width) * 0.96))))
+                    .frame(height: FaceMetrics.spine)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -376,11 +369,11 @@ struct PhotoFace: View {
         .padding(.bottom, fullBleed ? 10 : 4)
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .bottom) {
-            // The now playing bar, out on request from its button in the column: over the
-            // foot of the face, put away by the same button.
-            if stripInColumn && nowPlayingOut && !spatial {
+            // The now playing bar, only when asked for: over the foot of the face, put away
+            // by the same button (MB: no bar standing under every machine).
+            if nowPlayingOut {
                 SourceStrip(style: m.display, plate: true, expanded: expanded)
-                    .frame(width: barWidth, height: ribbonH)
+                    .frame(width: min(max(300, inner.width - 24), 560), height: FaceMetrics.stripHeight(expanded: expanded))
                     .padding(.bottom, fullBleed ? 14 : 8)
                     .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -388,11 +381,38 @@ struct PhotoFace: View {
         }
     }
 
+    /// The case of the tape in the player, on its side under the machine, its spine to you
+    /// (its slot in the crate is empty while it's here). Tap it for the tape in hand.
+    private func inPlayer(width: CGFloat) -> some View {
+        ZStack {
+            if let loaded = deck.tape {
+                let tape = library.tape(loaded.id) ?? loaded
+                Button { showTape = true } label: {
+                    TapeSpine(tape: tape, loaded: true)
+                        .frame(width: width, height: FaceMetrics.spine)
+                        .shadow(color: .black.opacity(0.55), radius: 6, y: 4)
+                }
+                .buttonStyle(PressDim())
+                .contextMenu {
+                    Button { showTape = true } label: { Label("Songs, case and booklet", systemImage: "menucard") }
+                    Button { deck.unload() } label: { Label("Put it back in the crate", systemImage: "eject") }
+                }
+                .accessibilityHint("Shows the tape's songs, case and booklet")
+                .id(loaded.id)
+                .transition(.move(edge: underTapes ? .top : .leading).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: deck.tape?.id)
+    }
+
     private func header(_ m: PlayerModel) -> some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 1) {
-                // Printed on the table, not the machine: in the room's sans where it has its
-                // own type (model in bold capitals, name and year smaller in regular).
+            // Printed on the table, not the machine: in the room's sans where it has its own
+            // type (model in bold capitals, name and year smaller in regular).
+            let words = underTapes ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 1))
+            words {
                 Text("SPINDLE \(m.code)")
                     .font(room?.windowText(13.5, bold: true) ?? .system(size: 12, weight: .black))
                     .tracking(room == nil ? 3 : 1.2)
@@ -402,6 +422,7 @@ struct PhotoFace: View {
                     .tracking(room == nil ? 1.5 : 0.5)
                     .foregroundStyle(.tableInk(room == nil ? 0.4 : 0.62))
             }
+            .lineLimit(1)
             .accessibilityElement(children: .combine)
             OfflineIndicator()
             Spacer()
@@ -427,104 +448,71 @@ enum FaceMetrics {
     static let header: CGFloat = 50
     static let gap: CGFloat = 10
     static let strip: CGFloat = 58
-    /// The now playing bar: compact, or expanded with the album art, the song, its
-    /// waveform to drag through and its times.
+    /// The spine of the tape in the player, standing under the machine.
+    static let spine: CGFloat = 40
     /// The now playing bar's height: compact, or expanded at the full 150 points its
     /// art, song, waveform and times need (a shorter bar pushed the times out of it).
     static func stripHeight(expanded: Bool) -> CGFloat { expanded ? 150 : strip }
-    static let keyRow: CGFloat = 88
-    static let column: CGFloat = 70
     /// The margin the opened Duo's layout leaves round the player.
     static let studioInset: CGFloat = 12
     static func hPad(_ fullBleed: Bool) -> CGFloat { fullBleed ? 14 : 8 }
     static func vPad(_ fullBleed: Bool) -> CGFloat { fullBleed ? 18 : 8 }
-
-    /// Height of the five keys stacked at column width.
-    static func columnHeight(_ layout: KeyStripLayout) -> CGFloat {
-        let widest = layout.keys.prefix(5).map { $0[2] * layout.size[0] }.max() ?? 1
-        let k = column / CGFloat(widest)
-        let total = layout.keys.prefix(5).map { CGFloat($0[3] * layout.size[1]) * k }.reduce(0, +)
-        return total + 4 * 10
+    /// The machine's name over it: two lines, or one small one under the tapes, where the
+    /// height is worth more to what's on show.
+    static func headerHeight(underTapes: Bool) -> CGFloat { underTapes ? 26 : header }
+    /// Where the control column starts: clear of the header row and the camera.
+    static func columnTop(fullBleed: Bool, underTapes: Bool) -> CGFloat {
+        underTapes ? 0 : header + (fullBleed ? 8 : 4)
     }
 }
 
-/// Where the plate and its keys go in a given space: the arrangement that shows the
-/// machine biggest wins. Keys go below on tall screens; machines whose keys are on their
-/// edge can keep them in a drawer swiped in from the right edge instead, which leaves the
-/// whole width to the machine. A handheld player may lie on its side if that makes it
-/// much bigger (a boombox or a hi-fi deck always stays upright).
+extension PlayerModel {
+    /// A handheld player that may be shown lying on its side.
+    var liesDown: Bool { family == .portable && !["first87", "playroom80"].contains(id) }
+}
+
+/// Where the plate goes in a given space: as big as it fits. A handheld player may lie on
+/// its side if that makes it much bigger (a boombox or a hi-fi deck always stays upright).
 struct FacePlan {
     var plate: CGSize
     var rotated: Bool
-    /// The keys are stacked at the side: in the drawer at the right edge, hidden until
-    /// swiped in, or (with the drawer off) in a column beside the machine.
-    var keysAside: Bool
-    var keysBelow: Bool
 
-    /// `ribbon` is the height of the now playing bar at the size chosen in Settings. It
-    /// waits in the right-hand drawer only beside keys that are in that drawer; anywhere
-    /// else it sits under the machine (below its keys), so the drawer never holds a lone
-    /// Now Playing button floating at the edge.
-    static func best(for assets: PlateAssets, portable: Bool, in space: CGSize,
-                     keysInDrawer: Bool = true, stripInDrawer: Bool = true,
-                     ribbon: CGFloat = FaceMetrics.strip) -> FacePlan {
-        let keysOnPlate = assets.layout.keys != nil
-        // Stacked at the side, the keys need the height of their column.
-        let canAside = !keysOnPlate && assets.keyLayout != nil
-            && space.height >= min(FaceMetrics.columnHeight(assets.keyLayout!), 300)
-        var best: (score: CGFloat, plan: FacePlan)?
-        for rotated in portable ? [false, true] : [false] {
-            for aside in canAside ? [false, true] : [false] {
-                let aspect = rotated ? 1 / assets.layout.aspect : assets.layout.aspect
-                let below = !keysOnPlate && !aside
-                // In the drawer the keys take no width; in a column they take its width.
-                let w = space.width - (aside && !keysInDrawer ? FaceMetrics.column + FaceMetrics.gap + 4 : 0)
-                let stripCost: CGFloat = !stripInDrawer ? FaceMetrics.strip + FaceMetrics.gap
-                    : (aside && keysInDrawer ? 0 : ribbon + FaceMetrics.gap)
-                let h = space.height - stripCost
-                    - (below ? (assets.keyLayout != nil ? FaceMetrics.keyRow : 70) + FaceMetrics.gap : 0)
-                guard w > 40, h > 40 else { continue }
-                let pw = min(w, h * aspect)
-                let size = CGSize(width: pw, height: pw / aspect)
-                // Upright reads most naturally, so lying down must earn it. Keys at the side
-                // have to win a little room to be worth it: when keys below cost the
-                // machine nothing, they stay below, in view.
-                let score = size.width * size.height * (rotated ? 0.7 : 1) * (aside ? 0.98 : 1)
-                if best == nil || score > best!.score {
-                    best = (score, FacePlan(plate: size, rotated: rotated, keysAside: aside, keysBelow: below))
-                }
-            }
+    static func best(for assets: PlateAssets, portable: Bool, in space: CGSize) -> FacePlan {
+        let w = max(40, space.width), h = max(40, space.height)
+        func fit(_ aspect: CGFloat) -> CGSize {
+            let pw = min(w, h * aspect)
+            return CGSize(width: pw, height: pw / aspect)
         }
-        return best?.plan ?? FacePlan(plate: CGSize(width: max(40, space.width), height: max(40, space.width) / assets.layout.aspect),
-                                      rotated: false, keysAside: false, keysBelow: !keysOnPlate)
+        let aspect = assets.layout.aspect
+        let upright = fit(aspect), lying = fit(1 / aspect)
+        // Upright reads most naturally, so lying down must earn it.
+        if portable, lying.width * lying.height * 0.7 > upright.width * upright.height {
+            return FacePlan(plate: lying, rotated: true)
+        }
+        return FacePlan(plate: upright, rotated: false)
     }
 
-    /// How much of a screen a studio layout should give the player so the plate fills it
-    /// (used to split the opened Duo between the tapes and the machine). A tall machine's
-    /// keys in their drawer take no width, and the now playing bar in its drawer no
-    /// height; otherwise (and always in 3D) they get their room.
-    static func idealExtent(for assets: PlateAssets, wide: Bool, across: CGFloat,
-                            keysInDrawer: Bool = true, stripInDrawer: Bool = true,
-                            ribbon: CGFloat = FaceMetrics.strip) -> CGFloat {
-        let keysOnPlate = assets.layout.keys != nil
-        let a = assets.layout.aspect
-        let chrome = FaceMetrics.header + FaceMetrics.vPad(false) + (stripInDrawer ? 0 : FaceMetrics.strip + FaceMetrics.gap)
-        // The bar in its drawer when the keys are in the drawer, else under the machine.
-        let inline = ribbon + FaceMetrics.gap
+    /// How much of the opened Duo the player needs for its plate to fill what it's given:
+    /// its width beside the tapes, or its height under them (a handheld player lying on its
+    /// side there, so the pane is no taller than that). `across` is the screen's other
+    /// dimension.
+    static func idealExtent(for assets: PlateAssets, portable: Bool, wide: Bool, across: CGFloat) -> CGFloat {
+        let a = assets.layout.aspect, column = ControlColumn.width(false)
+        let inset = FaceMetrics.studioInset * 2, sides = FaceMetrics.hPad(false) * 2
+        let rows = FaceMetrics.headerHeight(underTapes: !wide) + FaceMetrics.vPad(false) + FaceMetrics.spine + FaceMetrics.gap
         if wide {
-            // `across` is the height: the plate takes the height. A tall machine's keys go
-            // in the drawer (in 3D, in a column beside it).
-            let drawer = !keysOnPlate && a < 1.2
-            let below = !keysOnPlate && !drawer
-            let ribbonH = stripInDrawer && !(drawer && keysInDrawer) ? inline : 0
-            let plateH = across - chrome - ribbonH - (below ? FaceMetrics.keyRow + FaceMetrics.gap : 0)
-            let column = drawer && !keysInDrawer ? FaceMetrics.column + FaceMetrics.gap + 4 : 0
-            return plateH * a + FaceMetrics.hPad(false) * 2 + column + 24
-        } else {
-            // `across` is the width: the plate takes the width, keys go below.
-            let plateH = (across - FaceMetrics.hPad(false) * 2 - 24) / a
-            return plateH + chrome + (stripInDrawer ? inline : 0) + (keysOnPlate ? 0 : FaceMetrics.keyRow + FaceMetrics.gap) + 24
+            return (across - inset - rows) * a + sides + column + inset
         }
+        let shown = portable ? max(a, 1 / a) : a
+        return (across - inset - sides - column) / shown + rows + inset
+    }
+
+    /// The player's height under the tapes on the opened Duo held upright: what its plate
+    /// needs, never past 44% of the screen, and never too low for the keys beside it.
+    static func underTapes(_ assets: PlateAssets, portable: Bool, screen: CGSize, keys: CGFloat) -> CGFloat {
+        let ideal = idealExtent(for: assets, portable: portable, wide: false, across: screen.width)
+        let most = screen.height * 0.44, least = min(keys, screen.height * 0.5)
+        return max(min(ideal, most), least)
     }
 }
 
@@ -626,8 +614,8 @@ struct PhotoPlate: View {
                 }
                 .frame(width: door.width, height: door.height, alignment: .topLeading)
                 .clipped()
-                .rotation3DEffect(.degrees(deck.doorOpen ? Self.swing(mech, hinge) : 0), axis: Self.axis(hinge),
-                                  anchor: Self.anchor(hinge), perspective: 0.5)
+                .rotation3DEffect(.degrees(deck.doorOpen ? Self.swing(hinge) : 0), axis: Self.axis(hinge),
+                                  anchor: Self.anchor(hinge), perspective: Self.perspective(hinge, door: door.size))
                 .shadow(color: .black.opacity(deck.doorOpen ? 0.55 : 0), radius: 8, y: 6)
                 .transaction { t in
                     // A damped holder glides open instead of springing.
@@ -642,18 +630,12 @@ struct PhotoPlate: View {
                     ForEach(Array(zip(mech.fitted, rects).enumerated()), id: \.offset) { i, pair in
                         let f: KeyFunction = pair.0
                         let r = pair.1
-                        Group {
-                            if mech.spotSide == .front, let cap = assets.cap(f) {
-                                PhotoKey(cap: cap, label: logic.label(f), latched: logic.latched(f),
-                                         down: { logic.down(f) }, up: { logic.up(f) })
-                            } else {
-                                PlatePress(plate: assets.plate, plateSize: s, rect: r,
-                                           push: mech.spotSide == .top ? .down : .left,
-                                           slop: PlatePress.slop(for: i, in: rects),
-                                           label: logic.label(f), latched: logic.latched(f),
-                                           down: { logic.down(f) }, up: { logic.up(f) })
-                            }
-                        }
+                        // Always the plate's own picture of the key: printed ones go
+                        // straight in, bumps on an edge slide into the case.
+                        PlatePress(plate: assets.plate, plateSize: s, rect: r, push: PlatePress.push(mech.spotSide),
+                                   slop: PlatePress.slop(for: i, in: rects),
+                                   label: logic.label(f), latched: logic.latched(f),
+                                   down: { logic.down(f) }, up: { logic.up(f) })
                         .frame(width: r.width, height: r.height)
                         .offset(x: r.minX, y: r.minY)
                     }
@@ -693,11 +675,29 @@ struct PhotoPlate: View {
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
-    /// How far the door turns on screen: the real opening, eased a little so a lid
-    /// that lifts right up still reads as a lid rather than vanishing edge-on.
-    static func swing(_ m: PlayerMechanics, _ hinge: PlayerMechanics.Edge) -> Double {
-        let base = m.angle.map { min($0 * 0.75, 60) } ?? (hinge == .right || hinge == .left ? 26 : 22)
-        return hinge == .left || hinge == .top ? -base : base
+    /// How far a door turns on screen, in degrees.
+    static let opening: Double = 60
+
+    /// The turn that opens a door on this hinge, always toward you: its free edge comes out
+    /// of the screen, never back into the machine (MB: every door but the Hotline's opened
+    /// away). About the x axis a positive turn sends the top of a view away, about the y
+    /// axis its right side, so a door hung from its bottom or left turns the negative way
+    /// and one hung from its top or right the positive.
+    static func swing(_ hinge: PlayerMechanics.Edge) -> Double {
+        switch hinge {
+        case .top, .right: opening
+        case .bottom, .left: -opening
+        }
+    }
+
+    /// The perspective that makes any door, tall or wide, stand open the same: its free edge
+    /// about 1.4 times the size, and three tenths of the opening clear beside it. (SwiftUI
+    /// scales a turn's perspective by the view's longer side, so without this a door hung
+    /// from its longer way loomed over its own opening.)
+    static func perspective(_ hinge: PlayerMechanics.Edge, door: CGSize) -> CGFloat {
+        let reach = hinge == .left || hinge == .right ? door.width : door.height
+        guard reach > 1 else { return 0.5 }
+        return min(0.9, 0.34 * max(door.width, door.height) / reach)
     }
 
     static func axis(_ hinge: PlayerMechanics.Edge) -> (x: CGFloat, y: CGFloat, z: CGFloat) {
@@ -740,7 +740,7 @@ struct KeyLogic {
         case .play: deck.transport == .playing
         case .fastForward: deck.transport == .fastForward || deck.cue == 1
         case .pause: deck.isPaused
-        case .stop, .eject: false
+        case .stop, .eject, .record: false
         }
     }
 
@@ -752,6 +752,7 @@ struct KeyLogic {
         case .fastForward: deck.pressFastForward(down: true)
         case .pause: deck.togglePause()
         case .eject: deck.pressEject()
+        case .record: deck.pressRecord()
         }
     }
 
@@ -761,9 +762,8 @@ struct KeyLogic {
     }
 }
 
-/// Photographed transport keys laid out in a row (stretched into a key slot cut in a
-/// plate), in the machine's own order. They go down when pressed and stay down when
-/// latched.
+/// Photographed transport keys filling the key slot cut in a plate, in the machine's own
+/// order. They go down when pressed and stay down when latched.
 struct PhotoKeys: View {
     let assets: PlateAssets
     @Environment(DeckController.self) var deck
@@ -772,11 +772,16 @@ struct PhotoKeys: View {
         let logic = KeyLogic(deck: deck, mechanics: assets.mechanics)
         GeometryReader { geo in
             let s = geo.size
+            // A slot can be a few points high (a boombox's): a touch a little above or
+            // below it still counts.
+            let slop = min(14, max(4, (ChromeMetrics.hit - s.height) / 2))
             ZStack(alignment: .topLeading) {
-                ForEach(Array(places.enumerated()), id: \.offset) { _, place in
-                    let r = frac(place.rect, in: s)
+                ForEach(Array(assets.mechanics.places.enumerated()), id: \.offset) { _, place in
+                    let r = CGRect(x: place.rect.minX * s.width, y: place.rect.minY * s.height,
+                                   width: place.rect.width * s.width, height: place.rect.height * s.height)
                     if let f = place.key, let cap = assets.cap(f) {
-                        PhotoKey(cap: cap, label: logic.label(f), latched: logic.latched(f),
+                        PhotoKey(cap: KeyCaps.fitted(cap, to: r.size), slop: slop,
+                                 label: logic.label(f), latched: logic.latched(f),
                                  down: { logic.down(f) }, up: { logic.up(f) })
                             .frame(width: r.width, height: r.height)
                             .offset(x: r.minX, y: r.minY)
@@ -786,49 +791,13 @@ struct PhotoKeys: View {
             .frame(width: s.width, height: s.height, alignment: .topLeading)
         }
     }
-
-    /// Each place along the strip (fractions of it) and the key fitted there: as
-    /// photographed, or evenly spaced in the machine's own order.
-    private var places: [(key: KeyFunction?, rect: [Double])] {
-        guard let layout = assets.keyLayout, layout.keys.count >= 5 else { return [] }
-        let mech = assets.mechanics
-        if mech.isStandardKeys {
-            return (0..<5).map { (KeyFunction(rawValue: $0), layout.keys[$0]) }
-        }
-        let n = max(1, mech.keys.count)
-        let first = layout.keys[0]
-        let gap = 0.012
-        let w = (1 - gap * Double(n + 1)) / Double(n)
-        return mech.keys.enumerated().map { i, k in (k, [gap + Double(i) * (w + gap), first[1], w, first[3]]) }
-    }
-}
-
-/// The same keys stacked in a column, for machines whose keys are on their edge.
-struct PhotoKeyColumn: View {
-    let assets: PlateAssets
-    @Environment(DeckController.self) var deck
-
-    var body: some View {
-        let logic = KeyLogic(deck: deck, mechanics: assets.mechanics)
-        GeometryReader { geo in
-            let w = geo.size.width
-            VStack(spacing: 10) {
-                ForEach(assets.mechanics.fitted, id: \.self) { f in
-                    if let cap = assets.cap(f) {
-                        PhotoKey(cap: cap, label: logic.label(f), latched: logic.latched(f),
-                                 down: { logic.down(f) }, up: { logic.up(f) })
-                            .frame(width: w, height: w * cap.size.height / max(cap.size.width, 1))
-                    }
-                }
-            }
-            .frame(width: w, height: geo.size.height)
-        }
-    }
 }
 
 /// One photographed key cap that goes down when pressed and stays down when latched.
 private struct PhotoKey: View {
     let cap: UIImage
+    /// How far above and below the key a touch still counts.
+    let slop: CGFloat
     let label: String
     let latched: Bool
     let down: () -> Void
@@ -837,31 +806,29 @@ private struct PhotoKey: View {
 
     var body: some View {
         let isDown = pressed || latched
-        // Pressed, the cap sinks into its well: smaller, darker, its shadow gone flat,
-        // and it springs back up on release unless the mechanism latches it.
-        Image(uiImage: cap)
-            .resizable()
-            .scaledToFit()
-            .brightness(isDown ? -0.13 : 0)
-            .scaleEffect(isDown ? 0.95 : 1)
-            .offset(y: isDown ? 4 : 0)
-            .shadow(color: .black.opacity(isDown ? 0.18 : 0.55), radius: isDown ? 0.5 : 3, y: isDown ? 0.5 : 3)
-            .background {
-                // The well the key goes down into, seen round its edges when it's in.
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.black.opacity(isDown ? 0.45 : 0))
-                    .blur(radius: 1.5)
-                    .padding(2)
-                    .offset(y: 2)
-            }
-            .contentShape(Rectangle())
-            .onPress(down: { if !pressed { pressed = true; down() } },
-                     up: { pressed = false; up() })
-            .animation(.spring(response: 0.11, dampingFraction: 0.55), value: isDown)
-            .accessibilityElement()
-            .accessibilityLabel(label)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { down(); up() }
+        GeometryReader { geo in
+            // Pressed, the cap sinks into its slot by a small share of its own height:
+            // darker, a touch smaller, in place. (It used to drop a fixed 4 points, a
+            // quarter of a boombox's key, and leave a black hole over it.)
+            Image(uiImage: cap)
+                .resizable()
+                .brightness(isDown ? -0.14 : 0)
+                .scaleEffect(isDown ? 0.965 : 1)
+                .offset(y: isDown ? min(2, geo.size.height * 0.05) : 0)
+                .allowsHitTesting(false)
+                .overlay {
+                    // The touch surface: the whole place, and a little above and below it.
+                    Color.clear
+                        .frame(width: geo.size.width, height: geo.size.height + slop * 2)
+                        .onPress(down: { if !pressed { pressed = true; down() } },
+                                 up: { pressed = false; up() })
+                }
+        }
+        .animation(.spring(response: 0.11, dampingFraction: 0.7), value: isDown)
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { down(); up() }
     }
 }
 
@@ -869,7 +836,7 @@ private struct PhotoKey: View {
 /// eject button on a deck's face). The picture can't move, so the key's own pixels are
 /// lifted off it: pressed, they slide into the case, and the end left behind falls
 /// into shadow, shaded only where the key is (never a grey box over the plate).
-private struct PlatePress: View {
+struct PlatePress: View {
     enum Push { case left, down, inward }
 
     let plate: UIImage
@@ -884,6 +851,15 @@ private struct PlatePress: View {
     let down: () -> Void
     let up: () -> Void
     @State private var pressed = false
+
+    /// Which way a key of the plate's goes when pressed.
+    static func push(_ side: PlayerMechanics.SpotSide) -> Push {
+        switch side {
+        case .front: .inward
+        case .top: .down
+        case .right: .left
+        }
+    }
 
     /// The hit allowance for key `i`: up to 8 points, less than half the gap to its
     /// nearest neighbour.

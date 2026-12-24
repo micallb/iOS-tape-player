@@ -83,9 +83,19 @@ final class PlayerDoorTests: XCTestCase {
     }
 
     func testTheDoorsMBCalledOut() {
-        XCTAssertEqual(PlayerMechanics.find("reporter80").hinge, .bottom, "P-170 tilts down toward you")
+        XCTAssertEqual(PlayerMechanics.find("reporter80").hinge, .top, "P-170 hangs from the knuckles along its top edge")
+        XCTAssertEqual(PlayerMechanics.find("pocket81").hinge, .left, "Its latch is on the right")
         XCTAssertEqual(PlayerMechanics.find("slim91").hinge, .top, "P-190's lid hangs from the controls' edge")
         XCTAssertEqual(PlayerMechanics.find("sports84").hinge, .right)
+    }
+
+    /// MB: every door but the Hotline's opened away from the camera.
+    func testEveryDoorOpensTowardYou() {
+        // About x a positive turn sends the top away; about y, the right side.
+        XCTAssertGreaterThan(PhotoPlate.swing(.top), 0)
+        XCTAssertGreaterThan(PhotoPlate.swing(.right), 0)
+        XCTAssertLessThan(PhotoPlate.swing(.bottom), 0)
+        XCTAssertLessThan(PhotoPlate.swing(.left), 0)
     }
 
     func testTheWellIsAWholeCassetteInsideTheBay() {
@@ -123,21 +133,31 @@ final class ControlColumnChoiceTests: XCTestCase {
         let (s, d, suite) = settings()
         defer { d.removePersistentDomain(forName: suite) }
         s.columnOrder = [.nowPlaying, .settings, .tapes]
-        s.columnHidden = [.sort, .settings]
+        s.columnHidden = [.views, .settings, .keys]
         s.save()
         let again = AppSettings(defaults: d)
         XCTAssertEqual(Array(again.columnItems.prefix(3)), [.nowPlaying, .settings, .tapes])
-        XCTAssertFalse(again.columnItems.contains(.sort))
+        XCTAssertFalse(again.columnItems.contains(.views))
         XCTAssertTrue(again.columnItems.contains(.settings), "Settings can't be hidden")
+        XCTAssertTrue(again.columnItems.contains(.keys), "A player never loses its keys")
         XCTAssertEqual(again.columnItems.count, ColumnItem.allCases.count - 1, "Keys not in the stored order still show")
     }
 
-    func testHiddenPlayerKeysStandBesideTheMachine() {
+    /// MB: too many round buttons. The whole column on the opened Duo is eight at most.
+    func testTheColumnIsShortAndFits() {
         let (s, d, suite) = settings()
         defer { d.removePersistentDomain(forName: suite) }
-        XCTAssertTrue(s.keysToColumn)
-        s.columnHidden = [.keys, .nowPlaying]
-        XCTAssertFalse(s.keysToColumn, "A player never loses its keys")
-        XCTAssertFalse(s.stripAway)
+        let studio = ColumnContents(crate: true)
+        XCTAssertEqual(studio.items(s).reduce(0) { $0 + $1.count }, 8)
+        let cover = ColumnContents(tapes: true)
+        XCTAssertEqual(cover.items(s).reduce(0) { $0 + $1.count }, 7)
+        for height in [360.0, 480, 640] as [CGFloat] {
+            XCTAssertLessThanOrEqual(studio.length(s) * studio.pitch(s, height: height), height, "Cut off at \(height)")
+        }
+    }
+
+    func testTheColumnsKeysAreTheSameForEveryPlayer() {
+        XCTAssertEqual(KeyFunction.column, [.play, .fastForward, .rewind, .stop])
+        XCTAssertFalse(ColumnItem.keys.canHide)
     }
 }

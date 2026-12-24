@@ -98,7 +98,7 @@ struct ExpandedNowPlaying: View {
         } label: {
             NowPlayingArt(side: side, corner: 8)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressDim())
         .accessibilityLabel(deck.tape == nil ? "No tape" : "The tape in hand")
         .accessibilityHint(deck.tape == nil ? "" : "Shows the tape's songs, case and booklet")
     }

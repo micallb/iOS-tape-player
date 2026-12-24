@@ -501,7 +501,8 @@ final class CaseRig {
     /// Where the cassette sits in the tray, and lifted just out of it (scene space).
     var packed = Pose(position: SCNVector3Zero)
     var lifted = Pose(position: SCNVector3Zero)
-    let cameraPacked = Pose.looking(from: SCNVector3(0, 30, 268), at: SCNVector3Zero)
+    /// Close enough for the case to fill about nine tenths of the height it's given.
+    let cameraPacked = Pose.looking(from: SCNVector3(0, 27, 240), at: SCNVector3Zero)
     let cameraOut = Pose.looking(from: SCNVector3(0, 26, 212), at: SCNVector3Zero)
     /// How far the lid opens, and where the case goes while the tape is out.
     let openAngle: Float = -1.95

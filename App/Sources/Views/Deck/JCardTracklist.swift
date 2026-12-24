@@ -222,7 +222,7 @@ struct JCardInside: View {
                 } label: {
                     row(i, t, current: current, c)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressDim())
                 .accessibilityLabel("Side \(side.letter), song \(i + 1): \(t.title)\(current ? ", playing" : "")")
             }
         }

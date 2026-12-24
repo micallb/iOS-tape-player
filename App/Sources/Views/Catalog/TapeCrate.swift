@@ -56,7 +56,7 @@ struct TapeCrate: View {
                 ZStack {
                     if let stage {
                         CrateView(stage: stage, tapes: tapes, position: Double(i) + Double(drag), dragging: dragging,
-                                  unavailable: unavailable, viewport: area, snaps: reduceMotion)
+                                  unavailable: unavailable, inPlayer: deck.tape?.id, viewport: area, snaps: reduceMotion)
                             .grain(0.05)
                             .offset(x: sideways)
                             .opacity(1 - min(0.5, abs(sideways) / 600))
@@ -86,7 +86,7 @@ struct TapeCrate: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(tapes.indices.contains(i)
                     ? "\(tapes[i].title), \(tapes[i].artist)\(unavailable.contains(tapes[i].id) ? ", needs a connection" : "")"
-                        + (onShelf && deck.tape?.id == tapes[i].id ? ", in the deck" : "")
+                        + (deck.tape?.id == tapes[i].id ? ", in the deck" : "")
                     : (onShelf ? "Shelf" : "Crate"))
                 .accessibilityValue(onShelf && !tapes.isEmpty ? "\(i + 1) of \(tapes.count)" : "")
                 .accessibilityHint(onShelf
@@ -259,6 +259,8 @@ private struct CrateView: UIViewRepresentable {
     let position: Double
     let dragging: Bool
     let unavailable: Set<UUID>
+    /// The tape in the deck: its place here is left empty.
+    var inPlayer: UUID? = nil
     var viewport: CGSize = .zero
     var snaps = false
     @Environment(TapeLibrary.self) var library
@@ -276,14 +278,14 @@ private struct CrateView: UIViewRepresentable {
         v.rendersContinuously = false
         stage.setRoom(env)
         stage.attach(v)
-        stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, library: library,
+        stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, inPlayer: inPlayer, library: library,
                      viewport: viewport, snaps: snaps)
         return v
     }
 
     func updateUIView(_ v: SCNView, context: Context) {
         stage.setRoom(env)
-        stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, library: library,
+        stage.update(tapes: tapes, position: position, dragging: dragging, unavailable: unavailable, inPlayer: inPlayer, library: library,
                      viewport: viewport, snaps: snaps)
     }
 
@@ -319,6 +321,8 @@ final class CrateStage {
     /// Cases dimmed for want of a connection, and how each drawn case is shown now.
     private var unavailable: Set<UUID> = []
     private var veiled: [UUID: Bool] = [:]
+    /// The tape in the deck, whose case stands under the player and not in here.
+    private var inPlayer: UUID?
     /// The shelf: its boards (rebuilt when the pane wants more or fewer cases beside the
     /// middle one), the pane it is framed for, and whether to move without springing.
     private let furniture = SCNNode()
@@ -379,7 +383,7 @@ final class CrateStage {
         link = nil
     }
 
-    func update(tapes: [Tape], position: Double, dragging: Bool, unavailable: Set<UUID>, library: TapeLibrary,
+    func update(tapes: [Tape], position: Double, dragging: Bool, unavailable: Set<UUID>, inPlayer: UUID?, library: TapeLibrary,
                 viewport: CGSize = .zero, snaps: Bool = false) {
         self.library = library
         self.snaps = snaps
@@ -389,6 +393,10 @@ final class CrateStage {
             dirty = true
         }
         if tapes.map(\.id) != self.tapes.map(\.id) { dirty = true }
+        if inPlayer != self.inPlayer {
+            self.inPlayer = inPlayer
+            dirty = true
+        }
         if unavailable != self.unavailable {
             self.unavailable = unavailable
             dirty = true
@@ -484,6 +492,8 @@ final class CrateStage {
                     let p = Double(k) - x
                     places[t.id] = p
                     place(node, p)
+                    // In the player: an empty slot where it stands.
+                    if t.id == inPlayer { node.isHidden = true }
                     let off = unavailable.contains(t.id)
                     if veiled[t.id] != off { veil(node, off) }
                 }

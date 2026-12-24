@@ -63,11 +63,11 @@ struct MixtapeBuilder: View {
                 Button { adding = .search } label: {
                     FlowRow(symbol: "magnifyingglass", title: "Add songs", subtitle: "Search Apple Music and your library")
                 }
-                .foregroundStyle(.primary)
+                .buttonStyle(PressDim())
                 Button { adding = .playlists } label: {
                     FlowRow(symbol: "music.note.list", title: "Add from your playlists", subtitle: "Single songs or whole playlists")
                 }
-                .foregroundStyle(.primary)
+                .buttonStyle(PressDim())
             } footer: {
                 Text(fitNote)
             }
@@ -384,5 +384,5 @@ private func songRow(art: URL?, image: UIImage?, title: String, subtitle: String
         }
         .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(PressDim())
 }

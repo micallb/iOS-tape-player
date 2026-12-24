@@ -8,6 +8,8 @@ struct RootView: View {
     @Environment(\.scenePhase) var phase
     @State var showShelf = false
     @State var showSettings = false
+    /// "Record a tape" on the cover screen, asked for by a machine's REC key.
+    @State var showNewTape = false
     @State var toast: String?
     /// A Spindle backup opened from Files or AirDrop, waiting to be checked and restored.
     @State var openedBackup: URL?
@@ -112,6 +114,12 @@ struct RootView: View {
                 .presentationDragIndicator(.visible)
                 .presentationBackground(.black)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .crateNewTape)) { _ in
+            // On the opened Duo the tapes' pane beside the player answers this itself.
+            guard activeExpanded != true, !showShelf else { return }
+            showNewTape = true
+        }
+        .fullScreenCover(isPresented: $showNewTape) { NewTapeFlow() }
         // Settings covers the whole screen: no slivers of the room round its edges (MB).
         .fullScreenCover(isPresented: $showSettings) {
             // Settings stays iOS's own; only its player catalogue takes the room's type.
@@ -316,7 +324,7 @@ private struct JustListenLeaveKey: View {
                 .background(Capsule().fill(surface.chip))
                 .overlay(Capsule().strokeBorder(surface.chipEdge))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressDim())
         .accessibilityLabel("Leave Just Listen")
         .accessibilityHint("Shows your tapes again")
     }
@@ -340,20 +348,24 @@ private struct StudioLayout: View {
         let wide = size.width >= size.height * 0.95
         let family = settings.player.family
         let plate = PlateAssets.find(settings.player)
-        // Drawers are a 2D thing: the 3D machine keeps the room it always had.
-        let flat = settings.playerStyle != .threeD
         // Boomboxes and home decks are landscape machines: give them more width.
         let faceShare: CGFloat = family == .portable ? 0.5 : 0.6
         // One layout that turns with the screen, so turning the opened Duo keeps the same
         // tape browser (its search, the tape you were on) rather than building a new one.
-        let keysIn = flat && settings.keysToColumn, stripIn = flat && settings.stripAway
-        let ribbon = FaceMetrics.stripHeight(expanded: settings.nowPlayingRibbon == .expanded)
-        let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height, keysInDrawer: keysIn, stripInDrawer: stripIn, ribbon: ribbon), size.width * 0.36), size.width * 0.64) }
+        let portable = settings.player.liesDown
+        let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, portable: portable, wide: true, across: size.height), size.width * 0.36), size.width * 0.64) }
             // A photographed machine gets the width its shape needs at full height.
             ?? (family == .portable ? min(size.width * faceShare, size.height * 0.78) : size.width * faceShare)
-        // …and the height its shape needs at full width, leaving the shelf of cases above
-        // at least two fifths of the screen so the cases stand big enough to read.
-        let faceH = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: false, across: size.width, keysInDrawer: keysIn, stripInDrawer: stripIn, ribbon: ribbon), size.height * 0.34), size.height * 0.6) } ?? size.height * 0.56
+        // …and only the height its shape needs at full width (never too low for the keys
+        // beside it), so everything else goes to the tapes above it (MB: the case, J-card
+        // and booklet were laughably small there).
+        let keys = ColumnContents(crate: true, transport: settings.playerStyle != .threeD || settings.columnIn3D)
+        let least = keys.length(settings) * ColumnContents.tight + FaceMetrics.studioInset * 2
+        let faceH: CGFloat = if let plate {
+            FacePlan.underTapes(plate, portable: portable, screen: size, keys: least)
+        } else {
+            size.height * 0.5
+        }
         let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         // Just Listen can give the player the whole unfolded screen (Settings, off by default).
         let fill = listening && settings.justListenFillsScreen
@@ -389,7 +401,8 @@ private struct StudioLayout: View {
 
     private var face: some View {
         PlayerFace(fullBleed: false, showSettings: showSettings,
-                   justListen: { setListening(true) }, listening: listening)
+                   justListen: { setListening(true) }, listening: listening,
+                   underTapes: size.width < size.height * 0.95)
             .dropDestination(for: String.self) { items, _ in
                 guard let s = items.first, let id = UUID(uuidString: s), let t = library.tape(id) else { return false }
                 deck.insert(t)

@@ -37,14 +37,12 @@ design = read("App/Sources/Views/Support/DesignSystem.swift")
 check("var nowPlayingRibbon: RibbonSize = .expanded" in settings_model, "Now playing doesn't default to Expanded")
 check('nowPlayingRibbon = d.string(forKey: "nowPlayingRibbon").flatMap(RibbonSize.init(rawValue:)) ?? .expanded' in settings_model,
       "A stored now playing size is no longer read back")
-check("if s.nowPlayingInDrawer {\n                        Picker(\"Now playing bar\"" not in settings_view,
-      "The now playing size should show whether or not the bar is in the drawer")
 
 # Every preference Settings had is still on one of its pages, bound to the same setting.
 # Crate buttons when closed and Tape EQ were retired on MB's review (always down the
 # side; an EQ you couldn't hear on metal tapes).
 for key in ["layoutMode", "foldToPlay", "unfoldToPause", "crateStyle", "playerStyle",
-            "keysInDrawer", "nowPlayingInDrawer", "nowPlayingRibbon", "scrubNowPlaying", "versions",
+            "columnIn3D", "nowPlayingRibbon", "scrubNowPlaying", "versions",
             "autoReverse", "volume", "mechanicalSounds", "soundsFollowPlayer", "haptics", "motionLighting",
             "keepAwake", "pocketMode", "hiss", "wowFlutter", "matchRoomAppearance"]:
     check(f"$s.{key}" in settings_view, f"Settings lost the control for {key}")
@@ -155,7 +153,7 @@ check("disabled(!lookAllowed)" not in editor and editor.count("studioOnly(!lookA
       "A Studio option in the designer is greyed out without saying why")
 check(editor.count('studioNote("') >= 6, "A Studio section in the designer doesn't say it needs Studio")
 sv = read("App/Sources/Views/SettingsView.swift")
-check("navigationDestination(isPresented: $showingRooms) { RoomPicker() }" in sv and "showingRooms = true" in sv,
+check("navigationDestination(isPresented: $showingRooms) { RoomPicker().pushedPage() }" in sv and "showingRooms = true" in sv,
       "The room tile in Settings can still open the player")
 check("geo.size.height - controls - 32" in read("App/Sources/Views/Editor/CoverCropper.swift"),
       "The crop square doesn't leave room for its zoom row")
@@ -237,8 +235,8 @@ check("Color.black.opacity(0.72)" not in objects and "struct ReadingMat" in obje
       "The J-card and booklet reader is still a see-through box over ghosted buttons")
 check("xmark.circle.fill" not in objects and "xmark.circle.fill" not in read("App/Sources/Views/Deck/PlayerObject3D.swift"),
       "A haloed close key is still drawn")
-check("InPlayerTag" not in catalog and "loaded && !pulled ? rackW" in catalog,
-      "The tape in the deck still wears a badge instead of standing out of the row")
+check("InPlayerTag" not in catalog and "EmptySlot(" in catalog,
+      "The tape in the deck doesn't leave an empty slot in the crate")
 check("static let keyHeight: CGFloat = 36" in catalog, "Play, Liner notes and More are still tall")
 
 # MB, after 1.29.96: the ChatGPT prompt designs for the music on Spindle's base, in two
@@ -250,6 +248,45 @@ check("THREE DIRECTIONS" in imagine and "SPINDLE'S BASE" in imagine and "static 
       and 'applyLook(d["look"]' in imagine, "The designed prompt or its checked look block is missing")
 check("ImagineStyle.storageKey" in read("App/Sources/Views/Catalog/ImagineView.swift"),
       "The ChatGPT screen can't choose what ChatGPT makes")
+
+# MB, after the ChatGPT prompt: one short column of controls for every player, no bar or
+# big keys round the machine, doors that open toward you, the loaded tape's spine under it.
+photo = read("App/Sources/Views/Deck/PhotoFace.swift")
+column = read("App/Sources/Views/Deck/ControlColumn.swift")
+mechanics = read("App/Sources/Model/PlayerMechanics.swift")
+check("var columnIn3D = false" in settings_model, "The player's keys should be off beside the 3D player by default")
+check("transport: !spatial || settings.columnIn3D" in photo, "The player's keys aren't always in the column in 2D")
+check(photo.count("SourceStrip(") == 1 and "if nowPlayingOut" in photo, "A now playing bar stands under the machine again")
+check("PhotoKeyColumn" not in photo and "TapeSpine(tape: tape, loaded: true)" in photo,
+      "The machine still has its own floating keys, or no spine under it")
+check("case settings, tapes, keys, record, views, nowPlaying" in column, "The control column has grown again")
+check("static let column: [KeyFunction] = [.play, .fastForward, .rewind, .stop]" in mechanics,
+      "The player's keys in the column aren't the four of the Hotline")
+
+# Back and Close never in one place: every page pushed under Settings has the pane draw both.
+check("pane.pages.last" in sheet_mod, "A pane doesn't draw its own Back key under Close")
+for rel in ["App/Sources/Views/SettingsView.swift", "App/Sources/Studio/StudioSettingsView.swift",
+            "App/Sources/Studio/LookSettingsView.swift"]:
+    text = read(rel)
+    for m in re.finditer(r"NavigationLink \{\s*(.+?)\s*\} label|navigationDestination\([^)]*\) \{\s*(.+)\s*\}\n", text):
+        page = (m.group(1) or m.group(2)).strip()
+        check(".pushedPage()" in page, f"{rel}: {page[:50]} would show the system's Back under the close key")
+
+# No blue, underlined words: our own button styles, not iOS's plain or borderless ones.
+for folder, _, names in os.walk(os.path.join(ROOT, "App/Sources")):
+    for name in names:
+        if name.endswith(".swift"):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                check(re.search(r"buttonStyle\(\.(plain|borderless)\)", f.read()) is None,
+                      f"{name} uses a button style iOS underlines")
+
+# ChatGPT is in the designer's bottom bar; a new tape has three sources.
+bar = editor[editor.index("func bottomBar("):editor.index("var chatNote")]
+check("Make with ChatGPT" in bar and "Import from ChatGPT" in bar, "ChatGPT's two buttons aren't in the editor's bar")
+flow = read("App/Sources/Views/Editor/NewTapeFlow.swift")
+menu = flow[flow.index("var body: some View"):flow.index('.navigationTitle("Record a tape")')]
+check(set(re.findall(r'row\("[^"]+", "([^"]+)"', menu)) == {"Apple Music", "Files", "Apple Podcasts"},
+      "Record a tape offers more than Apple Music, Files and Apple Podcasts")
 
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")

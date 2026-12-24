@@ -361,3 +361,31 @@ printed name and each side's name and line. The prompt offers only what this lis
 use, and `Imagine.applyLook` checks every value again on the way in: an unknown value is
 left as it was, a Studio setting waits for Studio, a Studio shell is never taken from an
 import, colours must be `#RRGGBB`, and words are trimmed to fit where they're printed.
+
+## After the ChatGPT prompt: MB's annotated screenshots
+
+This replaces what earlier sections say about drawers, the bar under the machine, keys
+beside or below it, the pulled-out spine and "More ways".
+
+- **Doors** open toward you on every player (`PhotoPlate.swing`, one opening for all).
+  Reporter hangs from the knuckles along its top, Pocket II from the left (latch right).
+- **One short control column**, the same for every player: Settings, Tapes (closed Duo),
+  PLAY (which pauses), fast forward, rewind, STOP (which ejects once stopped), record and
+  one menu for the views, sort and Just Listen (opened Duo), and Now playing. Seven keys
+  closed and eight open, down from as many as thirteen; two fewer with no tape in. It always
+  fits: the keys close up before any is cut off.
+- **The player's keys** are always in the column in 2D and off in 3D unless "Player keys
+  beside the 3D player" is on. The keys on the machines still work. The floating key rows
+  are gone, and the now playing bar only comes out from its button.
+- **The loaded tape's case** stands under the player, spine out, and leaves an empty slot
+  in the crate.
+- **Back and Close** never share a place: where the close key is outside the navigation
+  stack (Settings), the pane draws both itself, Back under Close (`pushedPage()`). Every
+  page pushed there needs it; `scripts/check_appwide_ux.py` checks.
+- **Case, J-card and booklet** have one small row of keys and the rest of the pane. Upright,
+  the player takes at most 44% of the opened Duo.
+- **ChatGPT**: Make and Import are in the designer's bottom bar.
+- **Record a tape** offers Apple Music, Files and Apple Podcasts. Mixtapes, your library and
+  pasted links are inside Apple Music; songs already imported are inside Files.
+- **No iOS plain or borderless buttons**: Button Shapes underlines them. Use `PressDim` for
+  rows and `RowAction` for small text actions.

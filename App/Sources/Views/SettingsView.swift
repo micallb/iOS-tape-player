@@ -43,14 +43,14 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressDim())
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                 }
 
                 Section {
                     ForEach(shownRoutes) { route in
-                        NavigationLink { page(route) } label: {
+                        NavigationLink { page(route).pushedPage() } label: {
                             SettingsNavRow(symbol: route.symbol, title: route.title, summary: summary(route))
                         }
                     }
@@ -59,7 +59,7 @@ struct SettingsView: View {
                 #if SPINDLE_STUDIO_PHONE_TEST
                 Section {
                     NavigationLink {
-                        StudioTestingView()
+                        StudioTestingView().pushedPage()
                     } label: {
                         Label("Studio Testing", systemImage: "testtube.2")
                     }
@@ -73,8 +73,8 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(isPresented: $showingRooms) { RoomPicker() }
-            .navigationDestination(isPresented: $showingPlayers) { PlayerPicker(onPick: { dismiss() }) }
+            .navigationDestination(isPresented: $showingRooms) { RoomPicker().pushedPage() }
+            .navigationDestination(isPresented: $showingPlayers) { PlayerPicker(onPick: { dismiss() }).pushedPage() }
             // Optional: find a page by what it holds, old names included.
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search settings")
         }
@@ -151,10 +151,10 @@ struct SettingsView: View {
         @Bindable var s = settings
         return Form {
             Section {
-                NavigationLink { RoomPicker() } label: {
+                NavigationLink { RoomPicker().pushedPage() } label: {
                     LabeledContent("Room", value: settings.activeEnvironment.name)
                 }
-                NavigationLink { PlayerPicker(onPick: { dismiss() }) } label: {
+                NavigationLink { PlayerPicker(onPick: { dismiss() }).pushedPage() } label: {
                     LabeledContent("Player", value: settings.player.name)
                 }
                 if settings.environment.appearance != nil {
@@ -187,10 +187,10 @@ struct SettingsView: View {
                 Text("Top-down looks into the crate from above. 3D gives solid cases to flick through and a solid machine to turn, zoom into and press.")
             }
             Section("Crate and light") {
-                NavigationLink { CrateMaterialPicker() } label: {
+                NavigationLink { CrateMaterialPicker().pushedPage() } label: {
                     LabeledContent("Crate material", value: StudioLook.shared.crate.name)
                 }
-                NavigationLink { StudioLightingView() } label: {
+                NavigationLink { StudioLightingView().pushedPage() } label: {
                     Text("Studio lighting")
                 }
             }
@@ -211,28 +211,23 @@ struct SettingsView: View {
                     ForEach(RibbonSize.allCases) { Text($0.name).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Toggle("Out of the way until asked", isOn: $s.nowPlayingInDrawer)
                 Toggle("Drag the bar to scrub", isOn: $s.scrubNowPlaying)
             } header: {
                 Text("Now playing")
             } footer: {
-                Text("Out of the way, the bar waits for its button in the control column (or sits under the machine when the keys are on its face). Expanded shows the album art and the song's waveform to drag through. Otherwise the bar sits under the machine at its compact size, and the 3D player keeps its own compact bar.")
+                Text("The bar comes out from its button in the control column and goes away with the same button. Expanded shows the album art and the song's waveform to drag through.")
             }
             Section {
                 NavigationLink {
-                    ControlColumnSettings()
+                    ControlColumnSettings().pushedPage()
                 } label: {
                     LabeledContent("Control column", value: settings.columnHidden.isEmpty ? "All keys" : "\(settings.columnHidden.count) hidden")
                 }
-            } footer: {
-                Text("The round keys down the right edge: put them in your own order, and hide the ones you don't use.")
-            }
-            Section {
-                Toggle("Side keys in the control column", isOn: $s.keysInDrawer)
+                Toggle("Player keys beside the 3D player", isOn: $s.columnIn3D)
             } header: {
-                Text("2D player")
+                Text("Controls")
             } footer: {
-                Text("A machine whose keys are on its side can have them as round buttons in the column down the right edge, giving the machine the whole screen. Off: they stand beside it.")
+                Text("The round keys down the right edge, the same for every player. In 2D the player's own keys are always among them; in 3D you press the machine itself, unless you switch them on here too.")
             }
             Section {
                 Toggle("Show the playing tape in 3D", isOn: $s.playingTapeIn3D)
@@ -292,7 +287,7 @@ struct SettingsView: View {
                     deck.fx.preview(character: deck.soundCharacter(for: deck.tape))
                 }
                 NavigationLink {
-                    SoundEffectsSettings()
+                    SoundEffectsSettings().pushedPage()
                 } label: {
                     LabeledContent("Sound effects", value: settings.mutedSounds.isEmpty ? "All on" : "\(SoundFX.catalogue.count - settings.mutedSounds.count) of \(SoundFX.catalogue.count) on")
                 }
@@ -370,9 +365,10 @@ struct SoundEffectsSettings: View {
                                 .frame(width: 32, height: 32)
                                 .background(Circle().fill(.tint.opacity(0.12)))
                                 .frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+                                .foregroundStyle(.tint)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(PressDim())
                         .accessibilityLabel("Listen to \(item.name)")
                         Toggle(isOn: binding(item.id)) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -467,7 +463,7 @@ struct PlayerPicker: View {
                         Text("\(m.name)  ·  \(String(m.year))")
                             .font(room?.body(16, bold: true) ?? .body.weight(.semibold)).foregroundStyle(.primary)
                         Text(features(m))
-                            .font(room?.body(12, relativeTo: .caption2) ?? .caption2).foregroundStyle(.tertiary)
+                            .font(room?.body(12, relativeTo: .caption2) ?? .caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if !Studio.shared.allows(m.studioItem) { StudioMark() }
@@ -478,11 +474,15 @@ struct PlayerPicker: View {
                 .padding(.vertical, 4)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(PressDim())
             Button { looking = m } label: {
-                Image(systemName: "rotate.3d").font(.title3)
+                Image(systemName: "rotate.3d")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(PressDim())
             .accessibilityLabel("Look at the \(m.name) in 3D")
         }
     }
@@ -598,7 +598,7 @@ private struct AppIconPicker: View {
                                 .foregroundStyle(chosen == icon ? .primary : .secondary)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressDim())
                     .accessibilityLabel("\(icon.rawValue) icon")
                     .accessibilityAddTraits(chosen == icon ? .isSelected : [])
                 }
@@ -726,7 +726,7 @@ struct ControlColumnSettings: View {
                     settings.save()
                 }
             } footer: {
-                Text("Drag a key by its handle to move it. Settings always stays, so this page is never out of reach. Keys only show where they work: the tapes on the closed Duo, the crate's keys beside it on the opened Duo.")
+                Text("Drag a key by its handle to move it. Settings and the player's keys always stay. Keys only show where they work: the tapes on the closed Duo, record and the views on the opened Duo, and fast forward and rewind while a tape is in.")
             }
             Section {
                 Button("Put them back as they came") {

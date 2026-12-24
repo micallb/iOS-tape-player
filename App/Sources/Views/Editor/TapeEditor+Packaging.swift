@@ -141,7 +141,7 @@ extension TapeEditor {
                             Text(d.name).font(.caption2).lineLimit(1)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressDim())
                     .studioLocked(.coverDesigns)
                     .accessibilityLabel("\(d.name) cover")
                 }

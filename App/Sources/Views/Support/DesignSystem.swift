@@ -190,6 +190,20 @@ struct PressDim: ButtonStyle {
     }
 }
 
+/// A small text action inside a row (Use, Reset, Select all): the accent colour and the
+/// standard press. Styles of our own throughout, because iOS underlines the words of its
+/// plain and borderless buttons with Button Shapes on (MB: blue, underlined player names).
+struct RowAction: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.tint)
+            .opacity(enabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
+            .contentShape(Rectangle())
+    }
+}
+
 /// A software action button in one of four kinds: the one main action (primary), others
 /// beside it (secondary), quiet ones, and one that destroys something (destructive).
 /// Busy shows progress in place and takes no second tap.
@@ -368,7 +382,7 @@ struct FlowRow: View {
                 }
             }
         }
-        .frame(minHeight: ChromeMetrics.row, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: ChromeMetrics.row, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -565,11 +579,12 @@ struct SheetAction {
 /// round X floating at the foot of the screen; it belongs in the right-hand column).
 struct SheetCloseButton: View {
     var label = "Close"
+    var symbol = "xmark"
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "xmark")
+            Image(systemName: symbol)
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(.primary)
                 .frame(width: 40, height: 40)
@@ -584,6 +599,71 @@ struct SheetCloseButton: View {
     }
 }
 
+/// The pages pushed in a pane whose close key stands outside its navigation stack. The
+/// system puts its own Back key in the same right-hand column as our close key, one over
+/// the other, so there the pane draws both itself: Close, and Back right under it.
+@Observable
+final class PaneBack {
+    private(set) var pages: [(id: UUID, back: () -> Void)] = []
+
+    func show(_ id: UUID, back: @escaping () -> Void) {
+        hide(id)
+        pages.append((id, back))
+    }
+
+    func hide(_ id: UUID) { pages.removeAll { $0.id == id } }
+}
+
+/// A page pushed in such a pane: no system Back key (the pane shows ours), and the swipe
+/// from the edge still goes back.
+private struct PushedPage: ViewModifier {
+    @Environment(PaneBack.self) private var pane: PaneBack?
+    @Environment(\.dismiss) private var dismiss
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(pane != nil)
+            .background { if pane != nil { EdgeSwipeBack().frame(width: 0, height: 0).accessibilityHidden(true) } }
+            .onAppear { pane?.show(id) { dismiss() } }
+            .onDisappear { pane?.hide(id) }
+    }
+}
+
+/// Hiding the system's Back key also switches off the swipe from the edge; this keeps it.
+private struct EdgeSwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Holder { Holder() }
+    func updateUIViewController(_ holder: Holder, context: Context) {}
+
+    final class Holder: UIViewController, UIGestureRecognizerDelegate {
+        private weak var before: UIGestureRecognizerDelegate?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let swipe = navigationController?.interactivePopGestureRecognizer, swipe.delegate !== self else { return }
+            before = swipe.delegate
+            swipe.delegate = self
+            swipe.isEnabled = true
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            guard let swipe = navigationController?.interactivePopGestureRecognizer, swipe.delegate === self else { return }
+            swipe.delegate = before
+        }
+
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+    }
+}
+
+extension View {
+    /// Goes on every page pushed in a pane that has `sheetBottom` outside its navigation
+    /// stack (Settings and everything under it), so Back and Close never overlap.
+    func pushedPage() -> some View { modifier(PushedPage()) }
+}
+
 /// How a sheet or pane is held: its close key at the top of a right-hand column like the
 /// player's (on the closed Duo, inside the camera's own column, just under the camera), its
 /// main action if it has one as a full-width filled button at its foot, and no clock or
@@ -593,13 +673,14 @@ private struct SheetBottom: ViewModifier {
     let close: () -> Void
     let primary: SheetAction?
     var closeDisabled = false
+    @State private var pane = PaneBack()
 
     /// The column's width, as the player's (ControlColumn.width).
     static let railWidth: CGFloat = 50
 
     func body(content: Content) -> some View {
         GeometryReader { geo in
-            let held = content.safeAreaInset(edge: .bottom, spacing: 0) {
+            let held = content.environment(pane).safeAreaInset(edge: .bottom, spacing: 0) {
                 if let primary {
                     ActionButton(title: primary.title, symbol: primary.symbol, kind: .primary, busy: primary.busy,
                                  action: primary.action)
@@ -614,7 +695,7 @@ private struct SheetBottom: ViewModifier {
                 // goes in it, below the camera, and the pane keeps all the room it had.
                 let top = geo.frame(in: .global).minY
                 held.overlay(alignment: .topTrailing) {
-                    closeKey
+                    keys
                         .frame(width: column.width)
                         .padding(.top, max(ChromeSpace.s, Self.cameraDepth - top))
                         .offset(x: column.width)
@@ -622,7 +703,7 @@ private struct SheetBottom: ViewModifier {
             } else {
                 held.safeAreaInset(edge: .trailing, spacing: 0) {
                     VStack(spacing: 0) {
-                        closeKey
+                        keys
                         Spacer(minLength: 0)
                     }
                     .frame(width: Self.railWidth)
@@ -639,9 +720,17 @@ private struct SheetBottom: ViewModifier {
     /// How far down the window the camera reaches in the closed Duo's column, with room.
     static let cameraDepth: CGFloat = 96
 
-    private var closeKey: some View {
-        SheetCloseButton(label: closeLabel, action: close)
-            .disabled(closeDisabled)
+    /// Close, and under it Back while a page of the pane is open.
+    private var keys: some View {
+        VStack(spacing: ChromeSpace.s) {
+            SheetCloseButton(label: closeLabel, action: close)
+                .disabled(closeDisabled)
+            if let page = pane.pages.last {
+                SheetCloseButton(label: "Back", symbol: "chevron.backward", action: page.back)
+                    .transition(.opacity)
+            }
+        }
+        .animation(ChromeMetrics.transition, value: pane.pages.isEmpty)
     }
 }
 
@@ -686,7 +775,7 @@ struct PaneSwitch<Value: Hashable>: View {
                         }
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressDim())
                 .accessibilityAddTraits(chosen ? [.isSelected, .isButton] : .isButton)
             }
         }

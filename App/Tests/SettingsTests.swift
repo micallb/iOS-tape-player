@@ -43,14 +43,14 @@ final class SettingsTests: XCTestCase {
     func testChoicesSurviveSaveAndReload() {
         let s = AppSettings(defaults: defaults)
         s.nowPlayingRibbon = .compact
-        s.keysInDrawer = false
+        s.columnIn3D = true
         s.volume = 0.5
         s.matchRoomAppearance = !s.matchRoomAppearance
         let match = s.matchRoomAppearance
         s.save()
         let again = AppSettings(defaults: defaults)
         XCTAssertEqual(again.nowPlayingRibbon, .compact)
-        XCTAssertFalse(again.keysInDrawer)
+        XCTAssertTrue(again.columnIn3D)
         XCTAssertEqual(again.volume, 0.5, accuracy: 0.0001)
         XCTAssertEqual(again.matchRoomAppearance, match)
     }
@@ -82,6 +82,7 @@ final class SettingsTests: XCTestCase {
     func testAFreshInstallStartsWithTheReviewedDefaults() {
         let s = AppSettings(defaults: defaults)
         XCTAssertFalse(s.foldToPlay)
+        XCTAssertFalse(s.columnIn3D, "In 3D you press the machine itself unless asked")
         XCTAssertEqual(s.autoReverse, .once)
         XCTAssertEqual(s.hiss, 0.25, accuracy: 0.0001)
         XCTAssertEqual(s.wowFlutter, 0.05, accuracy: 0.0001)

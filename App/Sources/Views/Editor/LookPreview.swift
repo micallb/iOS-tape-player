@@ -153,7 +153,7 @@ struct LookPreview: View {
                                 .background(Capsule().fill(chipFill(p == part)))
                                 .foregroundStyle(chipInk(p == part))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressDim())
                         .id(p)
                         .accessibilityAddTraits(p == part ? .isSelected : [])
                     }
@@ -187,7 +187,7 @@ struct LookPreview: View {
             .disabled(!canRedo)
             .accessibilityLabel("Redo")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressDim())
         .font(.footnote.weight(.semibold))
         .foregroundStyle(controlInk)
     }

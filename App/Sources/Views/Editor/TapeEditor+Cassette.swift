@@ -93,7 +93,7 @@ extension TapeEditor {
                         supportsOpacity: false)
             if field.wrappedValue != nil {
                 Button("Reset") { step("Reset \(title.lowercased())") { field.wrappedValue = nil } }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(RowAction())
                     .font(.footnote)
                     .frame(minHeight: ChromeMetrics.hit)
             }
@@ -132,7 +132,7 @@ extension TapeEditor {
                                 Text(p.name).font(.caption2).lineLimit(1)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressDim())
                         .accessibilityLabel("\(p.name) palette")
                     }
                 }

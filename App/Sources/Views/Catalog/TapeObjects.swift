@@ -8,6 +8,8 @@ struct TapeObjectViewer: View {
     let tape: Tape
     /// Just the case to look at and turn, with no hint or buttons (the tape editor's preview).
     var bare = false
+    /// Beside the player: the way back to the crate, at the end of the one row of keys.
+    var onBack: (() -> Void)? = nil
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
     @State private var stage: ObjectStage.Model?
@@ -19,9 +21,6 @@ struct TapeObjectViewer: View {
     @Environment(\.tableSurface) private var surface
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Words and buttons on the table round the case.
-    private var ink: Color { surface.isLight ? surface.ink : .white }
-
     enum Reading: Hashable {
         case jcard, booklet
     }
@@ -30,28 +29,34 @@ struct TapeObjectViewer: View {
         ZStack {
             // The words and buttons sit under the case, in their own room, never over it
             // (MB: the hint lay across the foot of the case).
-            VStack(spacing: 8) {
+            VStack(spacing: 0) {
                 Group {
                     if let stage {
                         ObjectStage(model: stage, deck: deck, mode: mode) { thing in touched(thing) }
                             .grain(0.05)
                     } else {
-                        ProgressView().tint(ink)
+                        ProgressView().tint(surface.isLight ? surface.ink : .white)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Put aside while the J-card or booklet is held up, so none of it shows
+                // round the mat.
+                .opacity(reading == nil ? 1 : 0)
                 // While the J-card or booklet is held up, its own row is the only one: the
                 // case's buttons are not left showing faintly under it (MB).
                 if !bare, reading == nil {
-                    Text(hint)
-                        .font(.caption)
-                        .foregroundStyle(.tableInk(0.55))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, ChromeSpace.l)
-                        .allowsHitTesting(false)
-                        .onceHint(.caseObjects)
                     controls
-                        .padding(.bottom, 6)
+                        .overlay(alignment: .top) {
+                            // Over the row, once, taking no room of its own from the case.
+                            Text(hint)
+                                .font(.caption)
+                                .foregroundStyle(.tableInk(0.55))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .allowsHitTesting(false)
+                                .onceHint(.caseObjects)
+                                .offset(y: -16)
+                        }
                 }
             }
             if let reading {
@@ -95,33 +100,30 @@ struct TapeObjectViewer: View {
         }
     }
 
+    /// One small row (MB: the case is what you came to look at, not two rows of big buttons).
     private var controls: some View {
-        HStack(spacing: 6) {
-            Button {
+        HStack(spacing: ChromeSpace.s) {
+            ObjectKey(mode == .packed ? "Take out" : "Put back",
+                      mode == .packed ? "arrow.up.forward.square" : "arrow.uturn.backward.square") {
                 mode = mode == .packed ? .out : .packed
-            } label: {
-                Label(mode == .packed ? "Take it out" : "Put it back",
-                      systemImage: mode == .packed ? "arrow.up.forward.square" : "arrow.uturn.backward.square")
             }
             if mode == .out {
                 if deck.tape?.id == tape.id {
-                    Button { deck.unload() } label: { Label("Out of the deck", systemImage: "eject") }
+                    ObjectKey("Out of deck", "eject") { deck.unload() }
                 } else {
-                    Button {
-                        deck.insert(tape, autoplay: false)
-                    } label: { Label("Into the deck", systemImage: "square.and.arrow.down") }
+                    ObjectKey("Into deck", "square.and.arrow.down") { deck.insert(tape, autoplay: false) }
                 }
             } else {
-                Button { reading = .jcard } label: { Label("J-card", systemImage: "menucard") }
+                ObjectKey("J-card", "menucard") { reading = .jcard }
             }
-            Button { reading = .booklet } label: { Label("Booklet", systemImage: "book.pages") }
+            ObjectKey("Booklet", "book.pages") { reading = .booklet }
+            backKey
         }
-        .font(.footnote.weight(.semibold))
-        .buttonStyle(.bordered)
-        // Large controls: each key a 44-point target, the same in every viewer.
-        .controlSize(.large)
-        .tint(ink)
         .disabled(stage == nil)
+    }
+
+    @ViewBuilder private var backKey: some View {
+        if let onBack { ObjectKey("Tapes", "square.stack.3d.down.right", action: onBack) }
     }
 
     /// The J-card or the booklet, laid on a felt reading mat over the table: the case behind
@@ -135,46 +137,62 @@ struct TapeObjectViewer: View {
                 .contentShape(Rectangle())
                 .onTapGesture { reading = nil }
                 .accessibilityHidden(true)
-            VStack(spacing: ChromeSpace.m) {
+            VStack(spacing: 0) {
                 ReadingMat {
-                    VStack(spacing: ChromeSpace.s) {
-                        Text(what == .jcard ? "J-card · drag or tap to turn it over" : "Booklet")
-                            .font(.caption)
-                            .foregroundStyle(.tableInk(0.6))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Group {
-                            switch what {
-                            case .jcard: JCardInHand(tape: tape)
-                            case .booklet: Booklet(tape: tape)
-                            }
+                    Group {
+                        switch what {
+                        case .jcard: JCardInHand(tape: tape)
+                        case .booklet: Booklet(tape: tape)
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 HStack(spacing: ChromeSpace.s) {
-                    Button {
+                    ObjectKey(what == .jcard ? "Booklet" : "J-card", what == .jcard ? "book.pages" : "menucard") {
                         reading = what == .jcard ? .booklet : .jcard
-                    } label: {
-                        Label(what == .jcard ? "Read the booklet" : "Back to the J-card",
-                              systemImage: what == .jcard ? "book.pages" : "menucard")
                     }
-                    Button { reading = nil } label: {
-                        Label("Put it away", systemImage: "tray.and.arrow.down")
-                    }
+                    ObjectKey("Put away", "tray.and.arrow.down") { reading = nil }
+                    backKey
                 }
-                .font(.footnote.weight(.semibold))
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .tint(ink)
-                .padding(.bottom, 6)
             }
             .padding(.horizontal, ChromeSpace.m)
-            .padding(.top, ChromeSpace.s)
+            .padding(.top, ChromeSpace.xs)
         }
-        .background {
-            // The case behind, still there but out of focus, so the mat reads as nearer.
-            Rectangle().fill(.black.opacity(0.18)).allowsHitTesting(false)
+    }
+}
+
+/// A small key under a tape being looked at: its mark and a word in a low capsule, the
+/// place to tap still 44 points high.
+private struct ObjectKey: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+    @Environment(\.tableSurface) private var surface
+    @Environment(\.isEnabled) private var enabled
+
+    init(_ title: String, _ symbol: String, action: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .labelStyle(.titleAndIcon)
+                .font(.caption.weight(.semibold))
+                .imageScale(.small)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .foregroundStyle(.tableInk(enabled ? 0.85 : 0.35))
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(Capsule().fill(surface.chip))
+                .overlay(Capsule().strokeBorder(surface.chipEdge))
+                .frame(minHeight: ChromeMetrics.hit)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(PressDim())
     }
 }
 
@@ -186,7 +204,7 @@ struct ReadingMat<Content: View>: View {
 
     var body: some View {
         content
-            .padding(ChromeSpace.l)
+            .padding(ChromeSpace.m)
             .background {
                 shape
                     .fill(LinearGradient(colors: [Color(red: 0.16, green: 0.18, blue: 0.17),
@@ -218,7 +236,8 @@ private struct JCardInHand: View {
 
     var body: some View {
         GeometryReader { geo in
-            let room = CGSize(width: geo.size.width - 40, height: geo.size.height - 40)
+            // As big as the mat allows, with only the room its shadow needs.
+            let room = CGSize(width: geo.size.width - 16, height: geo.size.height - 20)
             let frontImg = library.originalImage(for: tape, "Front")
             let insideImg = library.originalImage(for: tape, "Liner", "Back")
             let fs = fit(frontImg.map(aspect) ?? 0.64, room)

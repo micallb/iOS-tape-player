@@ -11,13 +11,15 @@ struct PlayerFace: View {
     /// it's on (the header's keys stand aside while it is).
     var justListen: (() -> Void)? = nil
     var listening = false
+    /// The opened Duo held upright: the player is in the lower pane, under the tapes.
+    var underTapes = false
     @Environment(AppSettings.self) var settings
 
     var body: some View {
         Group {
             if let plate = PlateAssets.find(settings.player) {
                 PhotoFace(assets: plate, fullBleed: fullBleed, showTapes: showTapes, showSettings: showSettings,
-                          justListen: justListen, listening: listening, crateControls: justListen != nil)
+                          justListen: justListen, listening: listening, crateControls: justListen != nil, underTapes: underTapes)
             } else {
                 // A drawn machine (no photograph): its keys are on its face; Settings, the
                 // tapes and Just Listen are in the same column down the right side as on
@@ -33,8 +35,10 @@ struct PlayerFace: View {
                     // A drawn machine carries its own dark housing under its words.
                     .onFelt()
                     if !listening {
-                        ControlColumn(fullBleed: fullBleed, showTapes: showTapes, justListen: justListen,
-                                      showSettings: showSettings, crateControls: justListen != nil)
+                        ControlColumn(fullBleed: fullBleed,
+                                      contents: ColumnContents(tapes: showTapes != nil, crate: justListen != nil, nowPlaying: false),
+                                      topPad: FaceMetrics.columnTop(fullBleed: fullBleed, underTapes: underTapes),
+                                      showTapes: showTapes, justListen: justListen, showSettings: showSettings)
                             .frame(width: ControlColumn.width(fullBleed))
                     }
                 }
@@ -527,7 +531,7 @@ struct EngravedButton: View {
                 .background(RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.12)))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(LinearGradient(colors: [.black.opacity(0.35), .white.opacity(0.5)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressDim())
         .accessibilityLabel(label)
     }
 }
