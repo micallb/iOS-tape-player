@@ -8,18 +8,18 @@ never what is already stored.
 
 | | |
 |---|---|
-| Product ID | `com.micallb.spindle.studio.lifetime` |
+| Product ID | `com.chariotventures.spindle.studio.lifetime` |
 | Type | Non-consumable |
 | Reference name | Spindle Studio |
 | Local test price | 19.99 (in `StoreKit/Spindle.storekit` only; the real price is set in App Store Connect) |
 
-The four tips (`com.micallb.spindle.tip.blank`, `.tip.c90`, `.tip.box`, `.tip.deck`) are
+The four tips (`com.chariotventures.spindle.tip.blank`, `.tip.c90`, `.tip.box`, `.tip.deck`) are
 separate consumables. They never unlock Studio, and Studio never touches them.
 
 ### Registering it in App Store Connect
 
 1. App Store Connect › Spindle › Monetization › In-App Purchases › **+** › Non-Consumable.
-2. Reference name `Spindle Studio`, product ID exactly `com.micallb.spindle.studio.lifetime`.
+2. Reference name `Spindle Studio`, product ID exactly `com.chariotventures.spindle.studio.lifetime`.
 3. Set the price, add a display name and description, and a review screenshot of the
    upgrade sheet (Settings › Spindle Studio › See Spindle Studio).
 4. Attach it to the app version you submit, so App Review sees it with the build.

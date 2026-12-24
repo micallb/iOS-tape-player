@@ -114,6 +114,10 @@ jobs:
           XCODE=$(/usr/libexec/PlistBuddy -c "Print :DTXcode" "$P")
           V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$P")
           echo "Device family: $FAMILY  SDK: $SDK  Xcode: $XCODE  Version: $V"
+          ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$P")
+          SHARE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$(dirname "$P")/PlugIns/SpindleShare.appex/Info.plist")
+          echo "App ID: $ID  Share extension: $SHARE"
+          [ "$ID" = "com.chariotventures.spindle" ] && [ "$SHARE" = "$ID.share" ] || { echo "::error::Wrong app ID ($ID, $SHARE)"; exit 1; }
           [ "$FAMILY" = "1" ] || { echo "::error::The App Store build must be iPhone only (UIDeviceFamily $FAMILY)"; exit 1; }
           [ "$V" = "$VERSION" ] || { echo "::error::Version $V, expected $VERSION"; exit 1; }
           python3 -c "import sys,re; v=tuple(map(int,re.findall(r'\d+','$SDK')[:2])); sys.exit(0 if v>=(27,1) else 'Built with $SDK: needs iOS 27.1 or later')"

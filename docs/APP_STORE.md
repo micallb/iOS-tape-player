@@ -10,6 +10,7 @@ and its work comes into this branch by merging. Nothing about the SideStore buil
 |---|---|---|
 | Project | `xcodegen generate` (`project.yml`) | `xcodegen generate --spec appstore.yml` (`project.yml` plus the App Store settings on top) |
 | Code | the same | the same, compiled with `APPSTORE` set (the share extension and reading a shared playlist differ) |
+| App ID | `com.micallb.spindle` | `com.chariotventures.spindle` (set in `appstore.yml`), and `.share` for the share extension |
 | Devices | iPhone and iPad | **iPhone only** (`TARGETED_DEVICE_FAMILY` 1, set in `appstore.yml`) |
 | Only in this build | – | `appstore.yml`, `AppStore/` (privacy manifest, export options), the `appstore.yml` workflow |
 | CI | `build.yml`: unsigned IPA, SideStore source | `appstore.yml`: compile check and unsigned IPA on every push; TestFlight upload from this branch once the keys are set |
@@ -156,7 +157,7 @@ release candidate there before you submit. You don't need a Mac: CI signs and up
 ## One-time setup after joining the Developer Program
 
 1. **appstoreconnect.apple.com › Apps › +** › New App: iOS, name *Spindle* (or what's
-   free), SKU `spindle`, bundle ID `com.micallb.spindle`. If the bundle ID isn't in the
+   free), SKU `spindle`, bundle ID `com.chariotventures.spindle`. If the bundle ID isn't in the
    list, first register it at developer.apple.com › Certificates, Identifiers & Profiles
    › Identifiers › **+** › App IDs › App. No extra capabilities, but on the **App
    Services** tab tick **MusicKit**. An App ID that already exists: open it and tick it there.
@@ -196,14 +197,14 @@ count of tips given on this iPhone, for the thank-you line.
 
    | Product ID | Reference name | Suggested price |
    |---|---|---|
-   | `com.micallb.spindle.tip.blank` | A blank tape | $0.99 |
-   | `com.micallb.spindle.tip.c90` | A C90 | $2.99 |
-   | `com.micallb.spindle.tip.box` | A box of blanks | $9.99 |
-   | `com.micallb.spindle.tip.deck` | The next deck | $24.99 |
+   | `com.chariotventures.spindle.tip.blank` | A blank tape | $0.99 |
+   | `com.chariotventures.spindle.tip.c90` | A C90 | $2.99 |
+   | `com.chariotventures.spindle.tip.box` | A box of blanks | $9.99 |
+   | `com.chariotventures.spindle.tip.deck` | The next deck | $24.99 |
 
    Each needs a display name, a short description ("A tip for Spindle's developer.
    Unlocks nothing; thank you!"), a price and a review screenshot of the tip jar.
-   Then, type **Non-Consumable**: `com.micallb.spindle.studio.lifetime`, *Spindle Studio*
+   Then, type **Non-Consumable**: `com.chariotventures.spindle.studio.lifetime`, *Spindle Studio*
    (suggested $19.99), with a review screenshot of the Studio sheet. Without it the sheet
    says Studio isn't available, which App Review treats as a broken purchase.
 3. Submit them **with the app version** the first time (the version page has an

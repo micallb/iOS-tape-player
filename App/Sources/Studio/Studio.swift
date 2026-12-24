@@ -59,7 +59,7 @@ final class Studio {
     static let shared = Studio()
 
     /// The one product. A non-consumable; see docs/STUDIO.md.
-    static let productID = "com.micallb.spindle.studio.lifetime"
+    static let productID = "com.chariotventures.spindle.studio.lifetime"
 
     private(set) var access: StudioAccess = .unknown
     private(set) var product: StudioProductState = .loading

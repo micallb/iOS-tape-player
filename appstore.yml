@@ -16,6 +16,9 @@ targets:
         buildPhase: resources
     settings:
       base:
+        # The App Store app's own ID. The sideloaded build keeps com.micallb.spindle: a new ID
+        # would install as a second app, without the tapes already on the phone.
+        PRODUCT_BUNDLE_IDENTIFIER: com.chariotventures.spindle
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APPSTORE
         # Signed by Xcode with your team (pass DEVELOPMENT_TEAM, or pick it in Xcode).
         CODE_SIGN_STYLE: Automatic
@@ -29,10 +32,11 @@ targets:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APPSTORE
 
   # Share › Spindle: signed with the app's team like the app (its bundle ID needs registering
-  # alongside com.micallb.spindle in App Store Connect).
+  # alongside com.chariotventures.spindle in App Store Connect).
   SpindleShare:
     settings:
       base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.chariotventures.spindle.share
         # Leaves out opening Spindle from the share sheet, which App Review doesn't allow.
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APPSTORE
         CODE_SIGN_STYLE: Automatic

@@ -93,11 +93,11 @@ descriptions at most 45. Add all five to the version before submitting it.
 
 | Type | Product ID | Display name | Description | Price |
 |---|---|---|---|---|
-| Non-Consumable | `com.micallb.spindle.studio.lifetime` | Spindle Studio | Rooms, players, tape designs and exports. | $19.99 |
-| Consumable | `com.micallb.spindle.tip.blank` | A blank tape | A tip. Unlocks nothing. Thank you! | $0.99 |
-| Consumable | `com.micallb.spindle.tip.c90` | A C90 | A tip. Unlocks nothing. Thank you! | $2.99 |
-| Consumable | `com.micallb.spindle.tip.box` | A box of blanks | A tip. Unlocks nothing. Thank you! | $9.99 |
-| Consumable | `com.micallb.spindle.tip.deck` | The next deck | A tip. Unlocks nothing. Thank you! | $24.99 |
+| Non-Consumable | `com.chariotventures.spindle.studio.lifetime` | Spindle Studio | Rooms, players, tape designs and exports. | $19.99 |
+| Consumable | `com.chariotventures.spindle.tip.blank` | A blank tape | A tip. Unlocks nothing. Thank you! | $0.99 |
+| Consumable | `com.chariotventures.spindle.tip.c90` | A C90 | A tip. Unlocks nothing. Thank you! | $2.99 |
+| Consumable | `com.chariotventures.spindle.tip.box` | A box of blanks | A tip. Unlocks nothing. Thank you! | $9.99 |
+| Consumable | `com.chariotventures.spindle.tip.deck` | The next deck | A tip. Unlocks nothing. Thank you! | $24.99 |
 
 Prices are suggestions. Each needs a review screenshot: the Studio sheet for the first, the tip
 jar in Settings for the rest.

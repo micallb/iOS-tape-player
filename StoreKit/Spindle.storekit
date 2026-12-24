@@ -15,7 +15,7 @@
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.micallb.spindle.studio.lifetime",
+      "productID" : "com.chariotventures.spindle.studio.lifetime",
       "referenceName" : "Spindle Studio",
       "type" : "NonConsumable"
     },
@@ -30,7 +30,7 @@
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.micallb.spindle.tip.blank",
+      "productID" : "com.chariotventures.spindle.tip.blank",
       "referenceName" : "Tip: a blank tape",
       "type" : "Consumable"
     },
@@ -45,7 +45,7 @@
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.micallb.spindle.tip.c90",
+      "productID" : "com.chariotventures.spindle.tip.c90",
       "referenceName" : "Tip: a C90",
       "type" : "Consumable"
     },
@@ -60,7 +60,7 @@
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.micallb.spindle.tip.box",
+      "productID" : "com.chariotventures.spindle.tip.box",
       "referenceName" : "Tip: a box of blanks",
       "type" : "Consumable"
     },
@@ -75,7 +75,7 @@
           "locale" : "en_US"
         }
       ],
-      "productID" : "com.micallb.spindle.tip.deck",
+      "productID" : "com.chariotventures.spindle.tip.deck",
       "referenceName" : "Tip: the next deck",
       "type" : "Consumable"
     }

@@ -15,10 +15,10 @@ final class TipJar {
 
     /// Product IDs, cheapest first, and what each one is in the jar.
     static let tips: [(id: String, name: String, symbol: String)] = [
-        ("com.micallb.spindle.tip.blank", "A blank tape", "recordingtape"),
-        ("com.micallb.spindle.tip.c90", "A C90", "recordingtape.circle"),
-        ("com.micallb.spindle.tip.box", "A box of blanks", "shippingbox"),
-        ("com.micallb.spindle.tip.deck", "The next deck", "hifispeaker"),
+        ("com.chariotventures.spindle.tip.blank", "A blank tape", "recordingtape"),
+        ("com.chariotventures.spindle.tip.c90", "A C90", "recordingtape.circle"),
+        ("com.chariotventures.spindle.tip.box", "A box of blanks", "shippingbox"),
+        ("com.chariotventures.spindle.tip.deck", "The next deck", "hifispeaker"),
     ]
 
     private(set) var products: [Product] = []
