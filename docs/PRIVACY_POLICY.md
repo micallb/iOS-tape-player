@@ -35,7 +35,7 @@ Please note:
 - **Photos.** Spindle has no access to your photo library. If you pick pictures in the system photo picker, for example for a cover, a room or an imagined cassette, Spindle receives only the pictures you pick.
 - **Files and other apps.** Spindle opens only the files you choose, or the files and links you share to it, such as audio files, backups, ZIP packages and Apple Music links.
 - **Clipboard.** Spindle writes to the clipboard when you use the ChatGPT hand-off or Copy, or share an Apple Music link to it. It reads the clipboard when you tap Paste, for example to add an Apple Music or Apple Podcasts link. When you import pictures for an imagined cassette, it also checks the clipboard for the details text you copied from ChatGPT. Anything else on the clipboard is not kept.
-- **Motion.** When "Light follows tilt" is on, Spindle uses your iPhone's motion sensors as it runs to move the lighting on the players. These readings are not stored or sent anywhere. You can turn it off in Spindle's settings.
+- **Motion.** When "Light follows tilt" is on (it is on by default), Spindle uses your iPhone's motion sensors as it runs to move the lighting on the players. These readings are not stored or sent anywhere. You can turn it off in Spindle's settings.
 
 ## 4. Online services Spindle contacts
 
