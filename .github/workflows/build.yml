@@ -21,6 +21,11 @@ on:
     branches: ["claude/sharp-ptolemy-miu2v8", "main"]
     paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the build as a release (off: build and test only)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -97,7 +102,7 @@ jobs:
           retention-days: 2
 
       - name: Publish release + SideStore source
-        if: "!contains(github.event.head_commit.message, '[no release]') && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'main' || github.ref_name == 'claude/sharp-ptolemy-miu2v8')))"
+        if: "!contains(github.event.head_commit.message, '[no release]') && github.event.inputs.publish != 'false' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref_name == github.event.repository.default_branch || github.ref_name == 'main' || github.ref_name == 'claude/sharp-ptolemy-miu2v8')))"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -147,7 +152,7 @@ jobs:
           grep -q "TEST SUCCEEDED" test.log
 
       - name: Publish failure log
-        if: failure() && github.event_name != 'pull_request'
+        if: failure() && github.event_name != 'pull_request' && github.event.inputs.publish != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
