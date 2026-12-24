@@ -198,6 +198,10 @@ struct StudioTestingView: View {
                 LabeledContent("Product", value: describe(studio.product))
             }
 
+            Section("Playing") {
+                NavigationLink("Car and Lock Screen log") { ControlsLogView() }
+            }
+
             if mode == .pending {
                 Section("Pending purchase") {
                     Button("Approve it (as Ask to Buy would)") {

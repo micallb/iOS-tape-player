@@ -72,6 +72,8 @@ final class RadioTuner {
 
     private(set) var stations: [RadioStation] = []
     private(set) var isOn = false
+    /// On, but paused: from the car, headphones or Lock Screen, or by a call.
+    private(set) var isHeld = false
     private(set) var frequency: Double = 98.1
     /// How well the nearest station is coming in (0...1).
     private(set) var signal: Double = 0
@@ -106,7 +108,7 @@ final class RadioTuner {
     /// The connection went: the station fades into static and says why. It came back:
     /// tune in again by itself.
     private func connectivityChanged(online: Bool) {
-        guard isOn, tuned != nil else { return }
+        guard isOn, !isHeld, tuned != nil else { return }
         stopStream()
         problem = nil
         refresh()
@@ -186,6 +188,7 @@ final class RadioTuner {
     func turnOff() {
         guard isOn else { return }
         isOn = false
+        isHeld = false
         stopStream()
         fx?.setStatic(0)
         tuned = nil
@@ -197,6 +200,26 @@ final class RadioTuner {
 
     func toggle() { isOn ? turnOff() : turnOn() }
 
+    /// Pause: the stream stops (it's live, there's nothing to keep) and the dial stays put.
+    func hold() {
+        guard isOn, !isHeld else { return }
+        isHeld = true
+        stopStream()
+        fx?.setStatic(0)
+        problem = "Paused · turn the dial to go on"
+        updateNowPlaying()
+    }
+
+    /// Carry on after a pause, with what the station is playing now.
+    func release() {
+        guard isOn, isHeld else { return }
+        isHeld = false
+        problem = nil
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        refresh()
+    }
+
     /// Turning the dial. A station holds the pointer a little either side of it (a
     /// detent), so it's easy to land on and takes a deliberate push to leave.
     func tune(to f: Double) {
@@ -206,6 +229,7 @@ final class RadioTuner {
         } else {
             frequency = raw
         }
+        release()
         refresh()
     }
 
@@ -225,7 +249,7 @@ final class RadioTuner {
     func jump(to station: RadioStation) {
         frequency = station.frequency
         UserDefaults.standard.set(frequency, forKey: "radioFrequency")
-        if !isOn { turnOn() } else { refresh() }
+        if !isOn { turnOn() } else { release(); refresh() }
     }
 
     func nearest() -> RadioStation? { nearest(to: frequency) }
@@ -242,7 +266,7 @@ final class RadioTuner {
 
     /// Re-read the dial: how strong the nearest station is, what to play and how loud.
     private func refresh() {
-        guard isOn else { return }
+        guard isOn, !isHeld else { return }
         let near = nearest()
         let d = near.map { abs($0.frequency - frequency) } ?? 10
         // Capture is sharp: full a whisker either side, gone by about 0.35 MHz.
@@ -470,8 +494,9 @@ final class RadioTuner {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: art.size) { _ in art }
         }
         info[MPNowPlayingInfoPropertyIsLiveStream] = true
-        info[MPNowPlayingInfoPropertyPlaybackRate] = 1.0
+        info[MPNowPlayingInfoPropertyPlaybackRate] = isHeld ? 0.0 : 1.0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = isHeld ? .paused : .playing
     }
 }
 

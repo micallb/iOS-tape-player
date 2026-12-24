@@ -96,9 +96,44 @@ final class SystemMusicBackend: TapeBackend {
     /// likely our own music starting, not a call or another app.
     var isSettling: Bool { starting || (isPlaying && CACurrentMediaTime() - rolledAt < 4) }
 
+    /// Paused from outside (the car, the Lock Screen, a call), not stopped or failed.
+    private(set) var heldOutside = false
+    /// The music started again without the deck: iOS's own player answered the car's button.
+    var onExternalPlay: (() -> Void)?
+    private var quietSince: CFTimeInterval = 0
+    private var stateObserver: NSObjectProtocol?
+
     init() {
         player.repeatMode = .none
         player.shuffleMode = .off
+        player.beginGeneratingPlaybackNotifications()
+        stateObserver = NotificationCenter.default.addObserver(
+            forName: .MPMusicPlayerControllerPlaybackStateDidChange, object: player, queue: .main
+        ) { [weak self] _ in self?.noticeOutsidePlay() }
+    }
+
+    deinit {
+        if let stateObserver { NotificationCenter.default.removeObserver(stateObserver) }
+        player.endGeneratingPlaybackNotifications()
+    }
+
+    /// Paused as far as the deck knows, but playing: tell it. Not in the moment after a
+    /// pause, when the player may still say it's playing.
+    func noticeOutsidePlay() {
+        guard !isPlaying, queueReady, CACurrentMediaTime() - quietSince > 1.5, player.playbackState == .playing else { return }
+        onExternalPlay?()
+    }
+
+    var isSounding: Bool { isPlaying && (starting || player.playbackState == .playing) }
+
+    func wasPausedOutside() {
+        guard isPlaying else { return }
+        // The player's own clock: the deck's ran on if Spindle was asleep.
+        if let real = polledPosition() { lastPosition = real }
+        pausedAt = lastPosition
+        isPlaying = false
+        heldOutside = true
+        quietSince = CACurrentMediaTime()
     }
 
     static func item(for id: UInt64) -> MPMediaItem? {
@@ -153,6 +188,7 @@ final class SystemMusicBackend: TapeBackend {
         start = nil
         pausedAt = t
         isPlaying = false
+        heldOutside = false
         guard let problem else { return }
         DispatchQueue.main.async { [weak self] in
             NotificationCenter.default.post(name: .appleMusicProblem, object: problem)
@@ -182,6 +218,7 @@ final class SystemMusicBackend: TapeBackend {
         pausedAt = max(t, starts[idx])
         lastPosition = pausedAt
         isPlaying = true
+        heldOutside = false
         saidWaiting = false
         start = AppleMusicStart(now: CACurrentMediaTime())
         if resuming {
@@ -231,6 +268,7 @@ final class SystemMusicBackend: TapeBackend {
     }
 
     private func giveUp(_ e: NSError) {
+        heldOutside = false
         request += 1
         start = nil
         isPlaying = false
@@ -266,6 +304,7 @@ final class SystemMusicBackend: TapeBackend {
         }
         pausedAt = position
         isPlaying = false
+        quietSince = CACurrentMediaTime()
         player.pause()
     }
 
@@ -340,8 +379,7 @@ final class SystemMusicBackend: TapeBackend {
             lostAt = lastPosition
             play(at: lastPosition)
         } else {
-            isPlaying = false
-            pausedAt = lastPosition
+            wasPausedOutside()
             onExternalPause?()
         }
     }

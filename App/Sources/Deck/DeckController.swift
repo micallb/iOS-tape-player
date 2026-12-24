@@ -76,6 +76,12 @@ final class DeckController {
     }
     /// Paused by a call or another app taking the audio, to carry on when it's over.
     @ObservationIgnored private var pausedBySystem = false
+    /// The same for the radio.
+    @ObservationIgnored private var radioHeldBySystem = false
+    /// When the car or headphones went and the tape paused for it. A call in a car does this
+    /// too, as the sound moves over to the phone call, just before iOS says it's a call.
+    @ObservationIgnored private var routeLostAt: CFTimeInterval = -100
+    @ObservationIgnored private var startTask = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private var lastTick: CFTimeInterval = 0
     @ObservationIgnored private var clock: Double = 0
     @ObservationIgnored private var windSpeed: Double = 0
@@ -138,10 +144,7 @@ final class DeckController {
     func remote(_ action: String) {
         switch action {
         case "toggle":
-            // On the radio, the key pauses it (switches back to the tape), as the Lock
-            // Screen's play/pause does.
-            if radio.isOn { setFunction(radio: false) }
-            else if transport == .playing { togglePause() } else { pressPlay(fromSystem: true) }
+            system(.toggle)
         case "next": if !radio.isOn { skip(1) }
         case "prev": if !radio.isOn { skip(-1) }
         case "flip": flip()
@@ -334,16 +337,38 @@ final class DeckController {
         }
         if isPaused {
             backend?.pause()
-            backend?.setHiss(0)
-            fx.stopMotor()
-            persist()
-            updateNowPlaying()
-            updateIdleTimer()
-            settleInBackground()
+            restPaused()
         } else {
             pausedBySystem = false
             startTape()
         }
+    }
+
+    private func restPaused() {
+        backend?.setHiss(0)
+        fx.stopMotor()
+        persist()
+        updateNowPlaying()
+        updateIdleTimer()
+        settleInBackground()
+    }
+
+    /// The music was paused by something other than the deck: pause with it, where it is.
+    private func pauseFromOutside() {
+        guard isRunning else { return }
+        cue = 0
+        backend?.wasPausedOutside()
+        if let b = backend { setPositionInSide(b.position) }
+        isPaused = true
+        restPaused()
+    }
+
+    /// iOS's own player went on with an Apple Music tape (the car's button can go straight
+    /// to it): the deck joins in.
+    private func externalPlay() {
+        guard tape != nil, !isRunning, !radio.isOn else { return }
+        log("music started outside")
+        if transport == .playing { togglePause(quietly: true) } else { pressPlay(fromSystem: true) }
     }
 
     /// FF key. While playing it cues (hold to listen fast); otherwise it latches and winds.
@@ -424,6 +449,7 @@ final class DeckController {
         let b: TapeBackend = t.source == .files ? FileTapeBackend(library: library) : SystemMusicBackend()
         b.onMusicFinished = { [weak self] in self?.updateNowPlaying() }
         b.onExternalPause = { [weak self] in self?.externalStop() }
+        (b as? SystemMusicBackend)?.onExternalPlay = { [weak self] in self?.externalPlay() }
         backend = b
         backendSide = nil
         applySettings()
@@ -810,6 +836,16 @@ final class DeckController {
 
     private func externalStop() {
         guard transport == .playing else { return }
+        // Paused from the car or the Lock Screen: paused, so the same button carries on.
+        if let b = backend as? SystemMusicBackend, b.heldOutside {
+            log("music paused outside")
+            if !isPaused {
+                setPositionInSide(b.position)
+                isPaused = true
+                restPaused()
+            }
+            return
+        }
         fx.play(.stop)
         halt()
     }
@@ -1156,6 +1192,16 @@ final class DeckController {
                   let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             switch type {
             case .began:
+                self.log("interrupted")
+                if self.radio.isOn {
+                    if !self.radio.isHeld { self.radio.hold(); self.radioHeldBySystem = true }
+                    return
+                }
+                // The car's sound went over to the call a moment ago and paused the tape:
+                // it's the call's doing, so it carries on after that too.
+                if self.transport == .playing, self.isPaused, CACurrentMediaTime() - self.routeLostAt < 3 {
+                    self.pausedBySystem = true
+                }
                 // A call or another app took the audio: pause quietly, to carry on after.
                 guard self.isRunning, !self.takenByOurselves else { return }
                 self.togglePause(quietly: true)
@@ -1163,7 +1209,14 @@ final class DeckController {
             case .ended:
                 let opts = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt)
                     .map(AVAudioSession.InterruptionOptions.init(rawValue:)) ?? []
+                self.log("interruption over, resume=\(opts.contains(.shouldResume))")
+                if self.radioHeldBySystem, opts.contains(.shouldResume) {
+                    self.stayAwakeToStart()
+                    self.radio.release()
+                }
+                self.radioHeldBySystem = false
                 if self.pausedBySystem, opts.contains(.shouldResume), self.transport == .playing, self.isPaused {
+                    self.stayAwakeToStart()
                     self.togglePause(quietly: true)
                 }
                 self.pausedBySystem = false
@@ -1196,7 +1249,14 @@ final class DeckController {
         observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
             guard let self,
                   let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-                  AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable, self.isRunning else { return }
+                  AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
+            self.log("lost the car or headphones")
+            if self.radio.isOn {
+                if !self.radio.isHeld { self.radio.hold() }
+                return
+            }
+            guard self.isRunning else { return }
+            self.routeLostAt = CACurrentMediaTime()
             // Headphones pulled: pause, like a real player's jack switch, without a key
             // sound out of the speaker the music just left.
             self.togglePause(quietly: true)
@@ -1217,6 +1277,8 @@ final class DeckController {
                 self?.bgTimer = nil
             }
             self?.wake()
+            // Apple Music may have been paused or started from the car meanwhile.
+            (self?.backend as? SystemMusicBackend)?.noticeOutsidePlay()
         })
     }
 
@@ -1232,6 +1294,7 @@ final class DeckController {
             let b: TapeBackend = t.source == .files ? FileTapeBackend(library: library) : SystemMusicBackend()
             b.onMusicFinished = { [weak self] in self?.updateNowPlaying() }
             b.onExternalPause = { [weak self] in self?.externalStop() }
+            (b as? SystemMusicBackend)?.onExternalPlay = { [weak self] in self?.externalPlay() }
             backend = b
             backendSide = nil
             applySettings()
@@ -1266,8 +1329,8 @@ final class DeckController {
     }
 
     /// In the background with nothing playing: stop the clock and every sound, let the
-    /// audio hardware go, and hand the audio back to other apps, so a stopped or paused
-    /// Spindle does no work and makes no sound until it's played again.
+    /// audio hardware go, and (once stopped) hand the audio back to other apps, so a stopped
+    /// or paused Spindle does no work and makes no sound until it's played again.
     private func settleInBackground() {
         guard UIApplication.shared.applicationState == .background,
               !isRunning, transport != .fastForward, transport != .rewind, !radio.isOn else { return }
@@ -1276,29 +1339,80 @@ final class DeckController {
         haptics.stopRumble()
         fx.silence()
         backend?.sleep()
+        // Paused isn't finished: keep the audio session, as music apps do. Given back, the
+        // car's PLAY could go to another app, and iOS wouldn't say when a call was over.
+        guard transport == .stopped else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    enum SystemCommand: String { case play, pause, toggle }
+
+    /// PLAY or PAUSE from outside the app: a car's steering wheel, headphones, the Lock
+    /// Screen. It goes by what is really heard, since a car, a call or iOS's own player may
+    /// have paused the music without the deck knowing: a PLAY must then play, not be told
+    /// the tape is already running. False with nothing to play.
+    @discardableResult
+    func system(_ command: SystemCommand) -> Bool {
+        log("\(command.rawValue) pressed")
+        defer { log("  after \(command.rawValue)") }
+        if radio.isOn {
+            radioHeldBySystem = false
+            if command == .play || (command == .toggle && radio.isHeld) {
+                stayAwakeToStart()
+                radio.release()
+            } else {
+                radio.hold()
+            }
+            return true
+        }
+        guard tape != nil else { return false }
+        if isRunning, cue == 0, !runout, positionInSide < musicLength - 0.5, let b = backend, !b.isSounding { pauseFromOutside() }
+        if command == .play || (command == .toggle && !isRunning) {
+            if isRunning { return true }
+            stayAwakeToStart()
+            if transport == .playing { togglePause() } else { pressPlay(fromSystem: true) }
+        } else {
+            // Paused by hand: a call ending mustn't start it again.
+            pausedBySystem = false
+            // Asked of the player too, even if it looked quiet: between two songs it does.
+            if isRunning { togglePause() } else if transport == .playing { backend?.pause() }
+        }
+        return true
+    }
+
+    /// In the background a paused app is soon put to sleep. Ask for long enough to get the
+    /// audio back and hear the music start (Apple Music can take several seconds, and right
+    /// after a call the first try may be refused); playing then keeps the app awake itself.
+    private func stayAwakeToStart() {
+        guard UIApplication.shared.applicationState != .active, startTask == .invalid else { return }
+        startTask = UIApplication.shared.beginBackgroundTask(withName: "Start the music") { [weak self] in self?.endStartTask() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.endStartTask() }
+    }
+
+    private func endStartTask() {
+        guard startTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(startTask)
+        startTask = .invalid
+    }
+
+    /// The phone-test build's record of what was asked and what happened (ControlsLog).
+    private func log(_ what: @autoclosure () -> String) {
+        #if SPINDLE_STUDIO_PHONE_TEST
+        let route = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")
+        let source = radio.isOn ? (radio.isHeld ? "radio held" : "radio")
+            : "\(tape.map { $0.source.rawValue } ?? "no tape") \(transport)\(isPaused ? " paused" : "") sounding=\(backend?.isSounding == true)"
+        let app = UIApplication.shared.applicationState
+        ControlsLog.add("\(what()) | \(source) | \(route) | \(app == .active ? "on screen" : app == .background ? "background" : "inactive")")
+        #endif
     }
 
     private func setupRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in
-            // The radio is already playing: PLAY there isn't a reason to switch to the tape.
-            if let self, self.radio.isOn { return .success }
-            guard let self, self.tape != nil else { return .noActionableNowPlayingItem }
-            if self.isPaused { self.togglePause() } else if !self.isRunning { self.pressPlay(fromSystem: true) }
-            return .success
-        }
-        c.pauseCommand.addTarget { [weak self] _ in
-            if let self, self.radio.isOn { self.setFunction(radio: false); return .success }
-            guard let self, self.isRunning else { return .commandFailed }
-            self.togglePause()
-            return .success
-        }
-        c.togglePlayPauseCommand.addTarget { [weak self] _ in
-            if let self, self.radio.isOn { self.setFunction(radio: false); return .success }
-            guard let self, self.tape != nil else { return .noActionableNowPlayingItem }
-            if self.transport == .playing { self.togglePause() } else { self.pressPlay(fromSystem: true) }
-            return .success
+        let keys: [(MPRemoteCommand, SystemCommand)] = [(c.playCommand, .play), (c.pauseCommand, .pause), (c.togglePlayPauseCommand, .toggle)]
+        for (command, ask) in keys {
+            command.addTarget { [weak self] _ in
+                self?.system(ask) == true ? .success : .noActionableNowPlayingItem
+            }
         }
         // On the radio there are no songs to skip: the tape stays where it is.
         c.nextTrackCommand.addTarget { [weak self] _ in
@@ -1340,7 +1454,9 @@ final class DeckController {
     private func updateNowPlaying() {
         if radio.isOn { return }
         guard let tape, tape.source == .files else {
-            if tape == nil { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
+            // Apple Music tapes: iOS's player shows its own song. Nothing left over from a
+            // file tape may stand beside it, or the car's buttons have two players to choose.
+            if MPNowPlayingInfoCenter.default().nowPlayingInfo != nil { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
             return
         }
         var info: [String: Any] = [:]

@@ -71,6 +71,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             _ = deck.isPaused
             _ = deck.radio.stations
             _ = deck.radio.isOn
+            _ = deck.radio.isHeld
             _ = deck.radio.tuned
             _ = Availability.shared.online
             _ = Availability.shared.tapes
@@ -99,7 +100,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             item.isPlaying = !deck.radio.isOn && deck.isRunning && deck.tape?.id == id
             item.isEnabled = library.tape(id).map { !Availability.shared.isUnavailable($0) } ?? false
         }
-        for (id, item) in stationItems { item.isPlaying = deck.radio.isOn && deck.radio.tuned?.id == id }
+        for (id, item) in stationItems { item.isPlaying = deck.radio.isOn && !deck.radio.isHeld && deck.radio.tuned?.id == id }
 
         let forTape = !deck.radio.isOn && deck.hasTape
         if forTape != buttonsForTape {
