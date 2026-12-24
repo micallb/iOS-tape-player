@@ -9,7 +9,7 @@ and its work comes into this branch by merging. Nothing about the SideStore buil
 | | SideStore build | App Store build |
 |---|---|---|
 | Project | `xcodegen generate` (`project.yml`) | `xcodegen generate --spec appstore.yml` (`project.yml` plus the App Store settings on top) |
-| Code | the same | the same, compiled with `APPSTORE` set (only the share extension differs) |
+| Code | the same | the same, compiled with `APPSTORE` set (the share extension and reading a shared playlist differ) |
 | Devices | iPhone and iPad | **iPhone only** (`TARGETED_DEVICE_FAMILY` 1, set in `appstore.yml`) |
 | Only in this build | – | `appstore.yml`, `AppStore/` (privacy manifest, export options), the `appstore.yml` workflow |
 | CI | `build.yml`: unsigned IPA, SideStore source | `appstore.yml`: compile check and unsigned IPA on every push; TestFlight upload from this branch once the keys are set |
@@ -87,15 +87,18 @@ What this branch adds:
   sell an original design.
 * **Album art and cassette photos** shown on tapes come from Apple or
   from the listener, as in any music player. Don't put them in anything Spindle exports for
-  sharing or printing. **Not true today:** Studio's print-ready J-card, artwork and reel
-  loop exports draw the tape's cover, Apple's included. Guideline 4.5.2 keeps Apple Music
-  artwork to playback and playlists. Undecided. The ChatGPT hand-off leaves the cover out
+  sharing or printing. `Tape.forExport` sees to it: Studio's
+  J-card, artwork and reel loop exports use Spindle's own design unless the cover is the
+  listener's (their files, a photo they picked, or a Spindle cover). Guideline 4.5.2.
+  The ChatGPT hand-off leaves the cover out
   of any tape with Apple Music, library songs or a podcast (`Imagine.sendsArtwork`): the prompt asks
   ChatGPT to look the cover up itself.
-* **Shared Apple Music playlists** are read from the playlist's public web page
-  (`AppleMusicShare.playlistPage`), and an old podcast episode's title from its Apple
-  Podcasts page. Neither is a documented service. MusicKit is the supported way to read
-  a playlist. Undecided.
+* **Shared Apple Music playlists** are read with MusicKit in this build
+  (`AppleMusicPlaylist`). The sideloaded build can't sign in to MusicKit, so it still reads
+  the playlist's public page, behind `#if !APPSTORE`; the workflow fails if that code turns
+  up in the App Store binary. **MusicKit must be switched on for the App ID** (one-time
+  setup, step 1), or playlist links won't open. An old podcast episode's title still comes
+  from its Apple Podcasts page.
 * **New Apple Music tapes add their songs to the listener's library**
   (`TapeLibrary.add`). The permission prompt and Settings say so; keep them saying so.
 * **`NSAllowsArbitraryLoads`** stays on, because internet radio and many podcast feeds
@@ -155,7 +158,8 @@ release candidate there before you submit. You don't need a Mac: CI signs and up
 1. **appstoreconnect.apple.com › Apps › +** › New App: iOS, name *Spindle* (or what's
    free), SKU `spindle`, bundle ID `com.micallb.spindle`. If the bundle ID isn't in the
    list, first register it at developer.apple.com › Certificates, Identifiers & Profiles
-   › Identifiers › **+** › App IDs › App, with no extra capabilities.
+   › Identifiers › **+** › App IDs › App. No extra capabilities, but on the **App
+   Services** tab tick **MusicKit**. An App ID that already exists: open it and tick it there.
 2. **Users and Access › Integrations › App Store Connect API › +**: a key with the
    **Admin** role. Admin lets CI make the signing certificates (cloud signing). Download
    the `.p8`; it can only be downloaded once.
@@ -236,8 +240,9 @@ Spindle Studio changes nothing here:
   mention the journal and personal-room photos as on-device data; keep it in step.
 
 **Privacy policy**: goes at https://chariot.ventures/spindle/privacy, which Settings › About
-& support links to. On December 24, 2026 that address was a "page not found": publish
-[PRIVACY_POLICY.md](PRIVACY_POLICY.md) there before submitting. It lists every outside service the app contacts (Apple's search and Apple Music, podcast
+& support links to. It went live on December 24, 2026, from [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
+(the chariot-ventures-landing-page repo, `public/spindle`); support is at
+https://chariot.ventures/spindle/support. It lists every outside service the app contacts (Apple's search and Apple Music, podcast
 publishers, radio stations) and the ChatGPT hand-off; keep it in step with the code.
 
 **Notes for App Review** (App Store Connect › the version › App Review Information):

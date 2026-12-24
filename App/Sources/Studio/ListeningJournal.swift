@@ -119,6 +119,14 @@ struct ListeningJournalView: View {
                     Text("The listening journal is part of Spindle Studio.").multilineTextAlignment(.center)
                     ActionButton(title: "See Spindle Studio", kind: .primary) { StudioUpsell.present(for: .journal) }
                         .frame(maxWidth: 320)
+                    // Kept for everyone, so anyone can clear it, with Studio or without.
+                    Text("Spindle keeps the time you spend with each tape on this iPhone only, ready if you get Studio.")
+                        .font(ChromeType.secondary).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button(role: .destructive) { confirmClear = true } label: {
+                        Label("Clear the journal", systemImage: ChromeSymbol.delete)
+                            .frame(minHeight: ChromeMetrics.hit)
+                    }
+                    .disabled(journal.store.days.isEmpty)
                 }
                 .padding(ChromeSpace.xl)
             }

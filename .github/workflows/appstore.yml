@@ -94,8 +94,8 @@ jobs:
         run: |
           BIN=build/Build/Products/Release-iphoneos/Spindle.app
           # Browser impersonation and Apple's undocumented services (what the old Apple
-          # Music radio used) must never come back into an App Store build.
-          if strings -a "$BIN/Spindle" | grep -E "itsliveradio|radio-browser|Mozilla/5.0"; then
+          # Music radio used), and reading playlists off Apple's web pages, must never come back into an App Store build.
+          if strings -a "$BIN/Spindle" | grep -E "itsliveradio|radio-browser|Mozilla/5.0|application/ld"; then
             echo "::error::Sideload-only code made it into the App Store build"; exit 1
           fi
           if strings -a "$BIN/PlugIns/SpindleShare.appex/SpindleShare" | grep -F "openURL:options:completionHandler:"; then

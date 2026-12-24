@@ -26,7 +26,7 @@ Please note:
 - **Files app.** Imported audio files and recorded podcast episodes are kept in Spindle's Documents folder. You and anyone using your unlocked iPhone can see them in the Files app under On My iPhone › Spindle, or on a computer connected through Finder or the Apple Devices app.
 - **Device backups.** Spindle's data is included in your iPhone's iCloud Backup or computer backup, depending on how you have set up backups.
 - **Spindle backup files.** When you back up your collection from Spindle, it makes one file holding every tape, recording, cover and setting, including the listening journal, and you choose where to save it. Spindle does not encrypt this file. If you save it to iCloud Drive or another cloud provider, that provider's privacy practices apply.
-- **Exports.** Pictures, print files and videos you export from Spindle go only where you choose to save or share them.
+- **Exports.** Pictures, print files and videos you export from Spindle go only where you choose to save or share them. Covers that came with Apple Music, music library or podcast content are left out of them.
 - **Now Playing.** While something plays, Spindle shows its title, artist and artwork on the Lock Screen and in Control Center. iOS may also pass these to accessories, such as a car or Bluetooth device.
 
 ## 3. Permissions and what Spindle can see
@@ -41,7 +41,7 @@ Please note:
 
 The requests below go straight from your iPhone to each provider, never through a Chariot Ventures server. Every provider receives the information needed to answer the request. It also receives ordinary network information, such as your IP address and device and app details sent with the request, and it handles all of this under its own privacy policy.
 
-- **Apple.** To search the Apple Music catalogue and the Apple Podcasts directory, look up albums, songs and shows, and fetch artwork, Spindle sends search terms, catalogue IDs and your Apple Music country (or your iPhone's region) to Apple's public search service. When a radio station reports the artist and title of the song it is playing, Spindle sends them to Apple automatically to find the song's artwork and its Apple Music page. When you add an Apple Music playlist or Apple Podcasts link, Spindle loads that page from Apple. Streaming from Apple Music and adding songs to your library are handled by Apple under your Apple Account.
+- **Apple.** To search the Apple Music catalogue and the Apple Podcasts directory, look up albums, songs and shows, and fetch artwork, Spindle sends search terms, catalogue IDs and your Apple Music country (or your iPhone's region) to Apple's public search service. When a radio station reports the artist and title of the song it is playing, Spindle sends them to Apple automatically to find the song's artwork and its Apple Music page. When you add an Apple Music playlist link, Spindle asks Apple Music for that playlist. When you add an Apple Podcasts link, Spindle loads that page from Apple. Streaming from Apple Music and adding songs to your library are handled by Apple under your Apple Account.
 - **Podcast publishers.** When you open a show or record an episode, Spindle fetches the show's feed, the episode audio and the artwork from the addresses the publisher provides. Those servers may belong to the publisher's hosting, delivery or audience-measurement providers.
 - **Radio stations.** When you tune to a station you have added, Spindle connects to that station's stream address. It may also ask the station's server what is playing.
 - **Unencrypted connections.** Some podcast feeds, radio streams and station addresses use ordinary HTTP rather than encrypted HTTPS. Others on the network can see those connections.
@@ -76,7 +76,7 @@ We do not sell or rent personal information, or share it for advertising. The ap
 
 - **Permissions.** To turn off Spindle's access to your music, go to Settings › Privacy & Security › Media & Apple Music. To stop the motion sensors, turn off "Light follows tilt" in Spindle's settings.
 - **Tapes and files.** Deleting a tape removes it from your collection. Audio files you imported stay in Spindle so you can use them on other tapes. You can remove them from the list of imported songs when making a new tape, or in the Files app under On My iPhone › Spindle. Recorded podcast episodes are in the same folder. Covers and other pictures for deleted tapes are fully removed when you delete the app.
-- **Listening journal.** With Spindle Studio, you can clear it from the journal's own screen. Otherwise, deleting the app removes it.
+- **Listening journal.** You can clear it at any time in Spindle's settings, under Spindle Studio › Listening journal, whether or not you have Studio.
 - **Apple Music library.** Songs Spindle added to your library stay there until you remove them in the Music app.
 - **Deleting the app** removes all of Spindle's data from your iPhone. Copies in iPhone backups and Spindle backup files you saved elsewhere must be deleted separately.
 - **Outside services.** You can avoid them by not using the features that need them. For information held by Apple, OpenAI, podcast publishers, radio stations or other providers, use that provider's privacy controls.

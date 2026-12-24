@@ -128,12 +128,16 @@ enum AppleMusicShare {
             return SharedMusic(kind: .artist, title: found.name, byline: found.name,
                                tracks: found.songs.map(\.track), artwork: nil)
         case .playlist(let page):
+            #if APPSTORE
+            return await AppleMusicPlaylist.load(page)
+            #else
             guard let p = await playlistPage(page), !p.ids.isEmpty else { return nil }
             let songs = await AppleMusicCatalog.songs(ids: p.ids)
             guard !songs.isEmpty else { return nil }
             let art = await AppleMusicCatalog.artwork(p.artwork)
             return SharedMusic(kind: .playlist, title: p.title.isEmpty ? "Playlist" : p.title, byline: p.curator,
                                tracks: songs.map(\.track), artwork: art)
+            #endif
         }
     }
 
@@ -144,6 +148,10 @@ enum AppleMusicShare {
         return SharedMusic(kind: .song, title: s.title, byline: s.artist, tracks: [s.track],
                            artwork: await AppleMusicCatalog.artwork(bigArt), albumID: album ?? s.albumID)
     }
+
+    #if !APPSTORE
+    // The sideloaded build can't sign in to MusicKit (that takes the App Store build's App
+    // ID), so it reads the playlist's public page. The App Store build has none of this.
 
     /// A playlist's public page: its name, who made it, its cover and its songs' IDs in
     /// order. Read from the page's own structured data, or from its song links if that's
@@ -234,6 +242,8 @@ enum AppleMusicShare {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    #endif
+
     /// An artist mix: their songs shuffled, as many as fill a C60 (about 29 minutes a side).
     static func artistMix(_ tracks: [TrackRef], minutes: Double = 58) -> [TrackRef] {
         var out: [TrackRef] = []
@@ -281,7 +291,7 @@ struct AppleMusicShareView: View {
             } else if failed {
                 Section {
                     StatusRow(state: .problem("Spindle couldn't read that link",
-                                              remedy: "Check the connection. The album, song, playlist or artist has to be in the Apple Music catalogue for your country, and a playlist has to be shared so its page is public."),
+                                              remedy: "Check the connection. The album, song, playlist or artist has to be in the Apple Music catalogue for your country, and a playlist has to be shared. Playlists also need Media & Apple Music turned on for Spindle in Settings."),
                               retry: { attempt += 1 })
                 }
             } else {

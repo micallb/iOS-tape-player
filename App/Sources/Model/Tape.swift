@@ -318,6 +318,9 @@ struct Tape: Codable, Identifiable, Hashable {
     var tapeType: TapeType = .metal
     var ink: InkStyle = .typewriter
     var artworkFile: String?
+    /// The cover is the listener's own: a photo they picked, or one of Spindle's designs.
+    /// Nil for one that came with the music (and for tapes from before this was kept).
+    var ownCover: Bool?
     var created = Date()
     /// When it was last put in the deck.
     var lastPlayed: Date?
@@ -366,6 +369,21 @@ struct Tape: Codable, Identifiable, Hashable {
     func tracks(_ side: Side) -> [TrackRef] { side == .a ? sideA : sideB }
     func musicLength(_ side: Side) -> Double { tracks(side).reduce(0) { $0 + $1.duration } }
     var allTracks: [TrackRef] { sideA + sideB }
+
+    /// The cover came with Apple Music, library or podcast content, so it may be shown in
+    /// Spindle but not sent out of it: Apple keeps its artwork to playback and playlists.
+    var hasSuppliedCover: Bool {
+        artworkFile != nil && ownCover != true
+            && (source != .files || podcast != nil || allTracks.contains(where: \.isLibraryItem))
+    }
+
+    /// The tape as it's exported: with Spindle's own printed cover in place of a supplied one.
+    var forExport: Tape {
+        guard hasSuppliedCover else { return self }
+        var t = self
+        t.artworkFile = nil
+        return t
+    }
 
     /// Smallest standard cassette that fits both sides (with a few seconds of leader).
     static func standardMinutes(fitting seconds: Double) -> Double {

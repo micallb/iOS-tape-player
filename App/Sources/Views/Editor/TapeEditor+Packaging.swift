@@ -155,7 +155,7 @@ extension TapeEditor {
             guard let item else { return }
             Task { @MainActor in
                 if let data = try? await item.loadTransferable(type: Data.self), let img = await CoverCropper.downsampled(data) {
-                    cropping = CoverCropJob(image: img, sourceName: nil)
+                    cropping = CoverCropJob(image: img, sourceName: nil, picked: true)
                 }
                 coverPick = nil
             }
@@ -171,6 +171,7 @@ extension TapeEditor {
             }
             Button("Remove the cover", role: .destructive) {
                 draft.artworkFile = nil
+                draft.ownCover = nil
                 draft.studioLook.coverSource = nil
             }
         }
@@ -181,6 +182,8 @@ extension TapeEditor {
         guard let name = library.saveArtwork(img) else { return }
         let source = job.sourceName ?? library.saveImage(job.image, name: UUID().uuidString + ".jpg", maxSide: 1600)
         draft.artworkFile = name
+        // Cropping the cover that came with the music doesn't make it the listener's.
+        if job.picked { draft.ownCover = true }
         draft.studioLook.coverSource = source
     }
 }

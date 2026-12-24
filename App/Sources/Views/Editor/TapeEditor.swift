@@ -23,6 +23,8 @@ struct CoverCropJob: Identifiable {
     let id = UUID()
     let image: UIImage
     let sourceName: String?
+    /// A photo the listener just picked, rather than the cover already on the tape.
+    var picked = false
 }
 
 /// The tape designer: a workbench with the real tape on a large canvas and an inspector
@@ -818,6 +820,7 @@ struct TapeEditor: View {
         Studio.shared.gate(.coverDesigns) {
             if let name = library.saveArtwork(d.render()) {
                 draft.artworkFile = name
+                draft.ownCover = true
                 draft.studioLook.coverSource = nil
             }
         }

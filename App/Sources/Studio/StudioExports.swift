@@ -64,7 +64,7 @@ enum StudioExports {
         guard let top = topController() else { return }
         let host = UIHostingController(rootView: AnyView(EmptyView()))
         host.rootView = AnyView(
-            StudioExportSheet(kind: kind, tape: tape, close: { [weak host] in host?.dismiss(animated: true) })
+            StudioExportSheet(kind: kind, tape: tape.forExport, coverLeftOut: tape.hasSuppliedCover, close: { [weak host] in host?.dismiss(animated: true) })
                 .environment(library)
                 .environment(deck)
                 .preferredColorScheme(.dark)
@@ -801,7 +801,10 @@ struct JCardInsidePrint: View {
 /// it, and progress (with Cancel) for the video.
 struct StudioExportSheet: View {
     let kind: StudioExportKind
+    /// The tape as it may be exported (`Tape.forExport`).
     let tape: Tape
+    /// Its cover came with the music and has been left off.
+    var coverLeftOut = false
     let close: () -> Void
     @Environment(TapeLibrary.self) private var library
     @Environment(DeckController.self) private var deck
@@ -822,6 +825,10 @@ struct StudioExportSheet: View {
                 Section {
                     Label(kind.title, systemImage: kind.symbol).font(ChromeType.section)
                     Text(detail).font(ChromeType.secondary).foregroundStyle(.secondary)
+                } footer: {
+                    if coverLeftOut {
+                        Text("Covers from Apple Music, your library and podcasts stay in Spindle, so this uses the tape's own design. To print a cover, choose your own photo or a Spindle cover in the tape editor.")
+                    }
                 }
                 if kind == .artwork {
                     Section {
@@ -906,7 +913,7 @@ struct StudioExportSheet: View {
         case .jcardPDF:
             "A PDF at real size, ready to print on A4 or US Letter at 100%: the J-card's front, spine and back panel with cut and fold marks, and as you choose below, its inside, the two cassette labels and liner-note inserts."
         case .artwork:
-            "A high-resolution PNG of the cassette, a side's label, its spine or a panel of its J-card, exactly as Spindle draws them."
+            "A high-resolution PNG of the cassette, a side's label, its spine or a panel of its J-card, as Spindle draws them."
         case .loopVideo:
             "A short, silent MP4 of the cassette with its reels turning, made to loop smoothly."
         }
