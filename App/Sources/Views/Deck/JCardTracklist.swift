@@ -191,6 +191,7 @@ struct JCardInside: View {
                 Spacer(minLength: 4)
                 Text(tape.musicLength(side).mmss)
                     .font(JCardType.figure(10))
+                    .fixedSize()
                     .foregroundStyle(c.ink.opacity(0.45))
             }
             .padding(.bottom, 6)
@@ -257,8 +258,11 @@ struct JCardInside: View {
                 .stroke(c.ink.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [1, 3]))
                 .frame(height: 1)
                 .frame(minWidth: 8)
+            // Whole, always: a long title gives way to it (it used to be squeezed to a
+            // column of single figures).
             Text(t.duration.mmss)
                 .font(JCardType.figure(10.5))
+                .fixedSize()
                 .foregroundStyle(c.ink.opacity(0.55))
         }
         .padding(.vertical, 5)

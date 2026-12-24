@@ -864,7 +864,7 @@ struct TapeEditor: View {
                         if !t.artist.isEmpty { Text(t.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                     }
                     Spacer()
-                    Text(t.duration.mmss).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Text(t.duration.mmss).font(.caption.monospacedDigit()).fixedSize().foregroundStyle(.secondary)
                 }
             }
             .onDelete { idx in

@@ -100,7 +100,7 @@ struct MixtapeBuilder: View {
                             Text(t.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()
-                        Text(t.duration.mmss).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Text(t.duration.mmss).font(.caption.monospacedDigit()).fixedSize().foregroundStyle(.secondary)
                     }
                 }
                 .onDelete { mix.tracks.remove(atOffsets: $0) }
@@ -377,7 +377,7 @@ private func songRow(art: URL?, image: UIImage?, title: String, subtitle: String
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            Text(length.mmss).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(length.mmss).font(.caption.monospacedDigit()).fixedSize().foregroundStyle(.secondary)
             Image(systemName: on ? "checkmark.circle.fill" : "plus.circle")
                 .font(.title3)
                 .foregroundStyle(on ? Color.accentColor : Color.secondary)

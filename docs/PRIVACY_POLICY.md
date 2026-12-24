@@ -15,7 +15,7 @@ To find music, podcasts, radio and album details, Spindle contacts some outside 
 So the app can work, Spindle stores the following on your device:
 
 - your tape collection: tapes, track lists, custom labels, covers and imagined J-cards;
-- audio files you import, and podcast episodes you record onto tapes;
+- audio files you import, podcast episodes you record onto tapes, and the shows you've recorded from;
 - pictures you choose for covers and for your own rooms, and designs you save;
 - playback state (the tape in the deck and where it was), your radio stations and dial position, and your settings;
 - a listening journal: how long each tape played on each day, for up to 400 days with listening. Spindle keeps it for everyone, and Spindle Studio shows it;
@@ -31,10 +31,10 @@ Please note:
 
 ## 3. Permissions and what Spindle can see
 
-- **Media & Apple Music.** If you allow it, Spindle reads your music library (songs, albums and playlists, and whether a song is downloaded) to turn it into tapes and play it. It can stream songs from the Apple Music catalogue with your own subscription, and it checks your Apple Music country so catalogue songs match your account. When you make a tape with songs from the Apple Music catalogue, Spindle adds those songs to your library so the tape can play offline. It also adds songs when you choose "Add songs to my library" or "Add to library". Music played through Apple's player may count in your Apple Music listening history, depending on your Apple settings.
+- **Media & Apple Music.** If you allow it, Spindle reads your music library (songs, albums and playlists, and whether a song is downloaded) to turn it into tapes and play it. It also lists the podcast shows you have episodes downloaded from in Apple's Podcasts app, so you can pick one. If you pick one, its name is sent to Apple's public search service to find the show. It can stream songs from the Apple Music catalogue with your own subscription, and it checks your Apple Music country so catalogue songs match your account. When you make a tape with songs from the Apple Music catalogue, Spindle adds those songs to your library so the tape can play offline. It also adds songs when you choose "Add songs to my library" or "Add to library". Music played through Apple's player may count in your Apple Music listening history, depending on your Apple settings.
 - **Photos.** Spindle has no access to your photo library. If you pick pictures in the system photo picker, for example for a cover, a room or an imagined cassette, Spindle receives only the pictures you pick.
 - **Files and other apps.** Spindle opens only the files you choose, or the files and links you share to it, such as audio files, backups, ZIP packages and Apple Music links.
-- **Clipboard.** Spindle writes to the clipboard when you use the ChatGPT hand-off or Copy, or share an Apple Music link to it. It reads the clipboard when you tap Paste, for example to add an Apple Music or Apple Podcasts link. When you import pictures for an imagined cassette, it also checks the clipboard for the details text you copied from ChatGPT. Anything else on the clipboard is not kept.
+- **Clipboard.** Spindle writes to the clipboard when you use the ChatGPT hand-off or Copy, or share an Apple Music or Apple Podcasts link to it. It reads the clipboard when you tap Paste, for example to add an Apple Music or Apple Podcasts link. When you import pictures for an imagined cassette, it also checks the clipboard for the details text you copied from ChatGPT. Anything else on the clipboard is not kept.
 - **Motion.** When "Light follows tilt" is on (it is on by default), Spindle uses your iPhone's motion sensors as it runs to move the lighting on the players. These readings are not stored or sent anywhere. You can turn it off in Spindle's settings.
 
 ## 4. Online services Spindle contacts

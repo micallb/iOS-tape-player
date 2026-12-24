@@ -20,6 +20,7 @@ struct RootView: View {
     @State var unclaimedPackage: UnclaimedPackage?
     /// An Apple Music link from Share › Spindle, waiting to be made into a tape.
     @State var sharedLink: SharedLinkRequest?
+    @State var sharedPodcast: SharedPodcastRequest?
     /// The fold as last measured with Spindle on screen. While the app is switched away,
     /// iOS resizes its window for the app switcher's snapshots, which can look like a
     /// fold; rebuilding the layout then closed the tape designer and lost its work (MB).
@@ -141,6 +142,7 @@ struct RootView: View {
                 if await MusicLibrary.requestAccess() { Availability.shared.refresh() }
             }
             Task { await Podcasts.repairRecordings(library) }
+            Podcasts.Remembered.adopt(library.tapes)
             if UserDefaults.standard.bool(forKey: "screenshotPlay") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     if deck.tape == nil, let t = library.tapes.first { deck.insert(t, silent: true) }
@@ -185,21 +187,26 @@ struct RootView: View {
         }
         .onOpenURL { url in
             if url.scheme?.lowercased() == "spindle" {
-                // Share › Spindle from Apple Music (the share extension opens spindle://share).
+                // Share › Spindle from Apple Music or Apple Podcasts (the share extension opens spindle://share).
                 guard let shared = AppleMusicLink.shared(url) else { return }
                 Task { @MainActor in
                     let resolved = await AppleMusicLink.resolve(shared)
-                    if let link = AppleMusicLink(resolved) {
-                        // Over everything: a sheet already open (the shelf, Settings) closes first.
-                        if showShelf || showSettings {
-                            showShelf = false
-                            showSettings = false
-                            try? await Task.sleep(for: .milliseconds(500))
-                        }
-                        sharedLink = SharedLinkRequest(link: link)
-                    } else {
-                        await showToast("Spindle takes albums, songs, playlists and artists from Apple Music")
+                    let music = AppleMusicLink(resolved)
+                    let podcast = music == nil ? Podcasts.Link(resolved) : nil
+                    guard music != nil || podcast != nil else {
+                        await showToast("Spindle takes music from Apple Music, and shows and episodes from Apple Podcasts")
+                        return
                     }
+                    // Over everything: a sheet already open (the shelf, Settings) closes first.
+                    if showShelf || showSettings || sharedLink != nil || sharedPodcast != nil {
+                        showShelf = false
+                        showSettings = false
+                        sharedLink = nil
+                        sharedPodcast = nil
+                        try? await Task.sleep(for: .milliseconds(500))
+                    }
+                    if let music { sharedLink = SharedLinkRequest(link: music) }
+                    if let podcast { sharedPodcast = SharedPodcastRequest(link: podcast) }
                 }
             } else if url.pathExtension.lowercased() == Backup.fileExtension {
                 openedBackup = url
@@ -220,6 +227,9 @@ struct RootView: View {
                 sharedLink = nil
                 if let note { Task { await showToast(note) } }
             }
+        }
+        .fullScreenCover(item: $sharedPodcast) { request in
+            SharedPodcastView(link: request.link) { sharedPodcast = nil }
         }
         .fullScreenCover(item: $unclaimedPackage) { package in
             PackageTapePicker(files: package.files) { tape in

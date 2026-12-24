@@ -2,8 +2,8 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Share › Spindle: an album, song, playlist or artist shared from the Music app (or any
-/// music.apple.com link) is handed to Spindle, which opens and offers to record it or
-/// start a mixtape with it. In the App Store build, where a share extension isn't allowed
+/// music.apple.com link), or a show or episode from the Podcasts app, is handed to Spindle,
+/// which opens and offers to record it. In the App Store build, where a share extension isn't allowed
 /// to open its app, the link is copied, ready for Paste a link in Spindle.
 final class ShareViewController: UIViewController {
     private let titleLabel = UILabel()
@@ -44,7 +44,7 @@ final class ShareViewController: UIViewController {
 
     private func handOver() async {
         guard let link = await sharedLink() else {
-            show("Spindle takes links to albums, songs, playlists and artists from Apple Music.")
+            show("Spindle takes links to music from Apple Music, and to shows and episodes from Apple Podcasts.")
             return
         }
         #if !APPSTORE
@@ -58,7 +58,11 @@ final class ShareViewController: UIViewController {
         }
         #endif
         UIPasteboard.general.url = link
-        show("The link is copied. Open Spindle, start a new tape from Apple Music, and tap the button beside Paste a link.")
+        if link.host?.lowercased().hasSuffix("podcasts.apple.com") == true {
+            show("The link is copied. Open Spindle, choose Record a tape, then Apple Podcasts, and paste it into the search.")
+        } else {
+            show("The link is copied. Open Spindle, start a new tape from Apple Music, and tap the button beside Paste a link.")
+        }
     }
 
     private func show(_ text: String) {
@@ -70,13 +74,13 @@ final class ShareViewController: UIViewController {
         extensionContext?.completeRequest(returningItems: nil)
     }
 
-    /// The Apple Music link in what was shared: a link, or text with one in it.
+    /// The Apple Music or Apple Podcasts link in what was shared: a link, or text with one in it.
     private func sharedLink() async -> URL? {
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         let providers = items.flatMap { $0.attachments ?? [] }
         for p in providers where p.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
             if let item = try? await p.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil), let url = item as? URL,
-               Self.isAppleMusic(url) { return url }
+               Self.isTaken(url) { return url }
         }
         var texts: [String] = items.compactMap { $0.attributedContentText?.string }
         for p in providers where p.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
@@ -85,14 +89,14 @@ final class ShareViewController: UIViewController {
             }
         }
         for t in texts {
-            if let url = Self.firstLink(in: t), Self.isAppleMusic(url) { return url }
+            if let url = Self.firstLink(in: t), Self.isTaken(url) { return url }
         }
         return nil
     }
 
-    private static func isAppleMusic(_ url: URL) -> Bool {
+    private static func isTaken(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }
-        return host.hasSuffix("music.apple.com") || host.hasSuffix("itunes.apple.com") || host.hasSuffix("apple.co")
+        return host.hasSuffix("music.apple.com") || host.hasSuffix("podcasts.apple.com") || host.hasSuffix("itunes.apple.com") || host.hasSuffix("apple.co")
     }
 
     private static func firstLink(in text: String) -> URL? {

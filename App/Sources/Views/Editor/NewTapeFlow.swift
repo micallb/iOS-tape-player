@@ -195,7 +195,7 @@ struct LooseTrackPicker: View {
                                 Text(t.artist).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text(t.duration.mmss).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(t.duration.mmss).font(.caption.monospacedDigit()).fixedSize().foregroundStyle(.secondary)
                         }
                         .contentShape(Rectangle())
                     }

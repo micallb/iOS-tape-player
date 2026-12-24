@@ -264,7 +264,7 @@ private struct TracklistPage: View {
                                 .frame(width: 18, alignment: .trailing).opacity(0.55)
                             Text(t.title).font(.system(size: 16, design: .serif))
                             Spacer(minLength: 6)
-                            Text(t.duration.mmss).font(.system(size: 12).monospacedDigit()).opacity(0.55)
+                            Text(t.duration.mmss).font(.system(size: 12).monospacedDigit()).fixedSize().opacity(0.55)
                         }
                     }
                 }
@@ -331,7 +331,7 @@ private struct SongPage: View {
                 if !track.artist.isEmpty && track.artist != tape.artist {
                     Text(track.artist).font(.system(size: 14, weight: .semibold, design: .serif))
                 }
-                Text(track.duration.mmss).font(.system(size: 13).monospacedDigit()).foregroundStyle(Color(white: 0.4))
+                Text(track.duration.mmss).font(.system(size: 13).monospacedDigit()).fixedSize().foregroundStyle(Color(white: 0.4))
             }
             if let note = tape.original?.note(for: track.title) {
                 Text(note)

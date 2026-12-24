@@ -784,6 +784,7 @@ struct JCardInsidePrint: View {
                         .lineLimit(1)
                     Spacer(minLength: size * 0.5)
                     Text(t.duration.mmss)
+                        .fixedSize()
                         .font(JCardType.figure(size * 0.7))
                         .opacity(0.55)
                 }

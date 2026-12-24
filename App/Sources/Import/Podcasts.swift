@@ -8,7 +8,7 @@ import UIKit
 /// onto a tape: its audio is fetched into Spindle, so it plays like any imported tape,
 /// hiss, wow and all, and keeps playing with no signal.
 enum Podcasts {
-    struct Show: Identifiable, Hashable {
+    struct Show: Identifiable, Hashable, Codable {
         let id: Int
         let title: String
         let author: String
@@ -169,10 +169,7 @@ enum Podcasts {
     }
 
     private static func same(_ a: String, _ b: String) -> Bool {
-        func norm(_ s: String) -> String {
-            s.lowercased().filter { $0.isLetter || $0.isNumber }
-        }
-        return norm(a) == norm(b)
+        plainName(a) == plainName(b)
     }
 
     /// The episode's title from its Apple Podcasts page.
@@ -253,6 +250,7 @@ enum Podcasts {
                                 published: episode.published, artworkURL: show.artworkURL?.absoluteString)
         t.created = Date()
         library.add(t)
+        Remembered.add(show)
         return t
     }
 
