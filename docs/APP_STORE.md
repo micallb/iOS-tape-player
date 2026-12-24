@@ -222,7 +222,7 @@ all come across.
 
 ## Submitting
 
-App Store Connect needs, besides the build: screenshots (from the Duo or the
+Everything to enter is in [APP_STORE_LISTING.md](APP_STORE_LISTING.md). App Store Connect needs, besides the build: screenshots (from the Duo or the
 simulator), a description, a support URL, a **privacy policy URL**, and the age rating
 questionnaire. Under App Privacy, answer **"No, we do not collect data"**
 (tips are processed by Apple; Spindle never sees payment details).
