@@ -1,104 +1,96 @@
 # Spindle privacy policy
 
-**Effective December 24, 2026.** Spindle is an iPhone app made by Chariot Ventures LLC
-("we", "us"). This policy covers the Spindle app and its pages at chariot.ventures/spindle.
+**Last updated December 24, 2026**
 
-**In short:** Spindle has no accounts, ads, analytics or tracking. The app sends us no
-information about you, your music or how you use it.
+Spindle is made by Chariot Ventures LLC ("we", "us"). Your music belongs to you. This policy explains what the Spindle app and its pages at chariot.ventures/spindle do with information.
 
-## What stays on your device
+## 1. The short version
 
-- Your tapes and mixtapes, their covers, labels and notes, and your settings.
-- Audio files you import and podcast episodes you save.
-- Pictures you pick for a cover or a room. Spindle sees only the ones you choose, and never
-  asks for access to your whole photo library.
-- The listening journal: how long you listened, by day and by tape, for up to 400 days.
+Chariot Ventures LLC does not collect personal data through the Spindle app. Spindle has no accounts, advertising, analytics or tracking, and no Spindle server: your collection stays on your iPhone. We do not sell or share personal information, and we do not use it for targeted advertising.
 
-Spindle keeps these in its own storage on your iPhone. They may be included in the iCloud or
-computer backups you have set up with Apple. Spindle has no sync service of its own. A backup
-you make in Spindle, or a picture, PDF or video you export, goes only where you choose to
-save or share it.
+To find music, podcasts, radio and album details, Spindle contacts some outside services directly from your iPhone. Section 4 lists them and what each one receives.
 
-## Your music library
+## 2. What Spindle keeps on your iPhone
 
-Spindle asks for access to Media & Apple Music. If you allow it, Spindle:
+So the app can work, Spindle stores the following on your device:
 
-- reads your music library to make tapes from it and play them;
-- asks Apple which country your Apple Music account is in and whether it can stream;
-- adds the Apple Music songs on a new tape to your library, so the tape can play offline.
+- your tape collection: tapes, track lists, custom labels, covers and imagined J-cards;
+- audio files you import, and podcast episodes you record onto tapes;
+- pictures you choose for covers and for your own rooms, and designs you save;
+- playback state (the tape in the deck and where it was), your radio stations and dial position, and your settings;
+- a listening journal: how long each tape played on each day, for up to 400 days with listening. Spindle keeps it for everyone, and Spindle Studio shows it;
+- the number of tips given from this iPhone, used only to say thank you.
 
-None of this is sent to us. You can turn access off at any time in the Settings app, under
-Media & Apple Music. Your own audio files, podcasts and radio still work without it.
+Please note:
 
-## Services the app contacts
+- **Files app.** Imported audio files and recorded podcast episodes are kept in Spindle's Documents folder. You and anyone using your unlocked iPhone can see them in the Files app under On My iPhone › Spindle, or on a computer connected through Finder or the Apple Devices app.
+- **Device backups.** Spindle's data is included in your iPhone's iCloud Backup or computer backup, depending on how you have set up backups.
+- **Spindle backup files.** When you back up your collection from Spindle, it makes one file holding every tape, recording, cover and setting, including the listening journal, and you choose where to save it. Spindle does not encrypt this file. If you save it to iCloud Drive or another cloud provider, that provider's privacy practices apply.
+- **Exports.** Pictures, print files and videos you export from Spindle go only where you choose to save or share them.
+- **Now Playing.** While something plays, Spindle shows its title, artist and artwork on the Lock Screen and in Control Center. iOS may also pass these to accessories, such as a car or Bluetooth device.
 
-To do what you ask, the app connects directly to the services below. Each receives what any
-internet request carries, such as your IP address and basic app and device details, and
-handles it under its own privacy policy.
+## 3. Permissions and what Spindle can see
 
-- **Apple.** Apple Music plays through Apple's own player. Searches for music and podcasts go
-  to Apple with the words you typed and your store country. Apple is also asked about albums,
-  artists, songs and links you open, and about songs a radio station says it is playing, to
-  show their covers.
-- **Podcast publishers and their hosts,** when you look at a show or save an episode.
-- **Internet radio stations** you add, when you listen to them.
+- **Media & Apple Music.** If you allow it, Spindle reads your music library (songs, albums and playlists, and whether a song is downloaded) to turn it into tapes and play it. It can stream songs from the Apple Music catalogue with your own subscription, and it checks your Apple Music country so catalogue songs match your account. When you make a tape with songs from the Apple Music catalogue, Spindle adds those songs to your library so the tape can play offline. It also adds songs when you choose "Add songs to my library" or "Add to library". Music played through Apple's player may count in your Apple Music listening history, depending on your Apple settings.
+- **Photos.** Spindle has no access to your photo library. If you pick pictures in the system photo picker, for example for a cover, a room or an imagined cassette, Spindle receives only the pictures you pick.
+- **Files and other apps.** Spindle opens only the files you choose, or the files and links you share to it, such as audio files, backups, ZIP packages and Apple Music links.
+- **Clipboard.** Spindle writes to the clipboard when you use the ChatGPT hand-off or Copy, or share an Apple Music link to it. It reads the clipboard when you tap Paste, for example to add an Apple Music or Apple Podcasts link. When you import pictures for an imagined cassette, it also checks the clipboard for the details text you copied from ChatGPT. Anything else on the clipboard is not kept.
+- **Motion.** When "Light follows tilt" is on, Spindle uses your iPhone's motion sensors as it runs to move the lighting on the players. These readings are not stored or sent anywhere. You can turn it off in Spindle's settings.
 
-Some podcasts and stations don't offer an encrypted connection. Others on the same network
-could see what is requested from those.
+## 4. Online services Spindle contacts
 
-## ChatGPT
+The requests below go straight from your iPhone to each provider, never through a Chariot Ventures server. Every provider receives the information needed to answer the request. It also receives ordinary network information, such as your IP address and device and app details sent with the request, and it handles all of this under its own privacy policy.
 
-Designing a tape with ChatGPT is optional. When you choose it, Spindle puts a prompt on the
-clipboard and opens ChatGPT, or shares the prompt with the app you pick. The prompt has the
-tape's title, artist and song list. If the tape is made only of your own files, its cover goes
-with it. Covers of tapes with Apple Music, library songs or podcasts are never included. Nothing reaches ChatGPT
-until you paste or share it, and then OpenAI's terms and privacy policy apply. Spindle does
-not connect to ChatGPT itself.
+- **Apple.** To search the Apple Music catalogue and the Apple Podcasts directory, look up albums, songs and shows, and fetch artwork, Spindle sends search terms, catalogue IDs and your Apple Music country (or your iPhone's region) to Apple's public search service. When a radio station reports the artist and title of the song it is playing, Spindle sends them to Apple automatically to find the song's artwork and its Apple Music page. When you add an Apple Music playlist or Apple Podcasts link, Spindle loads that page from Apple. Streaming from Apple Music and adding songs to your library are handled by Apple under your Apple Account.
+- **Podcast publishers.** When you open a show or record an episode, Spindle fetches the show's feed, the episode audio and the artwork from the addresses the publisher provides. Those servers may belong to the publisher's hosting, delivery or audience-measurement providers.
+- **Radio stations.** When you tune to a station you have added, Spindle connects to that station's stream address. It may also ask the station's server what is playing.
+- **Unencrypted connections.** Some podcast feeds, radio streams and station addresses use ordinary HTTP rather than encrypted HTTPS. Others on the network can see those connections.
 
-## Purchases
+## 5. The optional ChatGPT hand-off
 
-Apple handles purchases of Spindle Studio and tips. Spindle checks with Apple whether you own
-Studio, and keeps a count of tips on your device. We never see your payment details. Apple
-gives us sales reports that don't identify you.
+Spindle can help you design a cassette with ChatGPT. Spindle itself sends nothing to OpenAI or ChatGPT. When you use the hand-off, Spindle:
 
-## Crash reports
+- copies a prompt to your clipboard, with the tape's title, artist, track list and song lengths, and any details already saved about its release;
+- copies the tape's cover too, but only if the tape is made entirely of your own audio files. Covers of tapes with Apple Music, music library or podcast content are never included;
+- opens the ChatGPT app or website. You can instead share the same prompt through the iOS share sheet.
 
-Spindle has no crash-reporting service. If you have chosen in iOS to share analytics with app
-developers, Apple may send us crash and usage reports that don't identify you. You can change
-that in the Settings app, under Privacy & Security, Analytics & Improvements.
+The prompt asks ChatGPT to look up the album and, when no cover is included, its cover art. What you then paste, upload or share is up to you, and OpenAI's privacy policy applies to it. The results come back into Spindle only when you import or share them to it.
 
-## This website
+## 6. Purchases
 
-Spindle's web pages set no cookies and have no analytics, ads or trackers. Our hosting
-provider, Netlify, processes visitors' IP addresses and request details to deliver the site
-and keep it secure.
+Spindle Studio, a one-time purchase, and optional tips are in-app purchases processed by Apple through the App Store. Spindle receives only the transaction information needed to unlock or restore Studio or confirm a tip, and keeps a count of tips on your iPhone. Chariot Ventures LLC does not receive your card number or other payment details. Apple gives us sales reports that do not identify you, and handles purchases under its own privacy policy.
 
-## If you write to us
+## 7. Crash reports, support and this website
 
-If you email us, we receive your address and whatever you include. We use it only to answer
-you and fix problems, and keep it only as long as we need to for that.
+Spindle includes no crash-reporting service. If you have chosen in iOS to share analytics with app developers, Apple may give us crash and usage reports that do not identify you. You can change this in Settings › Privacy & Security › Analytics & Improvements.
 
-## Deleting your information
+If you email us, we receive your email address, your message and anything else you choose to send. We use it to reply, troubleshoot and improve support. Please do not send passwords, financial information or private music files. We keep support emails only as long as reasonably needed to resolve your request, keep necessary records, or meet legal obligations.
 
-- Deleting a tape takes it off your shelf. Its cover and imported audio can stay in the app's
-  storage on your iPhone. You can clear the listening journal on its own screen.
-- Delete the app to remove everything it stored on your iPhone. Backups and exports you made
-  elsewhere stay until you delete them, and songs added to your Apple Music library stay
-  there until you remove them in the Music app.
-- To see or delete emails you sent us, or to make any other privacy request, write to us.
+The Spindle pages set no cookies and include no advertising or analytics scripts. The website's hosting provider, Netlify, may process standard technical information, such as IP addresses, request details, and error or security logs, to deliver and protect the site. This policy covers Spindle and its pages, not other Chariot Ventures services.
 
-We don't sell or share personal information, and never use it for advertising.
+## 8. Sharing
 
-## Children
+We do not sell or rent personal information, or share it for advertising. The app sends us none. The outside services in sections 4 to 6 get requests directly from your iPhone, only when you use the features that need them. Our email and website hosting providers handle the information in section 7 for us, and we may disclose it if the law requires.
 
-Spindle isn't directed at children, and we don't knowingly collect personal information from
-them.
+## 9. Your choices, and deleting your data
 
-## Changes
+- **Permissions.** To turn off Spindle's access to your music, go to Settings › Privacy & Security › Media & Apple Music. To stop the motion sensors, turn off "Light follows tilt" in Spindle's settings.
+- **Tapes and files.** Deleting a tape removes it from your collection. Audio files you imported stay in Spindle so you can use them on other tapes. You can remove them from the list of imported songs when making a new tape, or in the Files app under On My iPhone › Spindle. Recorded podcast episodes are in the same folder. Covers and other pictures for deleted tapes are fully removed when you delete the app.
+- **Listening journal.** With Spindle Studio, you can clear it from the journal's own screen. Otherwise, deleting the app removes it.
+- **Apple Music library.** Songs Spindle added to your library stay there until you remove them in the Music app.
+- **Deleting the app** removes all of Spindle's data from your iPhone. Copies in iPhone backups and Spindle backup files you saved elsewhere must be deleted separately.
+- **Outside services.** You can avoid them by not using the features that need them. For information held by Apple, OpenAI, podcast publishers, radio stations or other providers, use that provider's privacy controls.
 
-If this policy changes, we'll post the new version here with a new date.
+We do not hold a copy of your on-device data. To ask about, or ask us to delete, information you sent us by email, contact us at the address below.
 
-## Contact
+## 10. Children
 
-Chariot Ventures LLC
-[mb@chariot.ventures](mailto:mb@chariot.ventures)
+Spindle is not directed to children under 13, and we do not knowingly collect personal information from children. If you believe a child has sent us personal information by email, contact us and we will delete it.
+
+## 11. Changes to this policy
+
+We may update this policy as Spindle changes. We will post the revised policy here and update the date above.
+
+## 12. Contact
+
+For privacy questions or requests, contact Chariot Ventures LLC at [mb@chariot.ventures](mailto:mb@chariot.ventures).
