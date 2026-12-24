@@ -316,10 +316,9 @@ struct CatalogView: View {
             if focused == nil { focused = deck.tape?.id ?? library.tapes.first?.id }
             // iOS ended Spindle with a tape open in the designer: open it again as it was,
             // with its unsaved edits (MB: switching apps lost the design).
-            if editing == nil, let r = EditorRestore.pending() {
-                restoringEditor = r
-                editing = r.draft
-            }
+            // The same after a fold or unfold rebuilt the screens under an open designer:
+            // a moment later, once the old screens are gone, it opens here as it was.
+            reopenDesignerIfLeft()
             // The 3D crate used to be its own button; it's the crate now, drawn as Settings say.
             if mode == .cases { mode = .rack }
         }
@@ -370,6 +369,18 @@ struct CatalogView: View {
             }
             .buttonStyle(PressDim())
             .padding(.bottom, ChromeSpace.s)
+        }
+    }
+
+    /// A design left open when the screens were rebuilt (a fold, an unfold) or when iOS
+    /// ended Spindle: open it again here, on its tab, with its edits. Never a second copy
+    /// of a designer that's still open.
+    private func reopenDesignerIfLeft() {
+        guard EditorRestore.pending() != nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            guard editing == nil, let r = EditorRestore.pending(), !EditorRestore.live.contains(r.draft.id) else { return }
+            restoringEditor = r
+            editing = r.draft
         }
     }
 

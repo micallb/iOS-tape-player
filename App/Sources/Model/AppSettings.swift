@@ -140,6 +140,28 @@ final class AppSettings {
     /// Just Listen on the opened Duo: the player takes the whole screen. Off: it keeps
     /// its own size, beside the room.
     var justListenFillsScreen = false
+    /// The control column down the right edge: the keys in their order, and the ones
+    /// switched off (MB: let people reorder and hide them; today's set is the default).
+    var columnOrder: [ColumnItem] = ColumnItem.allCases
+    var columnHidden: Set<ColumnItem> = []
+    /// The column's keys as shown: in the chosen order (any key added since goes at the
+    /// end), without the hidden ones. Settings always shows.
+    var columnItems: [ColumnItem] {
+        columnOrderShown.filter { !$0.canHide || !columnHidden.contains($0) }
+    }
+    /// The machine's side keys go to the column: chosen, and not hidden from it (hidden,
+    /// they stand beside the machine instead, so a player never loses its keys).
+    var keysToColumn: Bool { keysInDrawer && !columnHidden.contains(.keys) }
+    /// The now playing bar waits for its key: chosen, and the key not hidden (hidden, the
+    /// bar sits under the machine).
+    var stripAway: Bool { nowPlayingInDrawer && !columnHidden.contains(.nowPlaying) }
+    /// Every key in the chosen order, any key added since at the end.
+    var columnOrderShown: [ColumnItem] {
+        var order: [ColumnItem] = []
+        for item in columnOrder where !order.contains(item) { order.append(item) }
+        for item in ColumnItem.allCases where !order.contains(item) { order.append(item) }
+        return order
+    }
 
     private let d: UserDefaults
 
@@ -159,6 +181,13 @@ final class AppSettings {
         if d.object(forKey: "showHints") != nil { showHints = d.bool(forKey: "showHints") }
         if d.object(forKey: "playingTapeIn3D") != nil { playingTapeIn3D = d.bool(forKey: "playingTapeIn3D") }
         if d.object(forKey: "justListenFillsScreen") != nil { justListenFillsScreen = d.bool(forKey: "justListenFillsScreen") }
+        if let raw = d.stringArray(forKey: "columnOrder") {
+            let order = raw.compactMap(ColumnItem.init(rawValue:))
+            if !order.isEmpty { columnOrder = order }
+        }
+        if let raw = d.stringArray(forKey: "columnHidden") {
+            columnHidden = Set(raw.compactMap(ColumnItem.init(rawValue:)))
+        }
         if d.object(forKey: "unfoldToPause") != nil { unfoldToPause = d.bool(forKey: "unfoldToPause") }
         if d.object(forKey: "hiss") != nil { hiss = d.double(forKey: "hiss") }
         if d.object(forKey: "wowFlutter") != nil { wowFlutter = d.double(forKey: "wowFlutter") }
@@ -243,6 +272,8 @@ final class AppSettings {
         d.set(showHints, forKey: "showHints")
         d.set(playingTapeIn3D, forKey: "playingTapeIn3D")
         d.set(justListenFillsScreen, forKey: "justListenFillsScreen")
+        d.set(columnOrder.map(\.rawValue), forKey: "columnOrder")
+        d.set(columnHidden.map(\.rawValue).sorted(), forKey: "columnHidden")
         d.set(unfoldToPause, forKey: "unfoldToPause")
         d.set(hiss, forKey: "hiss")
         d.set(wowFlutter, forKey: "wowFlutter")

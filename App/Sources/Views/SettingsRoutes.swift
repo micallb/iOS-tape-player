@@ -36,7 +36,8 @@ enum SettingsRoute: String, CaseIterable, Identifiable, Hashable {
             ["environment", "playerID", "matchRoomAppearance", "crateStyle", "playerStyle"]
         case .display:
             ["nowPlayingRibbon", "nowPlayingInDrawer", "scrubNowPlaying", "keysInDrawer", "layoutMode",
-             "foldToPlay", "unfoldToPause", "motionLighting", "showHints", "playingTapeIn3D", "justListenFillsScreen"]
+             "foldToPlay", "unfoldToPause", "motionLighting", "showHints", "playingTapeIn3D", "justListenFillsScreen",
+             "columnOrder", "columnHidden"]
         case .playback:
             ["volume", "autoReverse", "resumeTapes", "mechanicalSounds", "mutedSounds", "soundsFollowPlayer", "haptics",
              "hiss", "wowFlutter", "keepAwake", "pocketMode"]
@@ -56,7 +57,8 @@ enum SettingsRoute: String, CaseIterable, Identifiable, Hashable {
     var searchTerms: [String] {
         switch self {
         case .listeningSpace: ["crate", "3D", "2D", "lighting", "material", "icon", "match room appearance"]
-        case .display: ["now playing", "expanded", "compact", "drawer", "scrub", "keys", "fold", "unfold", "tilt", "layout", "hints", "tips", "3D tape", "just listen", "zen", "full screen"]
+        case .display: ["now playing", "expanded", "compact", "drawer", "scrub", "keys", "fold", "unfold", "tilt", "layout", "hints", "tips", "3D tape", "just listen", "zen", "full screen",
+                         "sidebar", "column", "buttons", "reorder", "hide"]
         case .playback: ["volume", "auto reverse", "resume", "start", "beginning", "hiss", "wow", "flutter", "EQ", "haptics", "keep awake", "pocket", "sound effects"]
         case .music: ["library", "versions", "backup", "restore", "import"]
         case .studio: ["purchase", "restore purchases", "unlock", "journal"]

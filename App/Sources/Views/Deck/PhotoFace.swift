@@ -272,9 +272,9 @@ struct PhotoFace: View {
         let canLieDown = m.family == .portable && !["first87", "playroom80"].contains(m.id)
         let expanded = settings.nowPlayingRibbon == .expanded
         let plan = FacePlan.best(for: assets, portable: canLieDown, in: inner,
-                                 keysInDrawer: settings.keysInDrawer, stripInDrawer: settings.nowPlayingInDrawer,
+                                 keysInDrawer: settings.keysToColumn, stripInDrawer: settings.stripAway,
                                  ribbon: FaceMetrics.stripHeight(expanded: expanded))
-        let column = !spatial && plan.keysAside && settings.keysInDrawer && assets.keys != nil && assets.keyLayout != nil
+        let column = !spatial && plan.keysAside && settings.keysToColumn && assets.keys != nil && assets.keyLayout != nil
         return Parts(plan: plan, keysInColumn: column)
     }
 
@@ -288,7 +288,7 @@ struct PhotoFace: View {
             let showColumn = !listening || withColumn.keysInColumn
             let faceW = outer.size.width - (showColumn ? columnW : 0)
             let p = showColumn ? withColumn : parts(CGSize(width: faceW, height: outer.size.height), spatial: spatial)
-            let stripInColumn = p.keysInColumn && settings.nowPlayingInDrawer
+            let stripInColumn = p.keysInColumn && settings.stripAway
             HStack(spacing: 0) {
                 face(p, size: CGSize(width: faceW, height: outer.size.height), spatial: spatial, stripInColumn: stripInColumn)
                     .frame(width: faceW, height: outer.size.height)
@@ -316,8 +316,8 @@ struct PhotoFace: View {
                            height: size.height - FaceMetrics.header - FaceMetrics.vPad(fullBleed))
         // In 2D the side keys and the now playing bar can wait off the face (Settings),
         // leaving the room they took to the machine.
-        let keysDrawer = settings.keysInDrawer
-        let stripDrawer = settings.nowPlayingInDrawer
+        let keysDrawer = settings.keysToColumn
+        let stripDrawer = settings.stripAway
         let expanded = settings.nowPlayingRibbon == .expanded
         let ribbonH = FaceMetrics.stripHeight(expanded: expanded)
         let plan = p.plan

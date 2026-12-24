@@ -18,6 +18,10 @@ struct EditorRestore: Codable {
 
     static let key = "editor.restore"
 
+    /// The drafts open in a designer right now. A designer that's still on screen (only
+    /// covered for a moment) is never opened a second time.
+    @MainActor static var live: Set<UUID> = []
+
     static func save(_ r: EditorRestore, defaults: UserDefaults = .standard) {
         guard let data = try? JSONEncoder().encode(r) else { return }
         defaults.set(data, forKey: key)
@@ -30,5 +34,19 @@ struct EditorRestore: Codable {
 
     static func clear(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: key)
+    }
+}
+
+/// Held by an open designer for as long as it exists: its draft counts as open until the
+/// designer itself is gone (torn down by a fold, or closed).
+@MainActor final class EditorLiveToken {
+    let id: UUID
+    init(_ id: UUID) {
+        self.id = id
+        EditorRestore.live.insert(id)
+    }
+    deinit {
+        let id = id
+        Task { @MainActor in EditorRestore.live.remove(id) }
     }
 }

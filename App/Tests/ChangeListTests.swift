@@ -103,3 +103,41 @@ final class PlayerDoorTests: XCTestCase {
         XCTAssertTrue(CGRect(x: 20, y: 20, width: 260, height: 220).contains(wide))
     }
 }
+
+final class ControlColumnChoiceTests: XCTestCase {
+    private func settings() -> (AppSettings, UserDefaults, String) {
+        let suite = "SpindleTests.column.\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        return (AppSettings(defaults: d), d, suite)
+    }
+
+    func testTodaysOrderIsTheDefault() {
+        let (s, d, suite) = settings()
+        defer { d.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(s.columnItems, ColumnItem.allCases)
+        XCTAssertEqual(s.columnItems.first, .settings, "Settings on top")
+        XCTAssertEqual(s.columnItems.dropFirst().first, .tapes, "Tapes under it")
+    }
+
+    func testAChosenOrderAndHiddenKeysAreKept() {
+        let (s, d, suite) = settings()
+        defer { d.removePersistentDomain(forName: suite) }
+        s.columnOrder = [.nowPlaying, .settings, .tapes]
+        s.columnHidden = [.sort, .settings]
+        s.save()
+        let again = AppSettings(defaults: d)
+        XCTAssertEqual(Array(again.columnItems.prefix(3)), [.nowPlaying, .settings, .tapes])
+        XCTAssertFalse(again.columnItems.contains(.sort))
+        XCTAssertTrue(again.columnItems.contains(.settings), "Settings can't be hidden")
+        XCTAssertEqual(again.columnItems.count, ColumnItem.allCases.count - 1, "Keys not in the stored order still show")
+    }
+
+    func testHiddenPlayerKeysStandBesideTheMachine() {
+        let (s, d, suite) = settings()
+        defer { d.removePersistentDomain(forName: suite) }
+        XCTAssertTrue(s.keysToColumn)
+        s.columnHidden = [.keys, .nowPlaying]
+        XCTAssertFalse(s.keysToColumn, "A player never loses its keys")
+        XCTAssertFalse(s.stripAway)
+    }
+}

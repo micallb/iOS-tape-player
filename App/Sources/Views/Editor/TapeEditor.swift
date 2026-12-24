@@ -80,8 +80,13 @@ struct TapeEditor: View {
     /// The keyboard is up: the editor's own bar steps aside, so each control shows once
     /// and nothing sits half under the keyboard (MB's review of the J-card tab).
     @State var keyboardUp = false
-    /// Where to pick up from, if iOS ended Spindle with this tape open in the designer.
+    /// Where to pick up from, if iOS ended Spindle with this tape open in the designer,
+    /// or a fold or unfold rebuilt the screens under it.
     var restore: EditorRestore?
+    /// Saved or cancelled: nothing to keep for later.
+    @State var finished = false
+    /// This draft counts as open while the designer exists.
+    @State var liveToken: EditorLiveToken?
 
     init(draft: Tape, isNew: Bool, onDone: (() -> Void)? = nil, restore: EditorRestore? = nil) {
         _draft = State(initialValue: restore?.draft ?? draft)
@@ -291,6 +296,10 @@ struct TapeEditor: View {
                 keyboardUp = false
             }
             .onAppear {
+                if liveToken == nil { liveToken = EditorLiveToken(draft.id) }
+                // On screen (or back on screen after a cover over it closed): it's open,
+                // so there's nothing to reopen.
+                if EditorRestore.pending()?.draft.id == draft.id { EditorRestore.clear() }
                 if let restore {
                     workspaceRaw = restore.workspace
                     if let m = restore.labelMore { labelMore = m }
@@ -331,7 +340,14 @@ struct TapeEditor: View {
                 }
             }
             // The sounds heard while choosing were this tape's: back to the loaded tape's.
-            .onDisappear { deck.fx.character = deck.soundCharacter(for: deck.tape) }
+            .onDisappear {
+                deck.fx.character = deck.soundCharacter(for: deck.tape)
+                // Folding or unfolding the Duo rebuilds the screens for the other one, which
+                // closes whatever was open on them. Keep the design, its tab and its edits,
+                // so it opens again as it was on the new screen (MB: unfolding after an
+                // Apple Music import lost the whole design).
+                if !finished { keepPlace() }
+            }
     }
 
     /// The workbench: the canvas beside the inspector when the open Duo is wide, above it
@@ -863,6 +879,7 @@ struct TapeEditor: View {
     }
 
     func finish() {
+        finished = true
         EditorRestore.clear()
         if Imagine.reopenDraft == draft.id { Imagine.reopenDraft = nil }
         if let onDone { onDone() } else { dismiss() }

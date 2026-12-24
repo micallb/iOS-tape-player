@@ -9,6 +9,55 @@ extension Notification.Name {
     static let crateModeChosen = Notification.Name("spindle.crateModeChosen")
 }
 
+/// One key (or set of keys) in the control column. Its order and which show are a choice
+/// in Settings › Display › Control column; the default is the order below.
+enum ColumnItem: String, CaseIterable, Identifiable {
+    case settings, tapes, justListen, search, record, views, sort, keys, nowPlaying
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .settings: "Settings"
+        case .tapes: "Tapes"
+        case .justListen: "Just Listen"
+        case .search: "Search"
+        case .record: "Record a tape"
+        case .views: "Crate views"
+        case .sort: "Sort"
+        case .keys: "Player keys"
+        case .nowPlaying: "Now playing"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .settings: "slider.horizontal.3"
+        case .tapes: "square.stack.3d.down.right"
+        case .justListen: "headphones"
+        case .search: "magnifyingglass"
+        case .record: "plus"
+        case .views: "books.vertical"
+        case .sort: "arrow.up.arrow.down"
+        case .keys: "playpause"
+        case .nowPlaying: "music.note"
+        }
+    }
+
+    /// Where it shows, for the Settings list.
+    var note: String? {
+        switch self {
+        case .tapes: "Closed Duo"
+        case .justListen, .search, .record, .views, .sort: "Opened Duo"
+        case .keys: "Players with keys on their side"
+        case .nowPlaying: "When the bar is out of the way"
+        case .settings: "Always shown"
+        }
+    }
+
+    /// Settings can't be switched off: it's the way back to this choice.
+    var canHide: Bool { self != .settings }
+}
+
 /// The one column of controls down the right edge of the screen, between the player and
 /// the edge, in reach of the hand that holds the Duo (MB: one column of matching round
 /// buttons, no slide-out drawer, nothing split between the top and the side).
@@ -29,6 +78,7 @@ struct ControlColumn: View {
     var nowPlaying: Binding<Bool>? = nil
 
     @Environment(DeckController.self) private var deck
+    @Environment(AppSettings.self) private var settings
     @AppStorage("browserMode") private var mode: BrowserMode = .rack
     @AppStorage("tapeSort") private var sort: TapeSort = .shelf
     @AppStorage("tapeSortReversed") private var sortReversed = false
@@ -40,43 +90,10 @@ struct ControlColumn: View {
         GeometryReader { geo in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: ChromeSpace.s) {
-                    // Settings first, then the tapes (MB: Settings on top).
-                    if let showSettings { ColumnButton(symbol: "slider.horizontal.3", label: "Settings", action: showSettings) }
-                    if let showTapes { ColumnButton(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
-                    if let justListen { ColumnButton(symbol: "headphones", label: "Just Listen", action: justListen) }
-                    if crateControls {
-                        ColumnRule()
-                        ColumnButton(symbol: "magnifyingglass", label: "Search tapes and songs") {
-                            NotificationCenter.default.post(name: .crateStartSearch, object: nil)
-                        }
-                        ColumnButton(symbol: shelf == .podcasts ? "dot.radiowaves.up.forward" : "plus",
-                                     label: shelf == .podcasts ? "Record a podcast" : "Record a new tape") {
-                            NotificationCenter.default.post(name: .crateNewTape, object: nil)
-                        }
-                        ForEach(BrowserMode.offered) { m in
-                            ColumnButton(symbol: m.symbol, label: m.name, on: mode == m) {
-                                deck.fx.play(.click)
-                                mode = m
-                                NotificationCenter.default.post(name: .crateModeChosen, object: nil)
-                            }
-                        }
-                        sortMenu
-                    }
-                    if let transport {
-                        ColumnRule()
-                        let logic = KeyLogic(deck: deck, mechanics: transport)
-                        ForEach(transport.fitted, id: \.self) { f in
-                            TransportColumnKey(symbol: Self.symbol(f, stopEjects: transport.stopEjects),
-                                               label: logic.label(f), latched: logic.latched(f),
-                                               down: { logic.down(f) }, up: { logic.up(f) })
-                        }
-                    }
-                    if let nowPlaying {
-                        ColumnButton(symbol: "music.note", label: nowPlaying.wrappedValue ? "Hide now playing" : "Now playing",
-                                     on: nowPlaying.wrappedValue) {
-                            deck.fx.play(.click, gain: 0.5)
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { nowPlaying.wrappedValue.toggle() }
-                        }
+                    // In the order Settings › Display › Control column keeps, without the
+                    // keys switched off there (Settings itself is always shown).
+                    ForEach(settings.columnItems.filter(available), id: \.self) { item in
+                        key(item)
                     }
                 }
                 .frame(width: geo.size.width)
@@ -89,6 +106,67 @@ struct ControlColumn: View {
         .padding(.trailing, fullBleed ? 6 : 0)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Player controls")
+    }
+
+    /// Whether a key has something to do here: the tapes only on the cover screen, Just
+    /// Listen only beside the tapes, the crate's keys only on the opened Duo, the machine's
+    /// keys only when they aren't on its face.
+    private func available(_ item: ColumnItem) -> Bool {
+        switch item {
+        case .settings: showSettings != nil
+        case .tapes: showTapes != nil
+        case .justListen: justListen != nil
+        case .search, .record, .views, .sort: crateControls
+        case .keys: transport != nil
+        case .nowPlaying: nowPlaying != nil
+        }
+    }
+
+    @ViewBuilder private func key(_ item: ColumnItem) -> some View {
+        switch item {
+        case .settings:
+            if let showSettings { ColumnButton(symbol: "slider.horizontal.3", label: "Settings", action: showSettings) }
+        case .tapes:
+            if let showTapes { ColumnButton(symbol: "square.stack.3d.down.right", label: "Tapes", action: showTapes) }
+        case .justListen:
+            if let justListen { ColumnButton(symbol: "headphones", label: "Just Listen", action: justListen) }
+        case .search:
+            ColumnButton(symbol: "magnifyingglass", label: "Search tapes and songs") {
+                NotificationCenter.default.post(name: .crateStartSearch, object: nil)
+            }
+        case .record:
+            ColumnButton(symbol: shelf == .podcasts ? "dot.radiowaves.up.forward" : "plus",
+                         label: shelf == .podcasts ? "Record a podcast" : "Record a new tape") {
+                NotificationCenter.default.post(name: .crateNewTape, object: nil)
+            }
+        case .views:
+            ForEach(BrowserMode.offered) { m in
+                ColumnButton(symbol: m.symbol, label: m.name, on: mode == m) {
+                    deck.fx.play(.click)
+                    mode = m
+                    NotificationCenter.default.post(name: .crateModeChosen, object: nil)
+                }
+            }
+        case .sort:
+            sortMenu
+        case .keys:
+            if let transport {
+                let logic = KeyLogic(deck: deck, mechanics: transport)
+                ForEach(transport.fitted, id: \.self) { f in
+                    TransportColumnKey(symbol: Self.symbol(f, stopEjects: transport.stopEjects),
+                                       label: logic.label(f), latched: logic.latched(f),
+                                       down: { logic.down(f) }, up: { logic.up(f) })
+                }
+            }
+        case .nowPlaying:
+            if let nowPlaying {
+                ColumnButton(symbol: "music.note", label: nowPlaying.wrappedValue ? "Hide now playing" : "Now playing",
+                             on: nowPlaying.wrappedValue) {
+                    deck.fx.play(.click, gain: 0.5)
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { nowPlaying.wrappedValue.toggle() }
+                }
+            }
+        }
     }
 
     private var sortMenu: some View {
@@ -153,13 +231,6 @@ struct ColumnButton: View {
             .buttonStyle(PressDim())
             .accessibilityLabel(label)
             .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-/// A short rule between the column's groups.
-private struct ColumnRule: View {
-    var body: some View {
-        Capsule().fill(.tableInk(0.18)).frame(width: 20, height: 1.5).padding(.vertical, 2)
     }
 }
 

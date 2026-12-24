@@ -238,6 +238,19 @@ own header.
     shows round their edges. The cover screen's crate keeps its half-height sheet, which
     it needs for carrying a tape to the player.
 
+## After 1.29.96
+
+- A design survives a fold or unfold. Folding rebuilds the screens for the other display,
+  which closed the designer (MB lost a design after an Apple Music import). Now, when the
+  designer goes off screen without Save or Cancel, it keeps its place (draft, tape as
+  opened, tab, view, side, open sections), and the new screen opens it again: beside the
+  player when opened, in the shelf when folded. A designer that's still open (only covered
+  for a moment) is never opened twice. Undo steps start afresh after the rebuild.
+- Settings › Display › Control column: drag the column's keys into any order and switch
+  off the ones you don't use; "Put them back as they came" restores today's order.
+  Settings always stays. Hiding the player keys puts them beside the machine, and hiding
+  Now playing puts the bar under it, so nothing becomes unreachable.
+
 ## Route table
 
 Surface: T tabletop, W paper workbench, S native sheet or form, H hardware (the machine

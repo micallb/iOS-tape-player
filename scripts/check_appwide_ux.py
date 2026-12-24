@@ -204,6 +204,13 @@ check("ControlColumn(" in read("App/Sources/Views/Deck/PhotoFace.swift") and not
       "The player's controls aren't one column down the right side, or the slide-out drawer is back")
 check('.sheetBottom(close: "Done")' in sv, "Settings' Done isn't the round key at the bottom")
 
+# MB, 1.29.96: a design survives a fold or unfold; the control column is the user's to
+# reorder and trim, today's order the default.
+check("if !finished { keepPlace() }" in editor_shell and "reopenDesignerIfLeft()" in catalog,
+      "A fold or unfold can still lose an open design")
+check("struct ControlColumnSettings" in sv and "columnOrder" in settings_model and "columnHidden" in settings_model,
+      "The control column can't be reordered or trimmed in Settings")
+
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")
 check("minWidth: ChromeMetrics.hit, minHeight: ChromeMetrics.hit" in design, "IconButton doesn't keep the 44-point hit area")

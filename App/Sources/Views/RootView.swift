@@ -71,6 +71,16 @@ struct RootView: View {
                     var t = Transaction()
                     t.disablesAnimations = true
                     withTransaction(t) { showShelf = false }
+                } else {
+                    // Folded with a design open on the inner screen: on the cover screen
+                    // the tapes (and so the designer) are in the shelf, so open it, and the
+                    // designer opens in it as it was.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        if EditorRestore.pending() != nil, !showShelf {
+                            shelfDetent = .large
+                            showShelf = true
+                        }
+                    }
                 }
                 deck.foldChanged(expanded: now)
             }
@@ -336,7 +346,7 @@ private struct StudioLayout: View {
         let faceShare: CGFloat = family == .portable ? 0.5 : 0.6
         // One layout that turns with the screen, so turning the opened Duo keeps the same
         // tape browser (its search, the tape you were on) rather than building a new one.
-        let keysIn = flat && settings.keysInDrawer, stripIn = flat && settings.nowPlayingInDrawer
+        let keysIn = flat && settings.keysToColumn, stripIn = flat && settings.stripAway
         let ribbon = FaceMetrics.stripHeight(expanded: settings.nowPlayingRibbon == .expanded)
         let faceW = plate.map { min(max(FacePlan.idealExtent(for: $0, wide: true, across: size.height, keysInDrawer: keysIn, stripInDrawer: stripIn, ribbon: ribbon), size.width * 0.36), size.width * 0.64) }
             // A photographed machine gets the width its shape needs at full height.

@@ -219,6 +219,15 @@ struct SettingsView: View {
                 Text("Out of the way, the bar waits for its button in the control column (or sits under the machine when the keys are on its face). Expanded shows the album art and the song's waveform to drag through. Otherwise the bar sits under the machine at its compact size, and the 3D player keeps its own compact bar.")
             }
             Section {
+                NavigationLink {
+                    ControlColumnSettings()
+                } label: {
+                    LabeledContent("Control column", value: settings.columnHidden.isEmpty ? "All keys" : "\(settings.columnHidden.count) hidden")
+                }
+            } footer: {
+                Text("The round keys down the right edge: put them in your own order, and hide the ones you don't use.")
+            }
+            Section {
                 Toggle("Side keys in the control column", isOn: $s.keysInDrawer)
             } header: {
                 Text("2D player")
@@ -675,5 +684,61 @@ private struct MusicAccessSection: View {
         case .restricted: "Screen Time or a device profile keeps Spindle from your music library."
         case .unavailable: "This copy of Spindle was built without music library access."
         }
+    }
+}
+
+/// The control column's keys: drag to reorder, switch off the ones you don't use, or put
+/// them back as they came (MB: today's set and order stay the default).
+struct ControlColumnSettings: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(settings.columnOrderShown) { item in
+                    HStack(spacing: ChromeSpace.m) {
+                        Image(systemName: item.symbol)
+                            .frame(width: 28)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name)
+                            if let note = item.note {
+                                Text(note).font(ChromeType.secondary).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        Toggle(item.name, isOn: Binding(
+                            get: { !settings.columnHidden.contains(item) },
+                            set: { on in
+                                if on { settings.columnHidden.remove(item) } else { settings.columnHidden.insert(item) }
+                                settings.save()
+                            }))
+                            .labelsHidden()
+                            .disabled(!item.canHide)
+                    }
+                    .frame(minHeight: ChromeMetrics.row)
+                }
+                .onMove { from, to in
+                    var order = settings.columnOrderShown
+                    order.move(fromOffsets: from, toOffset: to)
+                    settings.columnOrder = order
+                    settings.save()
+                }
+            } footer: {
+                Text("Drag a key by its handle to move it. Settings always stays, so this page is never out of reach. Keys only show where they work: the tapes on the closed Duo, the crate's keys beside it on the opened Duo.")
+            }
+            Section {
+                Button("Put them back as they came") {
+                    settings.columnOrder = ColumnItem.allCases
+                    settings.columnHidden = []
+                    settings.save()
+                }
+                .disabled(settings.columnOrderShown == ColumnItem.allCases && settings.columnHidden.isEmpty)
+            }
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("Control column")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
