@@ -49,7 +49,66 @@ enum Imagine {
         t.label = .original
         // Only a free shell: a Studio one is chosen by the listener, never by an import.
         if let shell = str("shell").flatMap({ ShellStyle(rawValue: $0.lowercased()) }), !shell.isStudio { t.shell = shell }
+        applyLook(d["look"] as? [String: Any], to: &t, studio: Studio.shared.allows(.tapeDetails))
         return t
+    }
+
+    // MARK: the cassette's own settings, from ChatGPT
+
+    /// The cassette's own design settings that ChatGPT chose ("look" in its details), each
+    /// checked against what Spindle allows: a value it doesn't know is left as it was, a
+    /// Studio setting is taken only while Studio is unlocked, a Studio shell never (the
+    /// listener chooses those), and words are trimmed to what fits where they're printed.
+    static func applyLook(_ look: [String: Any]?, to t: inout Tape, studio: Bool) {
+        guard let look else { return }
+        func word(_ k: String) -> String? {
+            (look[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        func pick<E: RawRepresentable & CaseIterable>(_ k: String, _ type: E.Type) -> E? where E.RawValue == String {
+            guard let w = word(k), !w.isEmpty else { return nil }
+            // Raw values are camelCase or snake_case; ChatGPT may answer in either, or with spaces.
+            let squashed = w.filter { $0.isLetter || $0.isNumber }
+            return E.allCases.first { e in
+                let r = e.rawValue.lowercased()
+                return r == w || r.filter { $0.isLetter || $0.isNumber } == squashed
+            }
+        }
+        func hex(_ k: String) -> String? {
+            guard let raw = look[k] as? String, Color(hexString: raw) != nil else { return nil }
+            var h = raw.trimmingCharacters(in: .whitespaces).uppercased()
+            if !h.hasPrefix("#") { h = "#" + h }
+            return h
+        }
+        func text(_ k: String, max: Int) -> String? {
+            guard let raw = look[k] as? String else { return nil }
+            let line = raw.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty else { return nil }
+            return line.count <= max ? line : String(line.prefix(max)).trimmingCharacters(in: .whitespaces)
+        }
+
+        if let shell = pick("shell", ShellStyle.self), !shell.isStudio { t.shell = shell }
+        if let type = pick("tapeType", TapeType.self) { t.tapeType = type }
+        guard studio else { return }
+        if let hubs = pick("hubs", HubColor.self) { t.hubs = hubs == .white ? nil : hubs }
+        var l = t.studioLook
+        if let v = pick("finish", ShellFinish.self), ShellFinish.options(for: t.shell).contains(v) { l.finish = v }
+        if let v = pick("screws", ScrewFinish.self) { l.screws = v }
+        if let v = pick("ribbon", RibbonColor.self) { l.ribbon = v }
+        if let v = pick("casePlastic", CasePlastic.self) { l.casePlastic = v }
+        if let v = pick("tray", CaseTray.self) { l.tray = v }
+        if let v = pick("sounds", SoundCharacter.self) { l.sounds = v }
+        if let v = hex("windowFrame") { l.windowFrame = v }
+        if let v = hex("caseTint") { l.caseTint = v }
+        if let v = hex("trayColor") { l.trayColor = v }
+        if let v = text("typeName", max: 18) { l.typeName = v }
+        if let v = text("sideTitleA", max: 32) { l.sideTitleA = v }
+        if let v = text("sideTitleB", max: 32) { l.sideTitleB = v }
+        if let v = text("sideNoteA", max: 80) { l.sideNoteA = v }
+        if let v = text("sideNoteB", max: 80) { l.sideNoteB = v }
+        // A tint only means something on a tinted case, a tray colour on a coloured tray.
+        if l.caseTint != nil, l.casePlastic == nil { l.casePlastic = .tinted }
+        if l.trayColor != nil, l.tray == nil { l.tray = .colour }
+        t.studioLook = l
     }
 
     // MARK: prompts
@@ -132,8 +191,186 @@ enum Imagine {
     // MARK: ChatGPT (no API key: made in the user's own ChatGPT, imported here)
 
     /// One message to paste into ChatGPT (with the album art): it writes the details,
-    /// paints the pictures and hands everything back as one zip for Spindle to open.
-    static func chatGPTPrompt(_ tape: Tape, insert: Bool, facts: String? = nil) -> String {
+    /// paints the pictures, chooses the cassette's own settings and hands everything back
+    /// as one zip for Spindle to open. `style` picks a design made for this tape's music
+    /// (the default) or the album's original release, as before.
+    static func chatGPTPrompt(_ tape: Tape, insert: Bool, facts: String? = nil,
+                              style: ImagineStyle = .current, studio: Bool? = nil) -> String {
+        let studio = studio ?? Studio.shared.allows(.tapeDetails)
+        switch style {
+        case .designed: return designedPrompt(tape, insert: insert, facts: facts, studio: studio)
+        case .original: return originalPrompt(tape, insert: insert, facts: facts)
+        }
+    }
+
+    /// The cassette's own settings ChatGPT may choose, as the JSON it should write: only
+    /// what this listener can use (the Studio ones while Studio is unlocked), each with the
+    /// values Spindle knows. `applyLook` checks every value again on the way in.
+    static func lookSchema(studio: Bool) -> String {
+        func list<E: RawRepresentable & CaseIterable>(_ t: E.Type, _ keep: (E) -> Bool = { _ in true }) -> String
+            where E.RawValue == String {
+            E.allCases.filter(keep).map(\.rawValue).joined(separator: ", ")
+        }
+        let freeShells = list(ShellStyle.self) { !$0.isStudio }
+        var lines = [
+            "\"shell\": one of [\(freeShells)], the plastic the cassette is moulded in",
+            "\"tapeType\": one of [\(list(TapeType.self))], the tape formulation (its colour shows in the window)",
+        ]
+        if studio {
+            lines += [
+                "\"hubs\": one of [\(list(HubColor.self))]",
+                "\"finish\": one of [\(list(ShellFinish.self))], the shell's surface",
+                "\"screws\": one of [\(list(ScrewFinish.self))]",
+                "\"ribbon\": one of [\(list(RibbonColor.self))], the tape seen through the window",
+                "\"windowFrame\": \"#RRGGBB\", the frame round the window",
+                "\"casePlastic\": one of [\(list(CasePlastic.self))], the case's lid",
+                "\"caseTint\": \"#RRGGBB\", only for a tinted case",
+                "\"tray\": one of [\(list(CaseTray.self))], the tray inside the case",
+                "\"trayColor\": \"#RRGGBB\", only for a coloured tray",
+                "\"sounds\": one of [\(list(SoundCharacter.self))], how the machine sounds playing it",
+                "\"typeName\": \"the formulation's printed name, up to 18 characters, in place of TYPE IV\"",
+                "\"sideTitleA\": \"a name for side A, up to 32 characters\"",
+                "\"sideTitleB\": \"a name for side B, up to 32 characters\"",
+                "\"sideNoteA\": \"one line about side A for the J-card, up to 80 characters\"",
+                "\"sideNoteB\": \"one line about side B, up to 80 characters\"",
+            ]
+        }
+        return "{\n    " + lines.joined(separator: ",\n    ") + "\n  }"
+    }
+
+    /// A design made for this tape: Spindle's own base (proportions, margins, type, paper),
+    /// with every flourish (palette, typefaces, layout, decoration) taken from the music,
+    /// chosen from three directions, and the cassette's own settings to match.
+    private static func designedPrompt(_ tape: Tape, insert: Bool, facts: String?, studio: Bool) -> String {
+        let title = Originals.cleanTitle(tape.original?.title ?? tape.title)
+        let artist = tape.original?.artist ?? tape.artist
+        let zip = packageName(tape)
+        let pictures = "front.png, inside.png, spine.png, label.png" + (insert ? " and insert.png" : "")
+        let songs = tape.allTracks.enumerated().map { i, s in
+            let by = s.artist.isEmpty || s.artist == artist ? "" : " · \(s.artist)"
+            return "\(i + 1). \(s.title)\(by) (\(s.duration.mmss))"
+        }.joined(separator: "\n")
+        return """
+        You are a cassette designer and a music writer. Design the packaging for this cassette so it could \
+        only belong to the music on it: Spindle's house style as the base, every flourish taken from the songs.
+
+        Tape: "\(title)"
+        By: \(artist)
+        Songs in order (title, artist where it differs, length):
+        \(songs)
+        \(facts.map { "Known facts about the album's original cassette: \($0)" } ?? "")
+
+        READ THE MUSIC FIRST. Work out the genres, the era or eras, the scene, the mood and tempo, the \
+        instruments and production, and what the song titles have in common: the images, places, colours, \
+        words and feelings they suggest. If this is one album, look up its history and its original release \
+        for context. If it's a mix, find what ties these songs together. This is what the design is made from.
+
+        THREE DIRECTIONS, ONE CHOSEN. Before designing, sketch three distinct directions in a line each, each \
+        from a different angle (for example the printing of the music's era and scene, the imagery in the song \
+        titles, the sound and mood). Keep the one most specific to this track list: the one that would look \
+        wrong on any other tape. Don't fall back on a generic template such as "the album art with a plain title \
+        strip" unless the chosen direction truly calls for it. Tapes of different music must look different.
+
+        SPINDLE'S BASE, kept on every tape:
+        - Printed matter on real card stock: matte paper with a fine grain, inks sitting on the paper, scanned \
+        flat and square-on in even light, sharp and true in colour.
+        - Generous margins: about 6% of each panel's width clear at every edge, nothing important inside it.
+        - A clear hierarchy: one strong title, the artist in small spaced capitals, the details (sides, times, \
+        catalogue number) small and quiet, numbers in tidy tabular figures.
+        - One grid for the set: front, inside, spine and shell label share columns, baselines and colours, so the \
+        four read as one designed object.
+        - At most three typefaces across the whole set.
+        - Crafted and calm: it looks made by a careful designer and printed well.
+
+        FLOURISHES, chosen from the music (be expressive where the music is):
+        - Palette: the colours the music suggests (its era's inks, its mood, colours named or implied in the \
+        titles). Duotones, split-fountain ink gradients, metallic or fluorescent inks are welcome where the genre \
+        and scene used them.
+        - Type: display faces that belong to the genre and era, or hand lettering where it suits (folk, punk, \
+        lo-fi, hip-hop, DIY), always spelled exactly.
+        - Layout: asymmetric, full-bleed, stacked, rotated or oversized type, big numerals: whatever the music \
+        suggests, inside the base's margins and grid.
+        - Decoration: patterns and motifs drawn from the titles or the sound (waves, stars, grids, plants, \
+        geometric forms, maps), print textures the scene used (halftone, risograph grain, photocopy), and \
+        original illustration or abstract imagery of your own.
+        - Artwork: the attached album art may be the cover as it is, cropped, duotoned, repeated or framed, or \
+        left out for a design of your own. Don't repaint or distort it.
+
+        STILL NEVER: logos or trademarks of any kind (no real record-label, band, manufacturer or noise-reduction \
+        marks such as Dolby, and no imitation of them; set any imprint's name as plain type), fake barcodes, \
+        misspelled or gibberish text, text beyond what's listed below, song lyrics, likenesses of real people, \
+        watermarks, glossy 3D-rendered or cinematic AI looks. Fewer, larger words beat a garbled paragraph.
+
+        Reply with JSON only, with exactly these keys:
+        {
+          "year": "4-digit year that fits the music (the album's own year if it's one album)",
+          "country": "the album's country if it's one album, else empty",
+          "label": "the album's real label if it's one album, else a short imprint name of your own",
+          "catalog": "a catalogue number in that imprint's style",
+          "realEdition": false,
+          "directions": ["the three one-line directions you considered"],
+          "sides": {"A": [song titles], "B": [song titles]}  (the titles exactly as listed above, every song \
+        once; keep the order, splitting where it suits the running times and the flow),
+          "design": "1-2 plain sentences: the direction you chose and why it fits this music",
+          "typography": "the typefaces you used and where",
+          "palette": "the inks and the card stock",
+          "front": "what the front shows",
+          "inside": "what's set on the reverse of the card",
+          "shellLabel": "the shell label: paper colour, inks, what sits where",
+          "insert": "a paper insert from the case that suits the music (a lyric-free zine page, a poster fold, \
+        a mail-order slip, a note from the person who made the tape)",
+          "credits": "the credits, one per line, where they're documented",
+          "recording": {"studio": "where", "dates": "when", "producer": "who", "engineer": "who", \
+        "gear": "what shaped the sound", "story": "150-220 words on how this music was made"},
+          "songs": [ {"title": "exact title as listed above", "note": "40-80 words: how this song came about \
+        and what it's about"} ]  (every song),
+          "cards": [ {"title": "short heading", "body": "60-110 words"} ]  (6 cards: the scene and moment the \
+        music came out of; what ties these songs together; the people on it; the sound and how it was got; \
+        what it became and how it's remembered; a story from around it),
+          "look": \(lookSchema(studio: studio))  (the cassette itself, chosen to match the design: the shell, \
+        tape and case should feel like part of the same object as the card)
+        }
+
+        Everything you write is the printed text of the package and its liner notes: never mention ChatGPT, AI, \
+        Spindle, this request or "imagined", never describe the pictures, no disclaimers or captions. Real people \
+        and events: only well-documented facts, never invented quotes. No song lyrics anywhere.
+
+        The picture attached to this message (if any) is the album's artwork.
+
+        Do all of this in one go, without asking me anything:
+
+        STEP 1, the details: write that JSON, and add one more key to it: "spindle_tape": "\(tape.id.uuidString)".
+
+        STEP 2, the pictures, all in the direction you chose, as one set:
+        front.png: J-CARD FRONT, portrait 1024×1536, filling the frame. The cover panel of the J-card: the \
+        artist and title, the design's main image or type, the imprint's name as plain type.
+        inside.png: J-CARD REVERSE, landscape 1536×1024, filling the frame. The back of the whole card laid flat \
+        with faint fold lines (flap, spine, panel): Side A and Side B song titles exactly as in your JSON with \
+        their times, a short credits block, the imprint's name, catalogue number and ℗/© line, in the set's type \
+        and colours. Decoration may continue here; keep the text easy to read.
+        spine.png: J-CARD SPINE, landscape 1536×1024. Only the spine strip, laid flat horizontally and centred: \
+        one long thin strip about eight times as long as it is tall, about 90% of the picture's width, with flat \
+        pure magenta #FF00FF showing on all four sides of it. Artist, title and catalogue number in one line, \
+        reading left to right, in the set's type and colours, every letter well inside the strip with clear room \
+        at both ends. Shorten the title rather than squeeze it.
+        label.png: SHELL LABEL, square 1024×1024. The paper label from the cassette shell, laid flat and centred, \
+        about twice as wide as it is tall, about 90% of the picture's width, on a flat pure magenta #FF00FF \
+        background showing on all four sides, every word well inside its edges. Designed in the same set (any \
+        paper colour, pattern or motif that fits), with a plain band across its middle (about the middle 60% of \
+        the width and 35% of the height) where the window is punched; artist and title above it, catalogue \
+        number and ℗ line below. No side letter, no shell, no screws, no reels.
+        \(insert ? "insert.png: INSERT, portrait 1024×1536, filling the frame. The paper insert you described, in the same set, no lyrics." : "")
+
+        STEP 3, the package: with Python, put details.json (the JSON from step 1) and \(pictures) (the pictures \
+        from step 2, full resolution, exactly those file names) into ONE zip file named \(zip), and give me its \
+        download link. That zip is all I need. If Python can't reach the pictures, still give me the zip with \
+        details.json, then show the pictures so I can save them.
+        """
+    }
+
+    /// The album's original cassette release, as it was or would have been (the prompt
+    /// from before the rework, kept as the second mode).
+    private static func originalPrompt(_ tape: Tape, insert: Bool, facts: String?) -> String {
         let title = Originals.cleanTitle(tape.original?.title ?? tape.title)
         let artist = tape.original?.artist ?? tape.artist
         let zip = packageName(tape)
@@ -515,4 +752,35 @@ extension Notification.Name {
     static let imaginedOriginalArrived = Notification.Name("imaginedOriginalArrived")
     /// Open a tape's liner notes on the shelf, if it's showing (object: the tape's UUID).
     static let showLinerNotes = Notification.Name("showLinerNotes")
+}
+
+
+/// What ChatGPT is asked to make for a tape.
+enum ImagineStyle: String, CaseIterable, Identifiable {
+    /// A design made for this tape's music on Spindle's own base (the default).
+    case designed
+    /// The album's original cassette release, as it was or would have been.
+    case original
+
+    var id: String { rawValue }
+    static let storageKey = "imagineStyle"
+
+    var title: String {
+        switch self {
+        case .designed: "Designed for this tape"
+        case .original: "Original release"
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .designed: "A J-card, spine, shell label and cassette made for the music on this tape: Spindle's own proportions and paper, with the colours, type, layout and decoration taken from the songs."
+        case .original: "The album's original cassette release, as it was or would have been: label, catalogue number, year and the look of its time."
+        }
+    }
+
+    /// The one chosen in the ChatGPT screen, kept between launches.
+    static var current: ImagineStyle {
+        UserDefaults.standard.string(forKey: storageKey).flatMap(ImagineStyle.init(rawValue:)) ?? .designed
+    }
 }

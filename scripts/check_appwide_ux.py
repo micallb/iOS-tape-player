@@ -241,6 +241,16 @@ check("InPlayerTag" not in catalog and "loaded && !pulled ? rackW" in catalog,
       "The tape in the deck still wears a badge instead of standing out of the row")
 check("static let keyHeight: CGFloat = 36" in catalog, "Play, Liner notes and More are still tall")
 
+# MB, after 1.29.96: the ChatGPT prompt designs for the music on Spindle's base, in two
+# modes, and fills the cassette's own settings, checked on the way in.
+imagine = read("App/Sources/Model/Imagine.swift")
+check("enum ImagineStyle" in imagine and "case .designed: return designedPrompt" in imagine and "originalPrompt(" in imagine,
+      "The ChatGPT prompt has no Designed for this tape / Original release modes")
+check("THREE DIRECTIONS" in imagine and "SPINDLE'S BASE" in imagine and "static func applyLook" in imagine
+      and 'applyLook(d["look"]' in imagine, "The designed prompt or its checked look block is missing")
+check("ImagineStyle.storageKey" in read("App/Sources/Views/Catalog/ImagineView.swift"),
+      "The ChatGPT screen can't choose what ChatGPT makes")
+
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")
 check("minWidth: ChromeMetrics.hit, minHeight: ChromeMetrics.hit" in design, "IconButton doesn't keep the 44-point hit area")

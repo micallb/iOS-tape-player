@@ -336,3 +336,28 @@ K locked, S selected.
   rack, as a case you took a tape from is left (MB chose this).
 - **Play, Liner notes and More** are 36 points tall round their words (44-point places to
   tap), and Liner notes gives way before More is pushed past the panel's edge.
+
+## After 1.29.96: the ChatGPT design prompt
+
+MB: the prompt only dressed a few things and every tape came out looking alike. It now has
+two modes, chosen on the ChatGPT screen ("What ChatGPT makes"), kept between launches:
+
+- **Designed for this tape** (the default). ChatGPT reads the music first (genres, eras,
+  scene, mood, what the song titles share), sketches three directions from different angles
+  and keeps the one most specific to this track list, with no fallback to the generic "album
+  art and a plain title strip". Spindle's base stays on every tape: card stock with a fine
+  grain, about 6% margins, one strong title over small spaced capitals, tabular numbers, one
+  grid and at most three typefaces across front, inside, spine and shell label. The
+  flourishes come from the music: palette, display type or hand lettering, layout, patterns,
+  motifs, print textures and original illustration; the album art may be used as is,
+  cropped, duotoned or left out. Real logos and trademarks, fake barcodes, misspelled text,
+  lyrics and likenesses of real people stay banned.
+- **Original release**: the prompt from before, unchanged.
+
+Either way ChatGPT may also fill the cassette's own settings in a `look` block: the shell
+and tape formulation for everyone, and while Studio is unlocked the hubs, shell finish,
+screws, tape ribbon, window frame, case plastic and tint, tray, sounds, the formulation's
+printed name and each side's name and line. The prompt offers only what this listener can
+use, and `Imagine.applyLook` checks every value again on the way in: an unknown value is
+left as it was, a Studio setting waits for Studio, a Studio shell is never taken from an
+import, colours must be `#RRGGBB`, and words are trimmed to fit where they're printed.

@@ -11,6 +11,8 @@ struct ImagineView: View {
     @Environment(TapeLibrary.self) var library
     @Environment(\.dismiss) var dismiss
     @AppStorage("imagineInsert") private var withInsert = false
+    /// What ChatGPT makes: a design for this tape's music (the default) or the original release.
+    @AppStorage(ImagineStyle.storageKey) private var style: ImagineStyle = .designed
 
     var body: some View {
         NavigationStack {
@@ -34,12 +36,30 @@ struct ImagineView: View {
                     }
                     Toggle("Include a paper insert too", isOn: $withInsert)
                         .frame(minHeight: ChromeMetrics.hit)
-                } footer: {
-                    Text("The tape's original cassette release, as it was or would have been: label, catalogue number, year, the look of its time and its J-card, spine and shell label, made in your own ChatGPT.")
                 }
-                ChatGPTImagine(tape: tape, withInsert: withInsert, onDone: finish)
+                Section {
+                    ForEach(ImagineStyle.allCases) { s in
+                        Button { style = s } label: {
+                            HStack(spacing: ChromeSpace.m) {
+                                Text(s.title).foregroundStyle(.primary)
+                                Spacer()
+                                if style == s {
+                                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                                }
+                            }
+                            .frame(minHeight: ChromeMetrics.hit)
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityAddTraits(style == s ? .isSelected : [])
+                    }
+                } header: {
+                    Text("What ChatGPT makes")
+                } footer: {
+                    Text(style.note + " Made in your own ChatGPT.")
+                }
+                ChatGPTImagine(tape: tape, withInsert: withInsert, style: style, onDone: finish)
             }
-            .navigationTitle("Imagined original")
+            .navigationTitle("Design with ChatGPT")
             .navigationBarTitleDisplayMode(.inline)
             .sheetBottom { dismiss() }
         }
@@ -87,6 +107,7 @@ enum ChatGPTApp {
 private struct ChatGPTImagine: View {
     let tape: Tape
     let withInsert: Bool
+    let style: ImagineStyle
     let onDone: (Tape) -> Void
     @Environment(TapeLibrary.self) var library
     @State private var sent = false
@@ -97,7 +118,7 @@ private struct ChatGPTImagine: View {
     @State private var picks: [PhotosPickerItem] = []
     @State private var more = false
 
-    private var prompt: String { Imagine.chatGPTPrompt(tape, insert: withInsert) }
+    private var prompt: String { Imagine.chatGPTPrompt(tape, insert: withInsert, style: style) }
 
     var body: some View {
         Section {
@@ -105,7 +126,9 @@ private struct ChatGPTImagine: View {
                 ActionButton(title: sent ? "Copied. Open ChatGPT again" : "Generate with ChatGPT",
                              symbol: sent ? "checkmark.circle" : "sparkles", kind: .primary, busy: sending, action: send)
             }
-            step(2, "Paste in a new chat", "ChatGPT looks up the original cassette, writes the details and prints the artwork. It gives you \(Imagine.packageName(tape)).") {
+            step(2, "Paste in a new chat", style == .designed
+                 ? "ChatGPT reads the songs, weighs three directions and designs the J-card, spine, shell label and the cassette itself to match. It gives you \(Imagine.packageName(tape))."
+                 : "ChatGPT looks up the original cassette, writes the details and prints the artwork. It gives you \(Imagine.packageName(tape)).") {
                 EmptyView()
             }
             step(3, "Bring it back", "Import the zip here, or in ChatGPT tap the zip, then Share › Spindle.") {
