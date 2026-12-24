@@ -202,7 +202,7 @@ check("labelMaker" not in read("App/Sources/Views/Support/Lettering.swift"), "A 
 check("Use the room's type and colours" in sv, "The room appearance toggle doesn't say what it does")
 check("ControlColumn(" in read("App/Sources/Views/Deck/PhotoFace.swift") and not os.path.exists(os.path.join(ROOT, "App/Sources/Views/Deck/EdgeDrawer.swift")),
       "The player's controls aren't one column down the right side, or the slide-out drawer is back")
-check('.sheetBottom(close: "Done")' in sv, "Settings' Done isn't the round key at the bottom")
+check('.sheetBottom(close: "Done")' in sv, "Settings' Done isn't the pane's round close key")
 
 # MB, 1.29.96: a design survives a fold or unfold; the control column is the user's to
 # reorder and trim, today's order the default.
@@ -217,6 +217,29 @@ check("ShelfDropTarget(tape: tape)" in catalog and "struct ShelfArranger" in cat
 deck_src = read("App/Sources/Deck/DeckController.swift")
 check("silenceSecondaryAudioHintNotification" in deck_src and "exclusiveAudio" in deck_src,
       "Another app's recording only turns a tape down instead of pausing it")
+
+# MB, after 1.29.96 (liner notes and booklet screens): one switch shape, no status over a
+# pane, the close key in the right-hand column, no stacked or ghosted controls, a felt mat
+# rather than a see-through box, no IN PLAYER badge, Play and its neighbours a normal height.
+player_face = read("App/Sources/Views/Deck/PlayerFace.swift")
+objects = read("App/Sources/Views/Catalog/TapeObjects.swift")
+check("struct PaneSwitch" in design and "PaneSwitch(selection: $look" in player_face and 'Text("Case & booklet").tag' not in player_face,
+      "Songs / Case & booklet is still the system's segmented control")
+sheet_mod = design[design.index("private struct SheetBottom"):design.index("func sheetBottom(")]
+check(".statusBarHidden()" in sheet_mod and ".persistentSystemOverlays(.hidden)" in sheet_mod,
+      "Panes still show the clock and Wi-Fi")
+check("safeAreaInset(edge: .trailing" in sheet_mod and "SideColumn(geo.safeAreaInsets)" in sheet_mod,
+      "A pane's close key isn't in the right-hand column")
+close_src = design[design.index("struct SheetCloseButton"):design.index("private struct SheetBottom")]
+check(".shadow(" not in close_src, "The close key still carries a halo")
+check(".intoSideColumn()" not in player_face, "The songs' J-card still runs in under the camera")
+check("Color.black.opacity(0.72)" not in objects and "struct ReadingMat" in objects and "reading == nil" in objects,
+      "The J-card and booklet reader is still a see-through box over ghosted buttons")
+check("xmark.circle.fill" not in objects and "xmark.circle.fill" not in read("App/Sources/Views/Deck/PlayerObject3D.swift"),
+      "A haloed close key is still drawn")
+check("InPlayerTag" not in catalog and "loaded && !pulled ? rackW" in catalog,
+      "The tape in the deck still wears a badge instead of standing out of the row")
+check("static let keyHeight: CGFloat = 36" in catalog, "Play, Liner notes and More are still tall")
 
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")

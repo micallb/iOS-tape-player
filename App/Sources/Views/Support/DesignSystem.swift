@@ -560,9 +560,9 @@ struct SheetAction {
     let action: () -> Void
 }
 
-/// The round close key every sheet and pane has, in its lower-right corner where the hand
-/// is (MB: no small centred text buttons, underlined by Button Shapes, at the foot of a
-/// sheet; one round close key in the reach zone, the same everywhere).
+/// The round close key every sheet and pane has: the first key of a right-hand column, in
+/// the same place and the same size as the player's own column keys (MB, after 1.29.96: no
+/// round X floating at the foot of the screen; it belongs in the right-hand column).
 struct SheetCloseButton: View {
     var label = "Close"
     let action: () -> Void
@@ -570,52 +570,129 @@ struct SheetCloseButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(.primary)
-                .frame(width: ChromeMetrics.pairedHeight + 4, height: ChromeMetrics.pairedHeight + 4)
+                .frame(width: 40, height: 40)
                 .background(Circle().fill(.regularMaterial))
                 .overlay(Circle().strokeBorder(Color.primary.opacity(0.14), lineWidth: 1))
-                .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
-                .contentShape(Circle())
+                // The circle is 40 points, as in the player's column; the place to tap is 44.
+                .frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressDim())
         .accessibilityLabel(label)
     }
 }
 
-/// The foot of a sheet: its main action (if it has one) as a full-width filled button,
-/// and the round close key at the right, pinned over the content.
+/// How a sheet or pane is held: its close key at the top of a right-hand column like the
+/// player's (on the closed Duo, inside the camera's own column, just under the camera), its
+/// main action if it has one as a full-width filled button at its foot, and no clock or
+/// status drawn over it.
 private struct SheetBottom: ViewModifier {
     let closeLabel: String
     let close: () -> Void
     let primary: SheetAction?
     var closeDisabled = false
 
+    /// The column's width, as the player's (ControlColumn.width).
+    static let railWidth: CGFloat = 50
+
     func body(content: Content) -> some View {
-        content.safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(alignment: .center, spacing: ChromeSpace.m) {
+        GeometryReader { geo in
+            let held = content.safeAreaInset(edge: .bottom, spacing: 0) {
                 if let primary {
                     ActionButton(title: primary.title, symbol: primary.symbol, kind: .primary, busy: primary.busy,
                                  action: primary.action)
                         .frame(height: ChromeMetrics.pairedHeight)
                         .disabled(primary.disabled)
-                } else {
-                    Spacer(minLength: 0)
+                        .padding(.horizontal, ChromeSpace.l)
+                        .padding(.vertical, ChromeSpace.s)
                 }
-                SheetCloseButton(label: closeLabel, action: close)
-                    .disabled(closeDisabled)
             }
-            .padding(.horizontal, ChromeSpace.l)
-            .padding(.top, ChromeSpace.s)
-            .padding(.bottom, ChromeSpace.s)
+            if let column = SideColumn(geo.safeAreaInsets), column.edge == .trailing {
+                // The closed Duo: the camera's column already runs down the right. The key
+                // goes in it, below the camera, and the pane keeps all the room it had.
+                let top = geo.frame(in: .global).minY
+                held.overlay(alignment: .topTrailing) {
+                    closeKey
+                        .frame(width: column.width)
+                        .padding(.top, max(ChromeSpace.s, Self.cameraDepth - top))
+                        .offset(x: column.width)
+                }
+            } else {
+                held.safeAreaInset(edge: .trailing, spacing: 0) {
+                    VStack(spacing: 0) {
+                        closeKey
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: Self.railWidth)
+                    .padding(.top, ChromeSpace.s)
+                }
+            }
         }
+        // Panes are full screen: no clock, Wi-Fi or battery over them, as on the player.
+        // (The camera itself is the phone's own; nothing is drawn under it.)
+        .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
+    }
+
+    /// How far down the window the camera reaches in the closed Duo's column, with room.
+    static let cameraDepth: CGFloat = 96
+
+    private var closeKey: some View {
+        SheetCloseButton(label: closeLabel, action: close)
+            .disabled(closeDisabled)
     }
 }
 
 extension View {
-    /// A sheet's way out, and its main action if it has one, at its foot (see SheetBottom).
+    /// A sheet's way out at the top of its right-hand column, and its main action if it has
+    /// one at its foot (see SheetBottom).
     func sheetBottom(close label: String = "Close", disabled: Bool = false, primary: SheetAction? = nil,
                      action: @escaping () -> Void) -> some View {
         modifier(SheetBottom(closeLabel: label, close: action, primary: primary, closeDisabled: disabled))
+    }
+}
+
+// MARK: - A switch between two or three views of one thing
+
+/// Two or three views of one thing in one capsule track: every segment the same width with
+/// the same room each side of its words, and the chosen one a filled pill inside the track,
+/// so the control keeps one shape whichever side is chosen (MB: the system's segmented
+/// control in a bar lost its track and its side room when its second half was chosen).
+struct PaneSwitch<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [(Value, String)]
+    @Namespace private var pill
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                let chosen = option.0 == selection
+                Button {
+                    withAnimation(.snappy(duration: 0.22)) { selection = option.0 }
+                } label: {
+                    Text(option.1)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(chosen ? Color.black : Color.white.opacity(0.85))
+                        .padding(.horizontal, ChromeSpace.l)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background {
+                            if chosen {
+                                Capsule().fill(Color.white).matchedGeometryEffect(id: "pill", in: pill)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen ? [.isSelected, .isButton] : .isButton)
+            }
+        }
+        .padding(4)
+        .background(Capsule().fill(Color.white.opacity(0.12)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

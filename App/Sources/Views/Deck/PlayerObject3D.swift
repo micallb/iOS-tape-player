@@ -1342,11 +1342,9 @@ struct PlayerObjectViewer: View {
                             .font(.caption).foregroundStyle(.white.opacity(0.55))
                     }
                     Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark.circle.fill").font(.title)
-                            .symbolRenderingMode(.hierarchical).foregroundStyle(.white)
-                    }
-                    .accessibilityLabel("Close")
+                    // The same round key as every pane's close, at the right, without a halo.
+                    SheetCloseButton { dismiss() }
+                        .environment(\.colorScheme, .dark)
                 }
                 Spacer()
                 Text(deck.tape == nil

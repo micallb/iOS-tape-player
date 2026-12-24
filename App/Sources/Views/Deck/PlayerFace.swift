@@ -817,23 +817,26 @@ struct TapeInHandSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // On the closed Duo, on into the camera's column below the camera and clock.
-            .intoSideColumn()
+            // Kept to the left of the camera's column on the closed Duo, which now holds the
+            // close key under the camera (MB: the J-card's corner ran in under the camera).
             .background(CatalogBackground())
             // A sheet over the player: the dark felt in every room.
             .onFelt()
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker("Show", selection: $look) {
-                        Text(deck.tape?.podcast != nil ? "Episode" : "Songs").tag(Look.songs)
-                        Text("Case & booklet").tag(Look.objects)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 240)
-                }
+            // The switch in the pane itself, not in a bar, where the system would put its own
+            // glass round it and draw its halves differently.
+            .safeAreaInset(edge: .top, spacing: ChromeSpace.s) {
+                PaneSwitch(selection: $look, options: [
+                    (Look.songs, deck.tape?.podcast != nil ? "Episode" : "Songs"),
+                    (Look.objects, "Case & booklet"),
+                ])
+                .frame(maxWidth: 320)
+                .padding(.horizontal, ChromeSpace.l)
+                .padding(.top, ChromeSpace.s)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Show")
             }
             .sheetBottom(close: "Done") { dismiss() }
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
         }
         .presentationDetents([.large])
         .presentationBackground(.black)

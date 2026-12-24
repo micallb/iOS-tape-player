@@ -314,3 +314,25 @@ K locked, S selected.
   and speed; real purchases, restores and Ask to Buy; offline states.
 - No screenshots were made: there's no simulator or device here, and the plan asks for
   none that aren't real.
+
+## After 1.29.96: the liner notes and booklet screens
+
+- **Songs / Case & booklet** is Spindle's own switch (`PaneSwitch`): one capsule track,
+  equal halves with the same room each side of the words, the chosen half a filled pill.
+  It no longer sits in the navigation bar, where the system drew its second half without
+  the track or side room.
+- **No clock or Wi-Fi over a pane.** Every pane hides the status bar, as the player does.
+  The camera itself is the phone's hardware and stays; nothing is drawn under it (the songs'
+  J-card no longer runs into the camera's column on the closed Duo).
+- **Close lives in the right-hand column.** Every pane's close key is the first key of a
+  right-hand column, the same 40-point round key as the player's column, with no halo. On
+  the closed Duo it sits in the camera's own column, just under the camera. A pane's main
+  action, if it has one, stays a full-width button at its foot.
+- **The J-card and booklet reader** lies on a stitched felt mat over the table instead of a
+  see-through black box. While it is open its own row (Read the booklet / Back to the
+  J-card, Put it away) is the only row: the case's buttons and hint are not left showing
+  faintly beneath it. The hint under the case sits below the case, never across it.
+- **The tape in the deck** wears no badge. Its case stands a little out of the row in the
+  rack, as a case you took a tape from is left (MB chose this).
+- **Play, Liner notes and More** are 36 points tall round their words (44-point places to
+  tap), and Liner notes gives way before More is pushed past the panel's edge.

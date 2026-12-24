@@ -831,8 +831,10 @@ struct TapeDetails: View {
                     Image(systemName: "play.fill")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: ChromeMetrics.pairedHeight, height: ChromeMetrics.pairedHeight)
+                        .frame(width: Self.keyHeight, height: Self.keyHeight)
                         .background(Circle().fill(Self.playColour))
+                        .frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressDim())
                 // One action: Play puts the tape in the deck and plays it. Putting it in
@@ -847,6 +849,9 @@ struct TapeDetails: View {
     }
 
     static let playColour = Color(red: 0.91, green: 0.42, blue: 0.18)
+    /// Play, Liner notes and More: a normal button's height round their words (MB: at 48
+    /// points they stood tall and looked temporary). The place to tap stays 44 points.
+    static let keyHeight: CGFloat = 36
 
     /// More (…): every option for this tape, the same menu a long press on its spine
     /// opens, so the options are there to find (MB). The same height as Play and Liner notes.
@@ -855,11 +860,12 @@ struct TapeDetails: View {
             TapeMenu(tape: tape, actions: actions)
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(ink.opacity(0.85))
-                .frame(width: ChromeMetrics.pairedHeight, height: ChromeMetrics.pairedHeight)
+                .frame(width: Self.keyHeight, height: Self.keyHeight)
                 .background(Circle().fill(ink.opacity(0.1)))
-                .contentShape(Circle())
+                .frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+                .contentShape(Rectangle())
         }
         .menuStyle(.button)
         .buttonStyle(PressDim())
@@ -873,11 +879,13 @@ struct TapeDetails: View {
                 .labelStyle(.titleAndIcon)
                 .font(ChromeType.control)
                 .lineLimit(1)
-                .fixedSize()
+                .minimumScaleFactor(0.75)
                 .foregroundStyle(ink.opacity(0.85))
                 .padding(.horizontal, ChromeSpace.l)
-                .frame(height: ChromeMetrics.pairedHeight)
+                .frame(height: Self.keyHeight)
                 .background(Capsule().fill(ink.opacity(0.1)))
+                .frame(minHeight: ChromeMetrics.hit)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressDim())
         .accessibilityLabel("Liner notes")
@@ -919,17 +927,25 @@ struct TapeDetails: View {
                             .fixedSize()
                             .foregroundStyle(.white)
                             .padding(.horizontal, ChromeSpace.xl)
-                            .frame(height: ChromeMetrics.pairedHeight)
+                            .frame(height: Self.keyHeight)
                             .background(Capsule().fill(Self.playColour))
+                            .frame(minHeight: ChromeMetrics.hit)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(PressDim())
+                    .layoutPriority(1)
                     .accessibilityHint(loaded ? "" : "Puts this tape in the deck and plays it")
                 }
                 linerNotesButton(ink: ink)
                 moreButton(ink: ink)
+                    .layoutPriority(1)
             }
-            .frame(height: ChromeMetrics.pairedHeight)
-            .padding(.top, ChromeSpace.s)
+            // Inside the panel: Liner notes gives way (its words shrink a little) before More
+            // is pushed past the edge (MB: More was cut off at the right).
+            .frame(maxWidth: .infinity)
+            .frame(height: ChromeMetrics.hit)
+            .padding(.horizontal, ChromeSpace.m)
+            .padding(.top, ChromeSpace.xs)
         }
     }
 }
@@ -1022,29 +1038,6 @@ private struct ShelfEdgeDrop: DropDelegate {
 }
 
 /// "In player": the tag on the spine of the tape that's in the deck.
-struct InPlayerTag: View {
-    var height: CGFloat = 18
-    @Environment(\.roomAppearance) private var room
-
-    var body: some View {
-        HStack(spacing: height * 0.22) {
-            Image(systemName: "play.fill").font(.system(size: height * 0.42, weight: .bold))
-            Text("IN PLAYER")
-                .font(room?.windowText(height * 0.5, bold: true) ?? .system(size: height * 0.48, weight: .heavy))
-                .tracking(0.6)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, height * 0.4)
-        .frame(height: height)
-        .background(Capsule().fill(TapeDetails.playColour))
-        .overlay(Capsule().strokeBorder(.white.opacity(0.35), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-        .accessibilityLabel("In the player")
-    }
-}
-
 // MARK: - Rack
 
 /// A tower rack of tape cases seen spine-on. Tap a spine to pull the tape out; tap
@@ -1129,8 +1122,11 @@ private struct RackSlot: View {
                 // Lifted up out of the crate toward you: a touch bigger, its shadow dropping
                 // onto the cases below. It stays between the crate's boards.
                 .scaleEffect(pulled ? 1.025 : 1)
-                .shadow(color: .black.opacity(pulled ? 0.75 : 0), radius: 12, y: 9)
-                .zIndex(pulled ? 1 : 0)
+                .shadow(color: .black.opacity(pulled ? 0.75 : (loaded ? 0.5 : 0)), radius: pulled ? 12 : 5, y: pulled ? 9 : 3)
+                // The empty case of the tape in the deck stands a little out of the row, the
+                // way a case you took a tape from is left sticking out.
+                .offset(x: loaded && !pulled ? rackW * 0.045 : 0)
+                .zIndex(pulled || loaded ? 1 : 0)
                 .onTapGesture { if pulled { actions.load(tape, false) } else { pull() } }
                 .tapeDrag(tape.id) {
                     // Drag previews are drawn outside this view tree: hand them what they read.
@@ -1162,15 +1158,13 @@ struct TapeSpine: View {
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
-            // The tape in the player says so in words, in a tag at the spine's right end;
-            // the spine's own print moves over for it rather than being covered (MB: the
-            // orange dot sat on the C60 and didn't say what it meant).
-            let tagW: CGFloat = loaded ? min(max(h * 1.9, 72), geo.size.width * 0.3) : 0
+            // The tape in the player has no badge: its case stands a little out of the row
+            // where it's shelved (RackSlot), as a case you took a tape from is left (MB: the
+            // IN PLAYER pill was horrendous; MB chose the spine pulled out).
             ZStack {
-                SpineCard(tape: tape, width: geo.size.width - tagW, height: h)
+                SpineCard(tape: tape, width: geo.size.width, height: h)
                     .padding(.vertical, h * 0.14)
-                    .padding(.leading, h * 0.1)
-                    .padding(.trailing, loaded ? tagW : h * 0.1)
+                    .padding(.horizontal, h * 0.1)
                     .allowsHitTesting(false)
                 // Clear case edge: two ridges, a highlight that follows tilt, dark ends.
                 VStack(spacing: 0) {
@@ -1189,21 +1183,13 @@ struct TapeSpine: View {
                     Spacer()
                     Rectangle().fill(.black.opacity(0.4)).frame(width: 2)
                 }
-                if loaded {
-                    HStack {
-                        Spacer()
-                        InPlayerTag(height: max(16, h * 0.4))
-                            .frame(width: tagW - h * 0.16)
-                            .padding(.trailing, h * 0.12)
-                    }
-                }
             }
             .background(Color(white: 0.08))
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(.white.opacity(0.18), lineWidth: 0.8))
             // Clear of the in-deck light at the end of the spine.
             .unavailableTape(unavailable, cornerRadius: 3, mark: max(9, h * 0.26), alignment: .trailing,
-                             inset: EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: loaded ? 24 : 8))
+                             inset: EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 8))
         }
         // Exactly the case's own rectangle answers touches — nothing that spills past it.
         .contentShape(Rectangle())
@@ -1559,13 +1545,7 @@ struct TapeCaseView: View {
             }
             .clipShape(shape)
             .unavailableTape(unavailable, cornerRadius: 6, mark: max(11, w * 0.065),
-                             inset: EdgeInsets(top: loaded ? 34 : 8, leading: 8, bottom: 8, trailing: 8))
-            .overlay(alignment: .topTrailing) {
-                if loaded {
-                    // The same "In player" tag as on the spines, one marker everywhere.
-                    InPlayerTag(height: 18).padding(8)
-                }
-            }
+                             inset: EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
         }
         .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .environment(\.letteringColour, Color(hexString: tape.look?.lettering))
