@@ -141,6 +141,8 @@ struct CatalogView: View {
     @State var confirmDelete: Tape?
     /// With the controls down the side, search opens its own row on demand.
     @State var searching = false
+    /// The shelf order, being put in order by hand.
+    @State var arranging = false
     /// The opened Duo: the tape in the deck, shown in 3D on this screen while it plays
     /// (MB: "when you load and play a tape, it starts displaying the tape as 3D on the
     /// left side"). Any view picked in the control column puts the crate back.
@@ -274,6 +276,12 @@ struct CatalogView: View {
             NavigationStack { TapeEditor(draft: tape, isNew: false, restore: restoringEditor) }
         }
         .fullScreenCover(item: $liner) { tape in LinerNotesView(tape: tape) }
+        .fullScreenCover(isPresented: $arranging) {
+            ShelfArranger(shelfHolds: { shelf.holds($0) }, close: { arranging = false })
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .crateArrange)) { _ in
+            if studio { arranging = true }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .showLinerNotes)) { n in
             // An imagined original shared in from ChatGPT: show what it made. (With the
             // Imagine screen open, that screen opens them itself when it closes.)
@@ -596,6 +604,8 @@ struct CatalogView: View {
             Toggle(isOn: $sortReversed) {
                 Label("Reverse order", systemImage: "arrow.up.arrow.down")
             }
+            Divider()
+            Button { arranging = true } label: { Label("Arrange the shelf", systemImage: "line.3.horizontal") }
         } label: {
             Image(systemName: "arrow.up.arrow.down")
                 .font(.system(size: 15, weight: .bold))
@@ -924,6 +934,76 @@ struct TapeDetails: View {
     }
 }
 
+/// A spine that takes another tape dropped on it: the dropped tape moves into its place
+/// in the shelf order, and the crate shows the shelf order so you see where it went.
+private struct ShelfDropTarget: ViewModifier {
+    let tape: Tape
+    @Environment(TapeLibrary.self) private var library
+    @Environment(DeckController.self) private var deck
+    @AppStorage("tapeSort") private var sort: TapeSort = .shelf
+    @AppStorage("tapeSortReversed") private var sortReversed = false
+    @State private var over = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                // Where it will go: a lit line along the top of this spine.
+                Capsule().fill(TableAccent()).frame(height: 3).offset(y: -3).opacity(over ? 1 : 0)
+            }
+            .dropDestination(for: String.self) { items, _ in
+                guard let s = items.first, let id = UUID(uuidString: s), id != tape.id, library.tape(id) != nil else { return false }
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
+                    library.move(id, to: tape.id)
+                    sort = .shelf
+                    sortReversed = false
+                }
+                deck.fx.play(.click)
+                return true
+            } isTargeted: { over = $0 }
+    }
+}
+
+/// The shelf in a list to put in order: drag each tape by its handle (MB: shelf order was
+/// a sort with no way to set it).
+struct ShelfArranger: View {
+    let shelfHolds: (Tape) -> Bool
+    let close: () -> Void
+    @Environment(TapeLibrary.self) private var library
+    @AppStorage("tapeSort") private var sort: TapeSort = .shelf
+    @AppStorage("tapeSortReversed") private var sortReversed = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(library.tapes.filter(shelfHolds)) { tape in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tape.title)
+                            if !tape.artist.isEmpty {
+                                Text(tape.artist).font(ChromeType.secondary).foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(minHeight: ChromeMetrics.row - 8, alignment: .leading)
+                    }
+                    .onMove { from, to in
+                        var ids = library.tapes.filter(shelfHolds).map(\.id)
+                        ids.move(fromOffsets: from, toOffset: to)
+                        library.arrange(ids)
+                        sort = .shelf
+                        sortReversed = false
+                    }
+                } footer: {
+                    Text("Drag a tape by its handle to move it along the shelf. In the crate you can also carry a tape onto another tape's spine to put it there.")
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Arrange the shelf")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .sheetBottom(close: "Done", action: close)
+    }
+}
+
 /// A tape carried over the shelf: near its foot, the shelf is asked to step down so the
 /// player behind it is in reach. Nothing is dropped here.
 private struct ShelfEdgeDrop: DropDelegate {
@@ -993,6 +1073,9 @@ private struct TapeRack: View {
                                     deck.fx.play(.click)
                                 }
                                 .id(tape.id)
+                                // Drop a tape carried from the crate onto another spine and it
+                                // goes there: the shelf order, arranged by hand (MB).
+                                .modifier(ShelfDropTarget(tape: tape))
                             }
                             Button(action: actions.new) {
                                 Label("Record a tape", systemImage: "plus")

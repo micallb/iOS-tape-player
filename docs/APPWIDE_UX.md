@@ -251,6 +251,16 @@ own header.
   Settings always stays. Hiding the player keys puts them beside the machine, and hiding
   Now playing puts the bar under it, so nothing becomes unreachable.
 
+- Shelf order can be set by hand: carry a tape from the crate onto another tape's spine
+  and it goes there (a lit line shows where), or use Sort › Arrange the shelf for a list
+  with drag handles. Either switches the crate to shelf order.
+- Another app's recording (dictation, a voice memo) pauses a tape, as music apps do, and
+  it carries on afterwards. File tapes already took the audio for themselves; Apple Music
+  tapes took it as mixable, so iOS only turned them down. They now take it for
+  themselves too; if that ever stops the Apple Music player outright on a phone, Spindle
+  goes back to mixing there and keeps playing. Spindle also pauses when iOS asks mixable
+  audio to fall silent. Needs a phone test.
+
 ## Route table
 
 Surface: T tabletop, W paper workbench, S native sheet or form, H hardware (the machine

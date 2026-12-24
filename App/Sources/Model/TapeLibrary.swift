@@ -135,6 +135,24 @@ final class TapeLibrary {
         save()
     }
 
+    /// The shelf order (MB: tapes dragged into place in the crate): put one tape where
+    /// another is, moving the rest along.
+    func move(_ id: UUID, to target: UUID) {
+        guard id != target, let from = tapes.firstIndex(where: { $0.id == id }),
+              let to = tapes.firstIndex(where: { $0.id == target }) else { return }
+        tapes.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        save()
+    }
+
+    /// The shelf order of some tapes (one shelf's, say), the others keeping their places.
+    func arrange(_ ordered: [UUID]) {
+        let set = Set(ordered)
+        let slots = tapes.indices.filter { set.contains(tapes[$0].id) }
+        let byID = Dictionary(uniqueKeysWithValues: tapes.map { ($0.id, $0) })
+        for (slot, id) in zip(slots, ordered) { if let t = byID[id] { tapes[slot] = t } }
+        save()
+    }
+
     func addLoose(_ tracks: [TrackRef]) {
         let known = Set(looseTracks.compactMap(\.fileName))
         looseTracks.append(contentsOf: tracks.filter { $0.fileName.map { !known.contains($0) } ?? false })

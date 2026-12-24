@@ -7,6 +7,8 @@ extension Notification.Name {
     static let crateNewTape = Notification.Name("spindle.crateNewTape")
     /// One of the crate's views was picked (the crate comes back from the 3D tape).
     static let crateModeChosen = Notification.Name("spindle.crateModeChosen")
+    /// Arrange the shelf order by hand.
+    static let crateArrange = Notification.Name("spindle.crateArrange")
 }
 
 /// One key (or set of keys) in the control column. Its order and which show are a choice
@@ -179,6 +181,12 @@ struct ControlColumn: View {
             Divider()
             Toggle(isOn: $sortReversed) {
                 Label("Reverse order", systemImage: "arrow.up.arrow.down")
+            }
+            Divider()
+            Button {
+                NotificationCenter.default.post(name: .crateArrange, object: nil)
+            } label: {
+                Label("Arrange the shelf", systemImage: "line.3.horizontal")
             }
         } label: {
             ColumnFace(symbol: "arrow.up.arrow.down", on: sort != .shelf || sortReversed)

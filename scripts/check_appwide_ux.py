@@ -211,6 +211,13 @@ check("if !finished { keepPlace() }" in editor_shell and "reopenDesignerIfLeft()
 check("struct ControlColumnSettings" in sv and "columnOrder" in settings_model and "columnHidden" in settings_model,
       "The control column can't be reordered or trimmed in Settings")
 
+# MB, after 1.29.96: shelf order can be set by hand; another app's recording pauses a tape.
+check("ShelfDropTarget(tape: tape)" in catalog and "struct ShelfArranger" in catalog and "func move(_ id: UUID, to target: UUID)" in read("App/Sources/Model/TapeLibrary.swift"),
+      "The shelf order can't be arranged by hand")
+deck_src = read("App/Sources/Deck/DeckController.swift")
+check("silenceSecondaryAudioHintNotification" in deck_src and "exclusiveAudio" in deck_src,
+      "Another app's recording only turns a tape down instead of pausing it")
+
 # Shared controls keep a 44-point hit area.
 check("static let hit: CGFloat = 44" in design, "The shared hit area isn't 44 points")
 check("minWidth: ChromeMetrics.hit, minHeight: ChromeMetrics.hit" in design, "IconButton doesn't keep the 44-point hit area")
