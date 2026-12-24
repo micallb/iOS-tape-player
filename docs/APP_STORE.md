@@ -12,6 +12,7 @@ and its work comes into this branch by merging. Nothing about the SideStore buil
 | Code | the same | the same, compiled with `APPSTORE` set (the share extension and reading a shared playlist differ) |
 | App ID | `com.micallb.spindle` | `com.chariotventures.spindle` (set in `appstore.yml`), and `.share` for the share extension |
 | Devices | iPhone and iPad | **iPhone only** (`TARGETED_DEVICE_FAMILY` 1, set in `appstore.yml`) |
+| CarPlay | the player picture in Now Playing | the same, and Spindle's own CarPlay screens with `carplay.yml` (see [CARPLAY.md](CARPLAY.md)) |
 | Only in this build | – | `appstore.yml`, `AppStore/` (privacy manifest, export options), the `appstore.yml` workflow |
 | CI | `build.yml`: unsigned IPA, SideStore source | `appstore.yml`: compile check and unsigned IPA on every push; TestFlight upload from this branch once the keys are set |
 

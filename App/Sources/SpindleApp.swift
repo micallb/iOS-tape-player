@@ -12,7 +12,10 @@ struct SpindleApp: App {
         let settings = AppSettings()
         _library = State(initialValue: library)
         _settings = State(initialValue: settings)
-        _deck = State(initialValue: DeckController(library: library, settings: settings))
+        let deck = DeckController(library: library, settings: settings)
+        _deck = State(initialValue: deck)
+        SpindleCore.library = library
+        SpindleCore.deck = deck
     }
 
     var body: some Scene {

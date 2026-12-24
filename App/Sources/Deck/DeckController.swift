@@ -59,6 +59,21 @@ final class DeckController {
     @ObservationIgnored private var link: CADisplayLink?
     @ObservationIgnored private var proxy: DisplayLinkProxy?
     @ObservationIgnored private var bgTimer: Timer?
+    /// The sound is going to a car's screen (any car with CarPlay, whether or not Spindle
+    /// itself is on it): its Now Playing shows the player in place of the cover.
+    @ObservationIgnored private var inCar = false
+    /// Spindle's own CarPlay screen is up. The app then counts as on screen even with the
+    /// phone locked, when the display's clock stops, so the deck keeps one of its own.
+    @ObservationIgnored var carConnected = false {
+        didSet {
+            guard carConnected != oldValue else { return }
+            bgTimer?.invalidate()
+            bgTimer = nil
+            runBackgroundClock()
+            settleInBackground()
+            updateNowPlaying()
+        }
+    }
     /// Paused by a call or another app taking the audio, to carry on when it's over.
     @ObservationIgnored private var pausedBySystem = false
     @ObservationIgnored private var lastTick: CFTimeInterval = 0
@@ -443,6 +458,22 @@ final class DeckController {
             if autoplay {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.pressPlay() }
             }
+        }
+    }
+
+    /// A tape picked to play, in the crate or in the car: from the very start of side A, at
+    /// once, unless Settings say to pick up where it stopped (MB: no rewinding or winding
+    /// to sit through).
+    func playPicked(_ t: Tape) {
+        if settings.resumeTapes {
+            if tape?.id == t.id { pressPlay() } else { insert(t, autoplay: true) }
+        } else if tape?.id == t.id {
+            playFromStart()
+        } else {
+            var fresh = library.tape(t.id) ?? t
+            fresh.wound = 0; fresh.faceUp = .a; fresh.reversed = false
+            library.update(fresh)
+            insert(fresh, autoplay: true)
         }
     }
 
@@ -1108,8 +1139,18 @@ final class DeckController {
         UIApplication.shared.isIdleTimerDisabled = (settings.keepAwake || settings.pocketMode) && isRunning
     }
 
+    private static var routeIsCar: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+    }
+
     private func observeSystem() {
         let nc = NotificationCenter.default
+        inCar = Self.routeIsCar
+        observers.append(nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.inCar != Self.routeIsCar else { return }
+            self.inCar.toggle()
+            self.updateNowPlaying()
+        })
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let self, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
@@ -1171,8 +1212,10 @@ final class DeckController {
             self.settleInBackground()
         })
         observers.append(nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.bgTimer?.invalidate()
-            self?.bgTimer = nil
+            if self?.carConnected != true {
+                self?.bgTimer?.invalidate()
+                self?.bgTimer = nil
+            }
             self?.wake()
         })
     }
@@ -1205,12 +1248,15 @@ final class DeckController {
     /// there): only while a tape is actually playing or winding, never while stopped
     /// or paused.
     private func runBackgroundClock() {
-        guard UIApplication.shared.applicationState == .background, bgTimer == nil,
+        guard carConnected || UIApplication.shared.applicationState == .background, bgTimer == nil,
               isRunning || transport == .fastForward || transport == .rewind else { return }
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             guard let self else { return }
-            self.tick(CACurrentMediaTime())
+            // In the car with the phone's screen on too, its display is already the clock.
+            if !self.carConnected || CACurrentMediaTime() - self.lastTick > 0.2 { self.tick(CACurrentMediaTime()) }
             if !self.isRunning, self.transport != .fastForward, self.transport != .rewind {
+                self.bgTimer?.invalidate()
+                self.bgTimer = nil
                 self.settleInBackground()
             }
         }
@@ -1280,6 +1326,17 @@ final class DeckController {
         MPMediaItemArtwork(boundsSize: art.size) { @Sendable _ in art }
     }
 
+    /// The cover; in the car, the chosen player with the tape in it.
+    private func nowPlayingPicture(_ tape: Tape) -> UIImage? {
+        if inCar || carConnected, Thread.isMainThread {
+            let player = settings.player, side = faceUp, library = self.library
+            if let img = MainActor.assumeIsolated({ PlayerPicture.image(player: player, tape: tape, side: side, library: library) }) {
+                return img
+            }
+        }
+        return library.artwork(for: tape)
+    }
+
     private func updateNowPlaying() {
         if radio.isOn { return }
         guard let tape, tape.source == .files else {
@@ -1301,7 +1358,7 @@ final class DeckController {
         }
         info[MPMediaItemPropertyAlbumTitle] = "\(tape.title) · Side \(playingSide.letter)"
         info[MPNowPlayingInfoPropertyPlaybackRate] = isRunning ? 1.0 : 0.0
-        if let art = library.artwork(for: tape) {
+        if let art = nowPlayingPicture(tape) {
             info[MPMediaItemPropertyArtwork] = Self.artwork(art)
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

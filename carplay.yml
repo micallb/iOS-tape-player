@@ -1,0 +1,23 @@
+# The App Store build with Spindle on the car's screen. Use it in place of appstore.yml
+# once Apple has granted the CarPlay audio entitlement (docs/CARPLAY.md): until then a
+# build with this entitlement can't be signed.
+#
+#   xcodegen generate --spec carplay.yml
+include:
+  - appstore.yml
+
+targets:
+  Spindle:
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: AppStore/CarPlay.entitlements
+    info:
+      properties:
+        UIApplicationSceneManifest:
+          # The phone's window and the car's screen at the same time.
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate

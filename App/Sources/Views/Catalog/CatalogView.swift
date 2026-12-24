@@ -389,21 +389,10 @@ struct CatalogView: View {
     private var actions: TapeActions {
         TapeActions(
             load: { t, play in
-                if play && !settings.resumeTapes {
-                    // From the very start of side A, at once, unless Settings say to pick
-                    // up where it stopped (MB: no rewinding or winding to sit through).
-                    if deck.tape?.id == t.id {
-                        deck.playFromStart()
-                    } else {
-                        var fresh = library.tape(t.id) ?? t
-                        fresh.wound = 0; fresh.faceUp = .a; fresh.reversed = false
-                        library.update(fresh)
-                        deck.insert(fresh, autoplay: true)
-                    }
-                } else if deck.tape?.id == t.id {
-                    if play { deck.pressPlay() }
-                } else {
-                    deck.insert(t, autoplay: play)
+                if play {
+                    deck.playPicked(t)
+                } else if deck.tape?.id != t.id {
+                    deck.insert(t)
                 }
                 onPicked()
             },
