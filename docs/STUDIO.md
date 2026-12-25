@@ -31,7 +31,7 @@ the App Store right now, and nothing is locked that was free.
 ## What it covers
 
 Each Studio entry in the catalogues names one `StudioItem`; free entries name none. The raw
-values below are stable IDs used in the phone-test checklist.
+values below are stable IDs used in the code.
 
 | ID | What |
 |---|---|
@@ -72,7 +72,8 @@ values below are stable IDs used in the phone-test checklist.
   there. Cancelling leaves everything as it was.
 * The entitlement comes through `StudioEntitlementProvider`. Real builds use
   `StoreKitStudioProvider`. The phone-test build swaps in `PhoneTestStudioProvider`
-  through the same door, so its switch exercises exactly the gates the purchase does.
+  through the same door: always unlocked, as there is no App Store to buy from. Test
+  buying, restoring and refunds with TestFlight.
 
 ### What happens after a refund or revoke
 
@@ -86,9 +87,17 @@ Nothing stored is deleted or changed.
 * The listening journal keeps its history, on the device only. It goes on counting, and
   viewing it needs Studio again.
 
-## Build isolation of the phone-test switch
+## Studio for yourself, free
 
-* The switch lives only in `StudioPhoneTest.swift`, entirely inside
+Once Spindle and Studio are approved: App Store Connect › Spindle › In-App Purchases ›
+Spindle Studio › offer codes, a **free** offer, then redeem one code in the App Store on
+your iPhone (iOS 16.3 or later). It's a real purchase at no charge on your Apple Account,
+so Restore Purchases brings it back on a new phone. Spindle needs no code for it: it
+already watches `Transaction.updates` and reads `currentEntitlements`.
+
+## Build isolation of the test unlock
+
+* The unlock lives only in `StudioPhoneTest.swift`, entirely inside
   `#if SPINDLE_STUDIO_PHONE_TEST`.
 * That flag is defined only in the `StudioPhoneTest` configuration of `project.yml`.
   `appstore.yml` adds `APPSTORE` to that configuration, and the pre-build script fails the
@@ -98,9 +107,8 @@ Nothing stored is deleted or changed.
 * Two workflows build `StudioPhoneTest`: `Studio phone-test IPA` (an artifact, on request)
   and, **until Spindle is on the App Store**, the sideloaded release, `Build IPA`
   (build.yml). Without an App Store there is no way to buy Studio, so the sideloaded app
-  carries the switch, and Settings › Developer › Studio Testing › Studio unlocked is how
-  Studio is turned on there. It starts on Free.
-* The App Store build can't carry the switch in any case: it builds from `appstore.yml`
+  has Studio unlocked from the start, with no switch or developer screen.
+* The App Store build can't carry the unlock in any case: it builds from `appstore.yml`
   with `APPSTORE`, and both the pre-build script and the check fail if the flag is there.
 
 ### Before the first App Store release

@@ -6,20 +6,30 @@ import StoreKit
 /// every feature is the same whether you tip or not.
 ///
 /// The products are set up in App Store Connect (Monetization › In-App Purchases), as
-/// Consumable, with exactly these product IDs. Until they exist, or where the App Store
-/// isn't available (a sideloaded copy), the tip jar simply doesn't show.
+/// Consumable, with exactly these product IDs. Until they exist, the sideloaded build
+/// shows them as placeholders; the App Store build shows only tips that can be left.
 @MainActor
 @Observable
 final class TipJar {
     static let shared = TipJar()
 
-    /// Product IDs, cheapest first, and what each one is in the jar.
-    static let tips: [(id: String, name: String, symbol: String)] = [
-        ("com.chariotventures.spindle.tip.blank", "A blank tape", "recordingtape"),
-        ("com.chariotventures.spindle.tip.c90", "A C90", "recordingtape.circle"),
-        ("com.chariotventures.spindle.tip.box", "A box of blanks", "shippingbox"),
-        ("com.chariotventures.spindle.tip.deck", "The next deck", "hifispeaker"),
+    /// Product IDs, cheapest first, and what each one is in the jar. `planned` is the
+    /// price meant for it, shown only on a placeholder: a real tip shows the App Store's own.
+    static let tips: [(id: String, name: String, symbol: String, planned: String)] = [
+        ("com.chariotventures.spindle.tip.blank", "A blank tape", "recordingtape", "$0.99"),
+        ("com.chariotventures.spindle.tip.c90", "A C90", "recordingtape.circle", "$2.99"),
+        ("com.chariotventures.spindle.tip.box", "A box of blanks", "shippingbox", "$9.99"),
+        ("com.chariotventures.spindle.tip.deck", "The next deck", "hifispeaker", "$24.99"),
     ]
+
+    /// Tips that can't be bought yet must never show in the App Store build.
+    static var showsPlaceholders: Bool {
+        #if APPSTORE
+        false
+        #else
+        true
+        #endif
+    }
 
     private(set) var products: [Product] = []
     private(set) var buying: String?

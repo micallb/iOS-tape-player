@@ -1,8 +1,8 @@
 import StoreKit
 import SwiftUI
 
-/// Settings › Keep the reels turning: the tip jar. Hidden until the App Store has the
-/// tips to offer.
+/// Settings › Keep the reels turning: the tip jar. Until the App Store has the tips
+/// to offer, the sideloaded build shows what they will be.
 struct TipJarSection: View {
     @State private var jar = TipJar.shared
     @State private var message: String?
@@ -15,13 +15,7 @@ struct TipJarSection: View {
                         Button {
                             Task { @MainActor in message = await jar.tip(p) }
                         } label: {
-                            HStack(spacing: ChromeSpace.m) {
-                                Image(systemName: jar.symbol(of: p))
-                                    .frame(width: 28)
-                                    .foregroundStyle(.chromeAccent())
-                                    .accessibilityHidden(true)
-                                Text(jar.name(of: p)).foregroundStyle(.primary)
-                                Spacer()
+                            row(symbol: jar.symbol(of: p), name: jar.name(of: p)) {
                                 if jar.buying == p.id {
                                     ProgressView()
                                 } else {
@@ -31,8 +25,6 @@ struct TipJarSection: View {
                                         .foregroundStyle(.secondary)
                                 }
                             }
-                            .frame(minHeight: ChromeMetrics.row)
-                            .contentShape(Rectangle())
                         }
                         .disabled(jar.buying != nil)
                         .accessibilityLabel("\(jar.name(of: p)), \(p.displayPrice)")
@@ -42,12 +34,45 @@ struct TipJarSection: View {
                 } footer: {
                     Text(footer)
                 }
+            } else if TipJar.showsPlaceholders {
+                Section {
+                    ForEach(TipJar.tips, id: \.id) { t in
+                        Button {
+                            message = "Tips open when Spindle is on the App Store. Thank you for the thought!"
+                        } label: {
+                            row(symbol: t.symbol, name: t.name) {
+                                Text(t.planned)
+                                    .font(ChromeType.numeric.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .accessibilityLabel("\(t.name), \(t.planned), not open yet")
+                    }
+                } header: {
+                    Text("Keep the reels turning")
+                } footer: {
+                    Text(footer + " Tips open when Spindle is on the App Store.")
+                }
             }
         }
         .task { await jar.load() }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}
         }
+    }
+
+    private func row(symbol: String, name: String, @ViewBuilder trailing: () -> some View) -> some View {
+        HStack(spacing: ChromeSpace.m) {
+            Image(systemName: symbol)
+                .frame(width: 28)
+                .foregroundStyle(.chromeAccent())
+                .accessibilityHidden(true)
+            Text(name).foregroundStyle(.primary)
+            Spacer()
+            trailing()
+        }
+        .frame(minHeight: ChromeMetrics.row)
+        .contentShape(Rectangle())
     }
 
     private var footer: String {

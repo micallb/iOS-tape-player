@@ -12,7 +12,7 @@ for older builds, scripts/zip_backup_to_aar.py rewrites it as an Apple Archive.
 No defaults.plist: restoring it leaves the listener's settings as they are.
 
 Usage: python3 scripts/make_demo_backup.py OUT.spindlebackup
-       python3 scripts/make_demo_backup.py --no-music App/Resources/DemoTapes.zip   (the copy built into the app)
+       (--no-music leaves the songs out)
 Needs Pillow for the cover art.
 """
 import datetime
@@ -276,8 +276,6 @@ def main(out, with_music=True):
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json", json.dumps(manifest))
         z.writestr("library.json", json.dumps({"tapes": tapes, "looseTracks": loose}, ensure_ascii=False))
-        # The app's own copy leaves the songs out: they are already in the app
-        # (App/Resources/Demo) and Settings › Developer › Load demo tapes adds them.
         for name, path in (music.items() if with_music else []):
             z.write(path, "Music/" + name, compress_type=zipfile.ZIP_STORED)
         for name, blob in artwork.items():

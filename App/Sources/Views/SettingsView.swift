@@ -55,21 +55,6 @@ struct SettingsView: View {
                         }
                     }
                 }
-
-                #if SPINDLE_STUDIO_PHONE_TEST
-                Section {
-                    NavigationLink {
-                        StudioTestingView().pushedPage()
-                    } label: {
-                        Label("Studio Testing", systemImage: "testtube.2")
-                    }
-                    DemoTapesRow()
-                } header: {
-                    Text("Developer · test build")
-                } footer: {
-                    Text("Only in the Studio phone-test build: switch Studio access without a purchase, or swap your tapes for the demo tapes (19 mixtapes, no copyrighted songs).")
-                }
-                #endif
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -340,6 +325,10 @@ struct SettingsView: View {
         Form {
             Section {
                 LabeledContent("Version", value: version)
+                    #if SPINDLE_STUDIO_PHONE_TEST
+                    // Hold it to send what the car's buttons and calls did (ControlsLog).
+                    .contextMenu { ShareLink("Send the car log", item: ControlsLog.text.isEmpty ? "Nothing in the log yet" : ControlsLog.text) }
+                    #endif
                 // App Review asks for the privacy policy inside the app too.
                 Link("Privacy policy", destination: URL(string: "https://chariot.ventures/spindle/privacy")!)
             } footer: {

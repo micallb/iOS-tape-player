@@ -101,7 +101,7 @@ jobs:
           if strings -a "$BIN/PlugIns/SpindleShare.appex/SpindleShare" | grep -F "openURL:options:completionHandler:"; then
             echo "::error::The share extension opens the app by a way App Review rejects"; exit 1
           fi
-          if strings -a "$BIN/Spindle" | grep -F "Studio Testing" || [ -e "$BIN/DemoTapes.zip" ]; then
+          if strings -a "$BIN/Spindle" | grep -F "Unlocked in this test build" || [ -e "$BIN/DemoTapes.zip" ]; then
             echo "::error::Phone-test code or demo tapes made it into the App Store build"; exit 1
           fi
           test -f "$BIN/PrivacyInfo.xcprivacy"

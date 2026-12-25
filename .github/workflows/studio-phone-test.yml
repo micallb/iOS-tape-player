@@ -5,7 +5,7 @@ name: Studio phone-test IPA
 # SPINDLE_STUDIO_PHONE_TEST). It is never a release or App Store candidate: no GitHub
 # Release, no SideStore source, no signing, no upload. Started by hand only (Actions ›
 # Studio phone-test IPA › Run workflow), because Mac minutes are metered on this private
-# repository. See docs/STUDIO_TESTING.md.
+# repository. See docs/STUDIO.md.
 
 on:
   workflow_dispatch:
@@ -71,7 +71,7 @@ jobs:
           echo "$ARCHS" | grep -q arm64 || { echo "no arm64"; exit 1; }
           python3 -c "import sys,re; v=tuple(map(int,re.findall(r'\d+','$SDK')[:2])); sys.exit(0 if v>=(27,1) else 'SDK too old for iPhone Duo inner screen')"
           # The test switch must be in this build (its label string is only in that file).
-          strings "$APP/Spindle" | grep -q "Studio phone-test build" || { echo "test switch missing"; exit 1; }
+          strings "$APP/Spindle" | grep -q "Unlocked in this test build" || { echo "test switch missing"; exit 1; }
           for f in face_s85.webp face_d82.webp face_t94.webp japanese_electronics_portrait.webp record_shop_landscape.webp crate_pale_ash.jpg; do
             [ -f "$APP/Skin/$f" ] || { echo "missing $f"; exit 1; }
           done

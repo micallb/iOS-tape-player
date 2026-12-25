@@ -5,7 +5,7 @@ options:
     iOS: "17.0"
   createIntermediateGroups: true
 # StudioPhoneTest: the Studio phone-test build only (a Release build with the test-only
-# Studio switch compiled in, SPINDLE_STUDIO_PHONE_TEST). See docs/STUDIO_TESTING.md.
+# Studio unlock compiled in, SPINDLE_STUDIO_PHONE_TEST). See docs/STUDIO.md.
 # Debug and Release never define that flag; the pre-build check below enforces it.
 configs:
   Debug: debug
@@ -42,10 +42,6 @@ targets:
       configs:
         StudioPhoneTest:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) SPINDLE_STUDIO_PHONE_TEST
-        # The demo tapes for Settings › Developer › Load demo tapes, which only the
-        # phone-test build has: keep the file out of Release (and so the App Store).
-        Release:
-          EXCLUDED_SOURCE_FILE_NAMES: DemoTapes.zip
     preBuildScripts:
       - name: Studio test switch only in StudioPhoneTest
         basedOnDependencyAnalysis: false

@@ -7,9 +7,9 @@ name: Build IPA
 #   https://github.com/<owner>/<repo>/releases/latest/download/source.json
 
 # Until Spindle is on the App Store, this sideloaded build is the real one, so it is built
-# in the StudioPhoneTest configuration: Settings › Developer › Studio Testing can unlock
-# Spindle Studio without a purchase (there is no App Store to buy it from). The App Store
-# build (appstore.yml + its workflow) can never contain that switch. When Spindle is on the
+# in the StudioPhoneTest configuration: Spindle Studio is unlocked in it
+# without a purchase (there is no App Store to buy it from). The App Store
+# build (appstore.yml + its workflow) can never contain that unlock. When Spindle is on the
 # App Store and Studio can be bought, change -configuration below back to Release and the
 # two "StudioPhoneTest-iphoneos" paths back to "Release-iphoneos" (docs/STUDIO.md).
 
@@ -83,7 +83,7 @@ jobs:
           echo "Built with $SDK"
           python3 -c "import sys,re; v=tuple(map(int,re.findall(r'\d+','$SDK')[:2])); sys.exit(0 if v>=(27,1) else 'SDK too old for iPhone Duo inner screen')"
           # Until the App Store: the Studio switch must be in the sideloaded app.
-          strings build/Build/Products/StudioPhoneTest-iphoneos/Spindle.app/Spindle | grep -q "Studio phone-test build" \
+          strings build/Build/Products/StudioPhoneTest-iphoneos/Spindle.app/Spindle | grep -q "Unlocked in this test build" \
             || { echo "Studio test switch missing"; exit 1; }
 
       - name: Package IPA

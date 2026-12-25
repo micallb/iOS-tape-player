@@ -50,8 +50,7 @@ for route in ["PlayerPicker(onPick:", "RoomPicker()", "SoundEffectsSettings()", 
               "BackupSection()", "TipJarSection()", "StudioSettingsView()", "AppIconPicker()",
               "CrateMaterialPicker()", "StudioLightingView()"]:
     check(route in settings_view, f"Settings lost its way to {route}")
-check("#if SPINDLE_STUDIO_PHONE_TEST" in settings_view and "StudioTestingView()" in settings_view,
-      "The developer section must stay compiled into the phone-test build only")
+check("Developer" not in settings_view, "Settings has no developer section (retired on MB's word)")
 for effect in ["settings.hiss", "settings.volume", "settings.tapeEQ", "settings.mechanicalSounds", "settings.mutedSounds",
                "settings.soundsFollowPlayer", "settings.haptics", "settings.pocketMode", "settings.playerID"]:
     check(f".onChange(of: {effect})" in settings_view, f"Settings no longer applies {effect} live")

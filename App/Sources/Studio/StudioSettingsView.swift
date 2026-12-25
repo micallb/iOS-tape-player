@@ -20,7 +20,7 @@ struct StudioSettingsSection: View {
             }
         } footer: {
             if let label = studio.testBuildLabel {
-                Text("\(label): Studio access is set in Developer › Studio Testing below.")
+                Text(label)
             }
         }
     }
@@ -45,7 +45,7 @@ struct StudioSettingsView: View {
             Section {
                 switch studio.access {
                 case .unlocked:
-                    Label("Studio is unlocked on this Apple Account.", systemImage: "checkmark.seal.fill")
+                    Label(studio.testBuildLabel ?? "Studio is unlocked on this Apple Account.", systemImage: "checkmark.seal.fill")
                 case .pending:
                     Label("Your purchase is waiting for approval.", systemImage: "hourglass")
                 case .unknown:

@@ -35,8 +35,8 @@ enum StudioRestoreOutcome: Equatable {
 }
 
 /// Where Studio access comes from. The App Store in every real build; the phone-test
-/// build swaps in its own (StudioPhoneTest.swift) through the same door, so the test
-/// switch exercises exactly the gates the real purchase does.
+/// build, which has no App Store to buy from, swaps in one that is always unlocked
+/// (StudioPhoneTest.swift).
 @MainActor
 protocol StudioEntitlementProvider: AnyObject {
     /// Shown in Settings for a test provider; nil for the real one.
@@ -107,7 +107,7 @@ final class Studio {
     @MainActor
     private static func makeProvider() -> StudioEntitlementProvider {
         #if SPINDLE_STUDIO_PHONE_TEST
-        return PhoneTestStudioProvider(real: StoreKitStudioProvider())
+        return PhoneTestStudioProvider()
         #else
         return StoreKitStudioProvider()
         #endif
@@ -159,19 +159,6 @@ final class Studio {
         await refresh()
         return outcome
     }
-
-    #if SPINDLE_STUDIO_PHONE_TEST
-    /// The phone-test switch changed the state: take it as the provider reports it.
-    @MainActor
-    func testSwitchChanged() async {
-        guard let provider else { return }
-        product = .loading
-        access = await provider.currentAccess()
-        product = await provider.loadProduct()
-    }
-
-    @MainActor var currentProvider: StudioEntitlementProvider? { provider }
-    #endif
 }
 
 // MARK: - The App Store

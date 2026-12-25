@@ -40,10 +40,10 @@ build with ALL the unreleased work in it, which I (MB) can install and test on m
 
 4. Studio works in this release. There is no App Store account yet, so this sideloaded
    build is the real one. On PR 7's branch, build.yml already builds the StudioPhoneTest
-   configuration, so the release has Settings › Developer › Studio Testing; Studio
-   unlocked there turns Studio on (it starts on Free). Keep that through the merges: the
+   configuration, so the release has Studio unlocked from the start.
+   Keep that through the merges: the
    combined build.yml must still say -configuration StudioPhoneTest and use
-   StudioPhoneTest-iphoneos paths, and keep its check that the switch is in the app.
+   StudioPhoneTest-iphoneos paths, and keep its check that the unlock is in the app.
    Don't run the separate studio-phone-test.yml workflow; it isn't
    needed. The App Store build (appstore.yml) still can't contain the switch.
    docs/STUDIO.md, "Before the first App Store release", says what to change back later.
@@ -58,6 +58,6 @@ build with ALL the unreleased work in it, which I (MB) can install and test on m
    - install steps: back up first in Settings › Your tapes › Back up to Files…, then update
      in SideStore from the source, or add the IPA in SideStore/LiveContainer from Files.
      It has the same bundle ID, com.micallb.spindle, so it replaces the installed app.
-     Then Settings › Developer › Studio Testing › Studio unlocked, and docs/STUDIO_TESTING.md
+     Studio is unlocked there from the start; see docs/STUDIO.md
      for what to try.
 ```

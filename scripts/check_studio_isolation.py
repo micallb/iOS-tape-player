@@ -18,7 +18,7 @@ import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 FLAG = "SPINDLE_STUDIO_PHONE_TEST"
-TEST_SYMBOLS = ["PhoneTestStudioProvider", "StudioTestingView", "StudioTestMode", "studioTest."]
+TEST_SYMBOLS = ["PhoneTestStudioProvider", "ControlsLog"]
 problems = []
 
 
