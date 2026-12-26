@@ -43,7 +43,7 @@ Spindle turns your music into cassettes you can pick up, look at and play.
 Make a tape from Apple Music, your own audio files or a podcast episode. Name it, choose its shell, label and cover, and put it on your shelf. Then load it into the deck, close the door and press play. The reels turn as you listen, and a tape can pick up where you left it.
 
 YOUR TAPES
-• Record albums, playlists and your own mixes across side A and side B
+• Put albums, playlists and your own mixes across side A and side B
 • Shells, labels and lettering to choose from, and a J-card with your track list
 • Browse from above, or flick through solid cases in a 3D crate
 • Import MP3, M4A, WAV, AIFF and FLAC files
@@ -55,7 +55,7 @@ YOUR PLAYERS
 • Internet radio, from stations you add yourself
 
 DESIGNED FOR IPHONE DUO
-Closed, it's a pocket player. Open, it's a studio deck with your shelf beside it. And it's at home on any iPhone.
+Closed, it's a pocket player. Open, it's a studio deck with your shelf beside it.
 
 SPINDLE STUDIO
 An optional one-time purchase, with no subscription:
@@ -66,11 +66,11 @@ An optional one-time purchase, with no subscription:
 • A listening journal
 
 PRIVATE BY DESIGN
-No account, no ads, no analytics and no tracking. Your collection stays on your iPhone.
+No Spindle account, no ads, no analytics and no tracking. Your collection is kept on your iPhone, not on our servers.
 
-Songs from the Apple Music catalog need an Apple Music subscription. Tape hiss, wow and flutter work on audio files you import. Exports leave out covers that came with your music.
+Songs from the Apple Music catalog need an Apple Music subscription. Tape hiss, wow and flutter work on audio files you import. Exports leave out covers from Apple Music, your music library and podcasts.
 
-Apple Music and Apple Podcasts are trademarks of Apple Inc. Spindle isn't affiliated with or endorsed by Apple, or by any maker of cassette equipment.
+iPhone, Apple Music and Apple Podcasts are trademarks of Apple Inc. Spindle isn't affiliated with or endorsed by Apple, or by any maker of cassette equipment.
 ```
 
 **Keywords** (100, no spaces after commas)
