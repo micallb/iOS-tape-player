@@ -166,3 +166,46 @@ jobs:
             [ -f "$f" ] && { echo "===== $f"; grep -nE "error:|fatal" "$f" | head -100; tail -n 60 "$f"; }
           done
           true
+
+      # Last, as it swaps the project for one with the check in it. Spindle is designed for
+      # iPhone Duo, but it's offered on every iPhone, so look at it on two ordinary ones.
+      - name: Spindle on ordinary iPhones (simulator)
+        id: phones
+        timeout-minutes: 20
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodegen generate --spec iphone-check.yml
+          # The largest and the smallest ordinary iPhone on the newest iOS here.
+          xcrun simctl list devices available -j | python3 -c "
+          import json, re, sys
+          d = json.load(sys.stdin)['devices']
+          def version(k): return [int(x) for x in re.search(r'iOS-([\d-]+)', k).group(1).split('-')]
+          for k in sorted((k for k in d if re.search(r'SimRuntime\.iOS-\d', k)), key=version, reverse=True):
+              phones = [x for x in d[k] if x['name'].startswith('iPhone') and 'Duo' not in x['name']]
+              if phones:
+                  big = [x for x in phones if 'Pro Max' in x['name']] or phones
+                  small = [x for x in phones if re.search(r'\de$|SE', x['name'])] or [x for x in phones if x not in big] or phones
+                  for x in {y['udid']: y for y in (big[0], small[0])}.values(): print(x['udid'], x['name'])
+                  break
+          " | tee phones.txt
+          [ -s phones.txt ] || { echo "::warning::No ordinary iPhone simulator here"; exit 1; }
+          mkdir -p shots
+          DEST=(); while read -r ID NAME; do DEST+=(-destination "id=$ID"); done < phones.txt
+          TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild -project Spindle.xcodeproj -scheme IPhoneCheck \
+            "${DEST[@]}" -derivedDataPath build-phones CODE_SIGNING_ALLOWED=NO test 2>&1 | tee phones.log \
+            | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          ls -la shots
+          grep -q "TEST SUCCEEDED" phones.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Spindle-on-ordinary-iPhones
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Report the ordinary iPhone check
+        if: steps.phones.outcome == 'failure'
+        run: echo "::warning title=Ordinary iPhones::The check on ordinary iPhones found something; see its step."
