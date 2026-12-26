@@ -31,6 +31,8 @@ final class SoundFX {
     ]
 
     var volume: Float = 0.8
+    /// The voicing of the tape in the deck (Studio): deeper and louder, lighter, or quiet.
+    var character: SoundCharacter = .standard
     /// Sounds switched off in Settings (by file name).
     var muted: Set<String> = [] {
         didSet {
@@ -46,7 +48,18 @@ final class SoundFX {
     private var hissLoop: AVAudioPlayer?
     private var fadeTimers: [ObjectIdentifier: Timer] = [:]
 
-    init() {
+    init() { load() }
+
+    /// Every sound made again (after iOS resets its audio, the old players are dead).
+    func reload() {
+        for t in fadeTimers.values { t.invalidate() }
+        fadeTimers = [:]
+        pools = [:]
+        next = [:]
+        load()
+    }
+
+    private func load() {
         for e in Effect.allCases {
             guard let url = Bundle.main.url(forResource: e.rawValue, withExtension: "wav") else { continue }
             pools[e] = (0..<3).compactMap { _ in
@@ -84,15 +97,39 @@ final class SoundFX {
         return p
     }
 
+    /// Key clunks and clicks are for someone looking at the deck. In the background (a
+    /// headphone or Lock Screen press, AirPods taken out, the end of a side) they would
+    /// come out of nowhere, so they only sound while Spindle is on screen.
+    private var onScreen: Bool { UIApplication.shared.applicationState == .active }
+
     func play(_ e: Effect, gain: Float = 1) {
-        guard volume > 0, !muted.contains(e.rawValue), let pool = pools[e], !pool.isEmpty else { return }
+        guard onScreen, volume > 0, !muted.contains(e.rawValue), let pool = pools[e], !pool.isEmpty else { return }
         let i = (next[e] ?? 0) % pool.count
         next[e] = i + 1
         let p = pool[i]
         p.currentTime = 0
-        p.rate = Float.random(in: 0.96...1.04)
-        p.volume = volume * gain * Float.random(in: 0.9...1.0)
+        p.rate = Float.random(in: 0.96...1.04) * character.rate
+        p.volume = min(1, volume * gain * character.gain * Float.random(in: 0.9...1.0))
         p.play()
+    }
+
+    /// Hear a voicing once, a key going down and up, without changing the deck's own (the
+    /// tape editor, as a sound is chosen). Music playing goes on underneath.
+    func preview(character c: SoundCharacter) {
+        func once(_ e: Effect) {
+            let keep = character
+            character = c
+            play(e)
+            character = keep
+        }
+        once(.keyDown)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak self] in
+            guard let self else { return }
+            let keep = self.character
+            self.character = c
+            self.play(.keyUp)
+            self.character = keep
+        }
     }
 
     /// Play one sound by its file name, to hear it in Settings (even when it's off).
@@ -111,7 +148,7 @@ final class SoundFX {
     }
 
     func startWind(speed: Float = 1) {
-        guard let wind, !muted.contains("wind_loop") else { return }
+        guard onScreen, let wind, !muted.contains("wind_loop") else { return }
         wind.rate = 0.9 + 0.2 * speed
         fade(wind, to: volume * 0.55, duration: 0.25)
     }
@@ -131,6 +168,18 @@ final class SoundFX {
     func stopMotor() {
         guard let motor else { return }
         fade(motor, to: 0, duration: 0.2)
+    }
+
+    /// Every sound stopped at once, no fades (fades need the run loop, which stops when
+    /// the app is suspended): before the audio session is handed back to other apps.
+    func silence() {
+        for t in fadeTimers.values { t.invalidate() }
+        fadeTimers = [:]
+        for p in [wind, motor, hissLoop].compactMap({ $0 }) {
+            p.volume = 0
+            if p.isPlaying { p.pause() }
+        }
+        for pool in pools.values { for p in pool where p.isPlaying { p.stop() } }
     }
 
     private func fade(_ p: AVAudioPlayer, to target: Float, duration: TimeInterval) {

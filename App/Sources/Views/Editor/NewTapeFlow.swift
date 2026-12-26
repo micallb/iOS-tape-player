@@ -7,58 +7,73 @@ struct NewTapeFlow: View {
     @Environment(\.dismiss) var dismiss
     @Environment(TapeLibrary.self) var library
     @Environment(DeckController.self) var deck
+    @Environment(AppSettings.self) var settings
     @State var importing = false
     @State var busy = false
     @State var draft: Tape?
+    @State private var path = NavigationPath()
+    @State private var pasteNote: String?
 
-    enum Route: Hashable { case imported, library, appleMusic, mixtape, podcast }
+    enum Route: Hashable {
+        case imported, library, appleMusic, mixtape, podcast
+        /// An Apple Music link pasted in, and a mixtape started from it.
+        case shared(AppleMusicLink)
+        case mixWith(MixStart)
+    }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
+            // Three places a tape can come from (MB: everything else is a variation of one of
+            // these, and belongs in the flow after it).
             List {
                 Section {
-                    Button { importing = true } label: {
-                        row("doc.badge.plus", "Import audio files", "MP3, M4A, WAV, AIFF, FLAC from Files, iCloud Drive, a USB drive…")
-                    }
-                    NavigationLink(value: Route.mixtape) {
-                        row("square.and.pencil", "Make a mixtape", "Pick songs from Apple Music, your library and your playlists")
-                    }
-                    NavigationLink(value: Route.imported) {
-                        row("music.note.list", "Mixtape from imported songs", "\(library.looseTracks.count) songs already in Spindle")
-                    }
-                    .disabled(library.looseTracks.isEmpty)
-                    NavigationLink(value: Route.library) {
-                        row("music.note.house", "From your music library", "Albums and playlists synced or downloaded to this phone")
-                    }
                     NavigationLink(value: Route.appleMusic) {
-                        row("magnifyingglass", "Search Apple Music", "Any album in the catalogue, streamed with your subscription")
+                        row("music.note", "Apple Music", "Albums, playlists, or your own mix of songs")
+                    }
+                    if library.looseTracks.isEmpty {
+                        Button { importing = true } label: { row("folder", "Files", Self.fileTypes) }
+                            .buttonStyle(PressDim())
+                    } else {
+                        NavigationLink(value: Route.imported) { row("folder", "Files", Self.fileTypes) }
                     }
                     NavigationLink(value: Route.podcast) {
-                        row("dot.radiowaves.up.forward", "Record a podcast", "Episodes from Apple Podcasts, each onto a tape of its own")
+                        row("dot.radiowaves.up.forward", "Apple Podcasts", "Episodes, a tape each")
                     }
-                } footer: {
-                    Text("Tip: in the Files app you can also drop songs into On My iPhone › Spindle, or use Share › Spindle. They show up under imported songs.")
                 }
             }
             .navigationTitle("Record a tape")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        Imagine.reopenDraft = nil
-                        dismiss()
-                    }
-                }
+            .sheetBottom(close: "Cancel") {
+                Imagine.reopenDraft = nil
+                dismiss()
             }
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .imported: LooseTrackPicker { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                case .imported:
+                    LooseTrackPicker(onImport: { importing = true }) { src in
+                        draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment)
+                    }
                 case .library:
-                    MusicLibraryPicker(onPick: { src in draft = NewTapeFlow.makeTape(src, library: library) },
+                    MusicLibraryPicker(onPick: { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment) },
                                        onPickMany: recordAll)
-                case .appleMusic: AppleMusicSearch { src in draft = NewTapeFlow.makeTape(src, library: library) }
-                case .mixtape: MixtapeBuilder { src in draft = NewTapeFlow.makeTape(src, library: library) }
+                case .appleMusic:
+                    AppleMusicSearch(openLink: { url in Task { @MainActor in await openLink(url) } }, linkNote: pasteNote) { src in
+                        draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment)
+                    }
+                case .mixtape: MixtapeBuilder { src in draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment) }
                 case .podcast: PodcastBrowser()
+                case .shared(let link):
+                    AppleMusicShareView(link: link, record: { src in
+                        draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment)
+                    }, recordMany: recordAll, mix: { start in
+                        path.append(Route.mixWith(start))
+                    })
+                    .navigationTitle("From Apple Music")
+                    .navigationBarTitleDisplayMode(.inline)
+                case .mixWith(let start):
+                    MixtapeBuilder(start: start.tracks, title: start.title) { src in
+                        draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment)
+                    }
                 }
             }
             .navigationDestination(item: $draft) { t in
@@ -68,47 +83,53 @@ struct NewTapeFlow: View {
                 // Back from ChatGPT and the screens were reset: reopen the tape being recorded.
                 if draft == nil, let id = Imagine.reopenDraft, let t = library.tape(id) { draft = t }
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: AudioImporter.audioTypes, allowsMultipleSelection: true) { result in
-                guard case .success(let urls) = result, !urls.isEmpty else { return }
-                busy = true
-                Task {
-                    let src = await AudioImporter.importFiles(urls, into: library)
-                    busy = false
-                    if !src.tracks.isEmpty { draft = NewTapeFlow.makeTape(src, library: library) }
-                }
+        }
+        // On the flow, not on its first page, so it opens from the pages after it too.
+        .fileImporter(isPresented: $importing, allowedContentTypes: AudioImporter.audioTypes, allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result, !urls.isEmpty else { return }
+            busy = true
+            Task {
+                let src = await AudioImporter.importFiles(urls, into: library)
+                busy = false
+                if !src.tracks.isEmpty { draft = NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment) }
             }
-            .overlay {
-                if busy {
-                    ProgressView("Copying songs…")
-                        .padding(24)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                }
+        }
+        .overlay {
+            if busy {
+                ProgressView("Copying songs…")
+                    .padding(24)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
             }
         }
     }
 
-    /// Several albums or playlists at once: each becomes its own tape on the shelf, and
-    /// the album ones look up their original cassette in the background, one by one.
+    private static let fileTypes = "MP3, M4A, WAV, AIFF or FLAC"
+
+    /// A pasted link: what it is, with ways to make a tape of it.
+    @MainActor
+    private func openLink(_ url: URL) async {
+        let resolved = await AppleMusicLink.resolve(url)
+        if let link = AppleMusicLink(resolved) {
+            pasteNote = nil
+            path.append(Route.shared(link))
+        } else {
+            pasteNote = "That isn't an Apple Music link to an album, song, playlist or artist."
+        }
+    }
+
+    /// Several albums or playlists at once: each becomes its own tape on the shelf.
     private func recordAll(_ sources: [TapeDraftSource]) {
         for src in sources where !src.tracks.isEmpty {
-            library.add(NewTapeFlow.makeTape(src, library: library))
+            library.add(NewTapeFlow.makeTape(src, library: library, look: settings.activeEnvironment))
         }
-        Originals.backfill(library: library, deck: deck) { _ in }
         dismiss()
     }
 
     private func row(_ icon: String, _ title: String, _ subtitle: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon).font(.title2).frame(width: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
+        FlowRow(symbol: icon, title: title, subtitle: subtitle)
     }
 
-    static func makeTape(_ src: TapeDraftSource, library: TapeLibrary) -> Tape {
+    static func makeTape(_ src: TapeDraftSource, library: TapeLibrary, look: SpindleEnvironment) -> Tape {
         let split = Tape.balancedSplit(src.tracks)
         let a = Array(src.tracks.prefix(split)), b = Array(src.tracks.dropFirst(split))
         let longest = max(a.reduce(0) { $0 + $1.duration }, b.reduce(0) { $0 + $1.duration })
@@ -121,9 +142,15 @@ struct NewTapeFlow: View {
             t.label = .original
             t.ink = .typewriter
         } else {
-            t.shell = [.smoke, .clear, .black, .white, .red, .cobalt].randomElement() ?? .smoke
-            t.label = [.classic, .stripes, .kraft].randomElement() ?? .classic
-            t.ink = InkStyle.allCases.randomElement() ?? .typewriter
+            // A mixtape: dressed to suit the room it was made in (every shell, label and
+            // lettering is still there to choose in the editor).
+            t.shell = look.newMixtapeShell
+            t.label = look.newMixtapeLabel
+            t.ink = look.newMixtapeInk
+            // Or the look chosen for new tapes (Studio), when there is one.
+            if let preset = AppearancePresets.shared.defaultPreset, Studio.shared.allows(.tapeDetails) {
+                preset.apply(to: &t)
+            }
         }
         t.tapeType = .metal
         if let art = src.artwork { t.artworkFile = library.saveArtwork(art) }
@@ -131,13 +158,25 @@ struct NewTapeFlow: View {
     }
 }
 
+/// Files: import more, or pick from the songs already in Spindle.
 struct LooseTrackPicker: View {
+    let onImport: () -> Void
     let onPick: (TapeDraftSource) -> Void
     @Environment(TapeLibrary.self) var library
     @State var chosen: [UUID] = []
 
+    /// How long the chosen songs run, in order.
+    private var chosenLength: Double {
+        chosen.compactMap { id in library.looseTracks.first { $0.id == id }?.duration }.reduce(0, +)
+    }
+
     var body: some View {
         List {
+            Section {
+                Button(action: onImport) {
+                    FlowRow(symbol: "folder", title: "Choose files", subtitle: "They go straight onto a new tape")
+                }
+            }
             Section {
                 ForEach(library.looseTracks) { t in
                     Button {
@@ -156,29 +195,36 @@ struct LooseTrackPicker: View {
                                 Text(t.artist).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text(t.duration.mmss).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(t.duration.mmss).font(.caption.monospacedDigit()).fixedSize().foregroundStyle(.secondary)
                         }
+                        .contentShape(Rectangle())
                     }
                 }
                 .onDelete { idx in
                     let ids = idx.filter { library.looseTracks.indices.contains($0) }.map { library.looseTracks[$0].id }
                     for id in ids { library.removeLoose(id) }
                 }
+            } header: {
+                Text("Already in Spindle")
             } footer: {
-                Text("Tap songs in the order you want them on the tape.")
+                Text(chosen.isEmpty ? "Tap songs in the order you want them on the tape."
+                                    : "\(chosen.count) song\(chosen.count == 1 ? "" : "s") chosen · \(chosenLength.mmss)")
             }
         }
-        .navigationTitle("Pick songs")
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Next") {
-                    let tracks = chosen.compactMap { id in library.looseTracks.first { $0.id == id } }
-                    let artists = Set(tracks.map(\.artist))
-                    onPick(TapeDraftSource(title: "Mixtape", artist: artists.count == 1 ? (artists.first ?? "") : "Various",
-                                           tracks: tracks.map { var t = $0; t.id = UUID(); return t }, source: .files, artwork: nil))
-                }
-                .disabled(chosen.isEmpty)
+        .buttonStyle(PressDim())
+        .navigationTitle("Files")
+        // Next, full width at the foot, in reach (no small text button).
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ActionButton(title: "Next", symbol: "arrow.right", kind: .primary) {
+                let tracks = chosen.compactMap { id in library.looseTracks.first { $0.id == id } }
+                let artists = Set(tracks.map(\.artist))
+                onPick(TapeDraftSource(title: "Mixtape", artist: artists.count == 1 ? (artists.first ?? "") : "Various",
+                                       tracks: tracks.map { var t = $0; t.id = UUID(); return t }, source: .files, artwork: nil))
             }
+            .frame(height: ChromeMetrics.pairedHeight)
+            .disabled(chosen.isEmpty)
+            .padding(.horizontal, ChromeSpace.l)
+            .padding(.vertical, ChromeSpace.s)
         }
     }
 }
@@ -242,7 +288,7 @@ struct MusicLibraryPicker: View {
                             Spacer()
                             Text("\(chosen.count) selected").font(.caption).foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(RowAction())
                     }
                     ForEach(shown) { c in
                         Button {
@@ -252,8 +298,9 @@ struct MusicLibraryPicker: View {
                                 onPick(MusicLibrary.draft(from: c))
                             }
                         } label: {
-                            row(c)
+                            row(c).contentShape(Rectangle())
                         }
+                        .buttonStyle(PressDim())
                     }
                 }
                 .searchable(text: $query, prompt: mode == 0 ? "Albums or artists" : "Playlists")
@@ -277,14 +324,16 @@ struct MusicLibraryPicker: View {
             }
         }
         .navigationTitle("Music library")
-        .toolbar {
+        // Select (or stop selecting), a real button at the foot, in reach.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             if state == .ready {
-                ToolbarItem(placement: .primaryAction) {
-                    Button(selecting ? "Cancel" : "Select") {
-                        selecting.toggle()
-                        if !selecting { chosen = [] }
-                    }
+                ActionButton(title: selecting ? "Stop selecting" : "Select several", symbol: selecting ? "xmark" : "checkmark.circle") {
+                    selecting.toggle()
+                    if !selecting { chosen = [] }
                 }
+                .frame(height: ChromeMetrics.pairedHeight)
+                .padding(.horizontal, ChromeSpace.l)
+                .padding(.vertical, ChromeSpace.s)
             }
         }
         .onChange(of: mode) { _, _ in chosen = [] }
@@ -356,8 +405,10 @@ struct MusicLibraryPicker: View {
 }
 
 /// Search the whole Apple Music catalogue; pick an album (or a song, for its album) and it
-/// goes straight onto a tape.
+/// goes straight onto a tape. Before a search: a mixtape, your own library, or a link.
 struct AppleMusicSearch: View {
+    let openLink: (URL) -> Void
+    let linkNote: String?
     let onPick: (TapeDraftSource) -> Void
     @Environment(AppSettings.self) private var settings
     @AppStorage("appleMusicScope") private var scope: AppleMusicCatalog.Scope = .top
@@ -368,6 +419,11 @@ struct AppleMusicSearch: View {
     @State private var opening: Int?
     @State private var problem: String?
     @State private var canStream: Bool?
+    /// Try again after an offline search.
+    @State private var attempt = 0
+
+    /// Nothing typed yet.
+    private var starting: Bool { query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && results.isEmpty }
 
     var body: some View {
         List {
@@ -379,7 +435,27 @@ struct AppleMusicSearch: View {
                 }
             }
             if let problem {
-                Section { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+                Section { StatusRow(state: .problem(problem)) }
+            }
+            if starting {
+                Section {
+                    NavigationLink(value: NewTapeFlow.Route.mixtape) {
+                        FlowRow(symbol: "square.and.pencil", title: "Make a mixtape", subtitle: "Your own songs, in your own order")
+                    }
+                    NavigationLink(value: NewTapeFlow.Route.library) {
+                        FlowRow(symbol: "books.vertical", title: "Your albums and playlists", subtitle: "From your music library")
+                    }
+                    HStack {
+                        FlowRow(symbol: "link", title: "Paste a link", subtitle: linkNote ?? "Copied from the Music app")
+                        PasteButton(payloadType: URL.self) { urls in
+                            if let url = urls.first { openLink(url) }
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonBorderShape(.capsule)
+                    }
+                } footer: {
+                    Text("Or search above: any album in Apple Music becomes a tape.")
+                }
             }
             if !results.artists.isEmpty {
                 Section {
@@ -401,6 +477,7 @@ struct AppleMusicSearch: View {
                         Button { open(a.id) } label: {
                             CatalogRow(art: a.artworkURL, title: d.title, subtitle: d.subtitle, rating: a.rating, busy: opening == a.id)
                         }
+                        .buttonStyle(PressDim())
                         .disabled(opening != nil)
                     }
                 } header: {
@@ -414,6 +491,7 @@ struct AppleMusicSearch: View {
                             CatalogRow(art: s.artworkURL, title: s.title, subtitle: "Song · \(s.artist) · \(CatalogRow.plain(s.album))",
                                        rating: s.rating, busy: opening == s.albumID)
                         }
+                        .buttonStyle(PressDim())
                         .disabled(opening != nil)
                     }
                 } header: {
@@ -422,24 +500,26 @@ struct AppleMusicSearch: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            ScopeBar(scope: $scope)
+            if !starting { ScopeBar(scope: $scope) }
         }
         .overlay {
-            if results.isEmpty {
+            if results.isEmpty, !starting {
                 if searching {
-                    ProgressView()
+                    StatusRow(state: .working("Searching Apple Music…")).padding(ChromeSpace.xl)
+                } else if !searched.isEmpty, !Availability.shared.online {
+                    // Not "no results": the search couldn't reach Apple Music at all.
+                    StatusRow(state: .problem("You're offline", remedy: "Searching Apple Music needs a connection."),
+                              retry: { attempt += 1 })
+                        .padding(ChromeSpace.xl)
                 } else if !searched.isEmpty {
                     ContentUnavailableView.search(text: searched)
-                } else {
-                    ContentUnavailableView("Search Apple Music", systemImage: "magnifyingglass",
-                                           description: Text("Any album in the catalogue becomes a tape."))
                 }
             }
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
         .autocorrectionDisabled()
         .navigationTitle("Apple Music")
-        .task(id: "\(query)|\(scope.rawValue)|\(settings.versions.rawValue)") {
+        .task(id: "\(query)|\(scope.rawValue)|\(settings.versions.rawValue)|\(attempt)") {
             let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !q.isEmpty else {
                 results = AppleMusicCatalog.Results(); searched = ""; searching = false
@@ -513,9 +593,10 @@ private struct ScopeBar: View {
                             .padding(.horizontal, 14).padding(.vertical, 7)
                             .foregroundStyle(on ? Color(.systemBackground) : Color.primary)
                             .background(Capsule().fill(on ? Color.primary : Color.secondary.opacity(0.16)))
-                            .contentShape(Capsule())
+                            // The chip keeps its size; the place to tap reaches 44 points.
+                            .contentShape(Rectangle().inset(by: -5))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressDim())
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }

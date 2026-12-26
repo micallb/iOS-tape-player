@@ -6,3 +6,4 @@ App/Info.plist
 __pycache__/
 skin-src/
 Widgets/Info.plist
+ShareExtension/Info.plist

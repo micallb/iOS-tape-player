@@ -142,3 +142,46 @@ private struct ClearOfOcclusions: ViewModifier {
             }
     }
 }
+
+extension View {
+    /// On the Duo's closed screen, carries a full-screen view (the songs on their J-card,
+    /// the case and its booklet) on into the column the system keeps down one side for
+    /// the camera and status, below them: the top of that column, where the camera and
+    /// the clock are, is cut out of the view, so nothing is drawn under them. Anywhere
+    /// without such a column nothing changes.
+    func intoSideColumn() -> some View { modifier(IntoSideColumn()) }
+}
+
+private struct IntoSideColumn: ViewModifier {
+    /// How far down the window the camera and the status the system draws round it reach
+    /// in the closed Duo's column, with a little room below them.
+    static let statusDepth: CGFloat = 164
+
+    func body(content: Content) -> some View {
+        GeometryReader { geo in
+            if let c = SideColumn(geo.safeAreaInsets) {
+                let top = geo.frame(in: .global).minY
+                // The part of the column, in this view, still taken by the camera and status.
+                let hole = max(0, Self.statusDepth - top)
+                let trailing = c.edge == .trailing
+                content
+                    .frame(width: geo.size.width + c.width, height: geo.size.height)
+                    .mask {
+                        Canvas { ctx, size in
+                            var p = Path(CGRect(origin: .zero, size: size))
+                            if hole > 0 {
+                                p.addRoundedRect(in: CGRect(x: trailing ? size.width - c.width : 0, y: -20,
+                                                            width: c.width, height: hole + 20),
+                                                 cornerSize: CGSize(width: 14, height: 14))
+                            }
+                            ctx.fill(p, with: .color(.black), style: FillStyle(eoFill: true))
+                        }
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height,
+                           alignment: trailing ? .leading : .trailing)
+            } else {
+                content
+            }
+        }
+    }
+}

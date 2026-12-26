@@ -5,118 +5,68 @@ struct SettingsView: View {
     @Environment(AppSettings.self) var settings
     @Environment(DeckController.self) var deck
     @Environment(MotionLight.self) var light
+    @State private var search = ""
+    @State private var showingRooms = false
+    @State private var showingPlayers = false
 
+    // Settings as a control center: the room and the player as pictures at the top, then
+    // six pages by intention, each one tap away. Every preference that was here is on
+    // one of them, under the same stored key; the live effects (sound, light, the deck)
+    // stay here on the root, which lives as long as Settings is open.
     var body: some View {
-        @Bindable var s = settings
         NavigationStack {
             Form {
                 Section {
-                    Picker("Layout", selection: $s.layoutMode) {
-                        ForEach(LayoutMode.allCases) { Text($0.name).tag($0) }
-                    }
-                    Toggle("Fold to play", isOn: $s.foldToPlay)
-                    Toggle("Unfold to pause", isOn: $s.unfoldToPause)
-                } header: {
-                    Text("iPhone Duo")
-                } footer: {
-                    Text("Open, Spindle is a studio deck with your shelf beside it and everything playable right there. Closed, the cover screen becomes a pocket player. \"Fold to play\" starts the tape when you shut the phone, if you like that ritual — it's never required.")
-                }
-
-                Section {
-                    NavigationLink {
-                        PlayerPicker()
-                    } label: {
-                        HStack(spacing: 12) {
-                            PlayerSwatch(model: settings.player).frame(width: 54, height: 40)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(settings.player.name)
-                                Text("\(String(settings.player.year)) · \(settings.player.family.single)")
-                                    .font(.caption).foregroundStyle(.secondary)
+                    // Two buttons, not two links: a Form row holding two links opens one of
+                    // them for either tap, which sent a tap on the room through the player
+                    // first (MB, 1.29.91). Each button opens its own page.
+                    HStack(spacing: ChromeSpace.m) {
+                        Button {
+                            showingRooms = true
+                        } label: {
+                            SettingsTile(kind: "Your room", value: settings.activeEnvironment.name) {
+                                if let img = RoomThumb.image(settings.activeEnvironment) {
+                                    Image(uiImage: img).resizable().scaledToFill()
+                                } else {
+                                    settings.activeEnvironment.surface.base
+                                }
+                            }
+                        }
+                        Button {
+                            showingPlayers = true
+                        } label: {
+                            SettingsTile(kind: "Your player", value: "\(settings.player.name) · \(String(settings.player.year))") {
+                                ZStack {
+                                    Color.black.opacity(0.25)
+                                    PlayerSwatch(model: settings.player).padding(ChromeSpace.s)
+                                }
                             }
                         }
                     }
-                } header: {
-                    Text("Player")
+                    .buttonStyle(PressDim())
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 }
 
                 Section {
-                    Picker("Tape crate", selection: $s.crateStyle) {
-                        ForEach(CrateStyle.allCases) { Text($0.name).tag($0) }
+                    ForEach(shownRoutes) { route in
+                        NavigationLink { page(route).pushedPage() } label: {
+                            SettingsNavRow(symbol: route.symbol, title: route.title, summary: summary(route))
+                        }
                     }
-                    Picker("Player", selection: $s.playerStyle) {
-                        ForEach(PlayerStyle.allCases) { Text($0.name).tag($0) }
-                    }
-                } header: {
-                    Text("Look")
-                } footer: {
-                    Text("Top-down looks into the crate from above, spines up, mostly flat. 3D gives solid cases to flick through and a solid machine to turn round, zoom into and press. Players without a photographed face are always 2D.")
-                }
-
-                Section {
-                    Picker("Versions", selection: $s.versions) {
-                        ForEach(VersionPreference.allCases) { Text($0.name).tag($0) }
-                    }
-                } header: {
-                    Text("Recording from Apple Music")
-                } footer: {
-                    Text("When an album or song comes in both an explicit and a clean edition, search shows the one you prefer. \"Show both\" lists each, marked E or CLEAN, so you can choose every time.")
-                }
-
-                Section {
-                    AppIconPicker()
-                } header: {
-                    Text("App icon")
-                }
-
-                Section("Deck") {
-                    Picker("Auto reverse", selection: $s.autoReverse) {
-                        ForEach(AutoReverseMode.allCases) { Text($0.name).tag($0) }
-                    }
-                    labeled("Tape volume", value: $s.volume)
-                    labeled("Mechanical sounds", value: $s.mechanicalSounds)
-                    NavigationLink {
-                        SoundEffectsSettings()
-                    } label: {
-                        LabeledContent("Sound effects", value: settings.mutedSounds.isEmpty ? "All on" : "\(SoundFX.catalogue.count - settings.mutedSounds.count) of \(SoundFX.catalogue.count) on")
-                    }
-                    Toggle("Haptics", isOn: $s.haptics)
-                    Toggle("Light follows tilt", isOn: $s.motionLighting)
-                    Toggle("Keep screen on while playing", isOn: $s.keepAwake)
-                }
-
-                Section {
-                    Toggle("Pocket mode", isOn: $s.pocketMode)
-                } header: {
-                    Text("Lock Screen")
-                } footer: {
-                    Text("The song playing and its play, pause and skip controls are on the Lock Screen and in the Dynamic Island, as for any music app. Pocket mode keeps the phone from locking while a tape plays: after 20 seconds it fades to black, and a tap brings the player right back. It uses more battery.")
-                }
-
-                Section {
-                    labeled("Tape hiss & motor hum", value: $s.hiss)
-                    labeled("Wow & flutter", value: $s.wowFlutter)
-                    Toggle("Tape EQ (formulation colour)", isOn: $s.tapeEQ)
-                } header: {
-                    Text("Tape character")
-                } footer: {
-                    Text("Applied to imported audio files. Songs from the music library are played by iOS itself, so they sound clean.")
-                }
-
-                BackupSection()
-
-                TipJarSection()
-
-                Section("About") {
-                    LabeledContent("Version", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))")
-                    NavigationLink("Acknowledgements") { AcknowledgementsView() }
                 }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
+            .navigationDestination(isPresented: $showingRooms) { RoomPicker().pushedPage() }
+            .navigationDestination(isPresented: $showingPlayers) { PlayerPicker(onPick: { dismiss() }).pushedPage() }
+            // Optional: find a page by what it holds, old names included.
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search settings")
         }
+        // The round close key in the lower-right corner, in reach, on every page of
+        // Settings (MB: no small centred Done at the foot).
+        .sheetBottom(close: "Done") { dismiss() }
+        .tint(ChromeAccent())
         .onChange(of: settings.motionLighting) { _, on in if on { light.start() } else { light.stop() } }
         .onDisappear {
             settings.save()
@@ -127,16 +77,267 @@ struct SettingsView: View {
         .onChange(of: settings.tapeEQ) { _, _ in deck.applySettings() }
         .onChange(of: settings.mechanicalSounds) { _, _ in deck.applySettings() }
         .onChange(of: settings.mutedSounds) { _, _ in deck.applySettings() }
+        .onChange(of: settings.soundsFollowPlayer) { _, _ in deck.applySettings() }
         .onChange(of: settings.haptics) { _, _ in deck.applySettings() }
         .onChange(of: settings.pocketMode) { _, _ in deck.applySettings() }
         .onChange(of: settings.playerID) { _, _ in deck.applySettings() }
     }
 
-    private func labeled(_ title: String, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-            Slider(value: value, in: 0...1)
+    /// The pages, or those matching the search by name, an old name or what's on them.
+    private var shownRoutes: [SettingsRoute] {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return SettingsRoute.allCases }
+        return SettingsRoute.allCases.filter { r in
+            ([r.title, summary(r)] + r.formerNames + r.searchTerms).contains { $0.lowercased().contains(q) }
         }
+    }
+
+    /// Each page, by its route.
+    @ViewBuilder private func page(_ route: SettingsRoute) -> some View {
+        switch route {
+        case .listeningSpace: listeningSpace
+        case .display: display
+        case .playback: playback
+        case .music: music
+        case .studio: StudioSettingsView()
+        case .about: about
+        }
+    }
+
+    /// The current value of each page in a few words, under its name.
+    private func summary(_ route: SettingsRoute) -> String {
+        switch route {
+        case .listeningSpace: "\(settings.crateStyle.name) crate · \(settings.playerStyle.name) player"
+        case .display: "Now playing \(settings.nowPlayingRibbon.name.lowercased()) · \(settings.layoutMode == .auto ? "follows the fold" : settings.layoutMode.name.lowercased())"
+        case .playback: "Volume \(Int((settings.volume * 100).rounded()))% · auto reverse \(settings.autoReverse == .off ? "off" : "on")"
+        case .music: "Apple Music, versions, backups"
+        case .studio: studioStatus
+        case .about: "Version \(version)"
+        }
+    }
+
+    private var version: String {
+        "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))"
+    }
+
+    private var studioStatus: String {
+        switch Studio.shared.access {
+        case .unknown: "Checking…"
+        case .free: "Not unlocked"
+        case .unlocked: "Unlocked"
+        case .pending: "Pending"
+        }
+    }
+
+    // MARK: Pages
+
+    /// The room, the player and how they're shown; the crate's finish and the light; the icon.
+    private var listeningSpace: some View {
+        @Bindable var s = settings
+        return Form {
+            Section {
+                NavigationLink { RoomPicker().pushedPage() } label: {
+                    LabeledContent("Room", value: settings.activeEnvironment.name)
+                }
+                NavigationLink { PlayerPicker(onPick: { dismiss() }).pushedPage() } label: {
+                    LabeledContent("Player", value: settings.player.name)
+                }
+                if settings.environment.appearance != nil {
+                    // Says exactly what it changes, and what it's doing now (MB's review:
+                    // "a very confusing setting toggle").
+                    Toggle(isOn: $s.matchRoomAppearance) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Use the room's type and colours")
+                            Text(settings.matchRoomAppearance
+                                 ? "On: menus, Settings and the tape editor use \(settings.environment.name)'s paper, type and colours."
+                                 : "Off: menus, Settings and the tape editor keep Spindle's usual look.")
+                                .font(ChromeType.secondary)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } footer: {
+                Text("The room is the table, light and crate wood around the player, and how a new mixtape is dressed. Tapes you've made keep their look. The room's type and colours never change the crate material, the Studio lighting or any tape.")
+            }
+            Section {
+                Picker("Tape crate", selection: $s.crateStyle) {
+                    ForEach(CrateStyle.allCases) { Text($0.name).tag($0) }
+                }
+                Picker("Player", selection: $s.playerStyle) {
+                    ForEach(PlayerStyle.allCases) { Text($0.name).tag($0) }
+                }
+            } header: {
+                Text("Shown as")
+            } footer: {
+                Text("Top-down looks into the crate from above. 3D gives solid cases to flick through and a solid machine to turn, zoom into and press.")
+            }
+            Section("Crate and light") {
+                NavigationLink { CrateMaterialPicker().pushedPage() } label: {
+                    LabeledContent("Crate material", value: StudioLook.shared.crate.name)
+                }
+                NavigationLink { StudioLightingView().pushedPage() } label: {
+                    Text("Studio lighting")
+                }
+            }
+            Section("App icon") {
+                AppIconPicker()
+            }
+        }
+        .navigationTitle("Your listening space")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// How the screens are laid out and what the now playing bar does.
+    private var display: some View {
+        @Bindable var s = settings
+        return Form {
+            Section {
+                Picker("Size", selection: $s.nowPlayingRibbon) {
+                    ForEach(RibbonSize.allCases) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Toggle("Drag the bar to scrub", isOn: $s.scrubNowPlaying)
+            } header: {
+                Text("Now playing")
+            } footer: {
+                Text("The bar comes out from its button in the control column and goes away with the same button. Expanded shows the album art and the song's waveform to drag through.")
+            }
+            Section {
+                NavigationLink {
+                    ControlColumnSettings().pushedPage()
+                } label: {
+                    LabeledContent("Control column", value: settings.columnHidden.isEmpty ? "All keys" : "\(settings.columnHidden.count) hidden")
+                }
+                Toggle("Player keys beside the 3D player", isOn: $s.columnIn3D)
+            } header: {
+                Text("Controls")
+            } footer: {
+                Text("The round keys down the right edge, the same for every player. In 2D the player's own keys are always among them; in 3D you press the machine itself, unless you switch them on here too.")
+            }
+            Section {
+                Toggle("Show the playing tape in 3D", isOn: $s.playingTapeIn3D)
+                Toggle("Just Listen fills the screen", isOn: $s.justListenFillsScreen)
+            } header: {
+                Text("Opened Duo")
+            } footer: {
+                Text("Put a tape in and play it, and the left screen shows it in 3D, to turn over and open; the crate is a tap away in the control column. Just Listen can give the player the whole unfolded screen.")
+            }
+            Section {
+                Toggle("Show hints again", isOn: $s.showHints)
+                    .onChange(of: settings.showHints) { _, on in if on { Hints.reset() } }
+            } header: {
+                Text("Hints")
+            } footer: {
+                Text("Each hint shows once, the first time it can help, and then stays out of the way. Switch this on to see them all again.")
+            }
+            Section {
+                Picker("Layout", selection: $s.layoutMode) {
+                    ForEach(LayoutMode.allCases) { Text($0.name).tag($0) }
+                }
+                Toggle("Fold to play", isOn: $s.foldToPlay)
+                Toggle("Unfold to pause", isOn: $s.unfoldToPause)
+            } header: {
+                Text("iPhone Duo")
+            } footer: {
+                Text("Open, Spindle is a studio deck with your shelf beside it. Closed, the cover screen is a pocket player. Fold to play starts the tape when you shut the phone; it's never required.")
+            }
+            Section {
+                Toggle("Light follows tilt", isOn: $s.motionLighting)
+            }
+        }
+        .navigationTitle("Display & controls")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The deck's sound, its own noises and character, and the screen while it plays.
+    private var playback: some View {
+        @Bindable var s = settings
+        return Form {
+            Section {
+                PercentSlider(title: "Tape volume", value: $s.volume)
+                Picker("Auto reverse", selection: $s.autoReverse) {
+                    ForEach(AutoReverseMode.allCases) { Text($0.name).tag($0) }
+                }
+                Toggle("Pick up where the tape stopped", isOn: $s.resumeTapes)
+            } header: {
+                Text("Deck")
+            } footer: {
+                Text("A tape you play from the crate starts at the beginning of side A. Switch this on to carry on from where it was last played instead. Picking a song always plays that song.")
+            }
+            Section("Mechanical sounds") {
+                // Letting go of the slider plays a key at the new level, so you hear what
+                // "mechanical sounds" are and how loud they'll be.
+                PercentSlider(title: "Level", value: $s.mechanicalSounds) {
+                    deck.applySettings()
+                    deck.fx.preview(character: deck.soundCharacter(for: deck.tape))
+                }
+                NavigationLink {
+                    SoundEffectsSettings().pushedPage()
+                } label: {
+                    LabeledContent("Sound effects", value: settings.mutedSounds.isEmpty ? "All on" : "\(SoundFX.catalogue.count - settings.mutedSounds.count) of \(SoundFX.catalogue.count) on")
+                }
+                Toggle("Key sounds suit the player", isOn: $s.soundsFollowPlayer)
+                Toggle("Haptics", isOn: $s.haptics)
+            }
+            Section {
+                PercentSlider(title: "Tape hiss & motor hum", value: $s.hiss)
+                PercentSlider(title: "Wow & flutter", value: $s.wowFlutter)
+            } header: {
+                Text("Tape character")
+            } footer: {
+                Text("Applied to imported audio files. Songs from the music library are played by iOS itself, so they sound clean.")
+            }
+            Section {
+                Toggle("Keep screen on while playing", isOn: $s.keepAwake)
+                Toggle("Pocket mode", isOn: $s.pocketMode)
+            } header: {
+                Text("Screen and Lock Screen")
+            } footer: {
+                Text("The song and its controls are always on the Lock Screen and in the Dynamic Island. Pocket mode keeps the phone from locking while a tape plays: after 20 seconds it fades to black, and a tap brings the player back. It uses more battery.")
+            }
+        }
+        .navigationTitle("Playback & sound")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Apple Music, which edition to record, and backups of everything.
+    private var music: some View {
+        @Bindable var s = settings
+        return Form {
+            MusicAccessSection()
+            Section {
+                Picker("Versions", selection: $s.versions) {
+                    ForEach(VersionPreference.allCases) { Text($0.name).tag($0) }
+                }
+            } header: {
+                Text("Tapes from Apple Music")
+            } footer: {
+                Text("When an album or song comes both explicit and clean, search shows the one you prefer. \"Show both\" lists each, marked E or CLEAN.")
+            }
+            BackupSection()
+        }
+        .navigationTitle("Music & library")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The version, the privacy policy, and the tip jar.
+    private var about: some View {
+        Form {
+            Section {
+                LabeledContent("Version", value: version)
+                    #if SPINDLE_STUDIO_PHONE_TEST
+                    // Hold it to send what the car's buttons and calls did (ControlsLog).
+                    .contextMenu { ShareLink("Send the car log", item: ControlsLog.text.isEmpty ? "Nothing in the log yet" : ControlsLog.text) }
+                    #endif
+                // App Review asks for the privacy policy inside the app too.
+                Link("Privacy policy", destination: URL(string: "https://chariot.ventures/spindle/privacy")!)
+            } footer: {
+                Text("Apple Music and Apple Podcasts are trademarks of Apple Inc. ChatGPT is a trademark of OpenAI. Spindle isn't affiliated with or endorsed by either. Artwork and recordings belong to their owners.")
+            }
+            TipJarSection()
+        }
+        .navigationTitle("About & support")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -154,10 +355,13 @@ struct SoundEffectsSettings: View {
                             deck.fx.preview(item.id)
                         } label: {
                             Image(systemName: "speaker.wave.2.fill")
-                                .frame(width: 30, height: 30)
+                                .frame(width: 32, height: 32)
                                 .background(Circle().fill(.tint.opacity(0.12)))
+                                .frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+                                .foregroundStyle(.tint)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(PressDim())
                         .accessibilityLabel("Listen to \(item.name)")
                         Toggle(isOn: binding(item.id)) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -168,7 +372,7 @@ struct SoundEffectsSettings: View {
                     }
                 }
             } footer: {
-                Text("Tap the speaker to hear one, even when it's off. The overall level is the \"Mechanical sounds\" slider.")
+                Text("Switching a sound on plays it; tap the speaker to hear one even when it's off. The overall level is the \"Mechanical sounds\" slider.")
             }
             Section {
                 Button("Turn all on") { settings.mutedSounds = [] }
@@ -189,6 +393,8 @@ struct SoundEffectsSettings: View {
             !settings.mutedSounds.contains(id)
         } set: { on in
             if on { settings.mutedSounds.remove(id) } else { settings.mutedSounds.insert(id) }
+            // Switching one on plays it, so you know which sound it is.
+            if on { deck.fx.preview(id) }
         }
     }
 }
@@ -196,52 +402,81 @@ struct SoundEffectsSettings: View {
 /// Every player you can use, grouped by kind.
 struct PlayerPicker: View {
     @Environment(AppSettings.self) var settings
+    /// The room's type (Match room appearance): each machine's name in its sans, like an
+    /// equipment catalogue. The list itself stays iOS's own.
+    @Environment(\.roomAppearance) private var room
+    /// Called once a player is picked, so Settings can close and show it on the deck.
+    var onPick: () -> Void = {}
     @State private var looking: PlayerModel?
 
     var body: some View {
         List {
+            Section {
+                ForEach(PlayerModel.studio) { m in
+                    row(m)
+                }
+            } header: {
+                Text("Spindle Studio")
+            } footer: {
+                Text("Original designs with their own doors, keys and meters, working like every other deck.")
+            }
             ForEach(PlayerFamily.allCases, id: \.self) { family in
                 Section(family.name) {
-                    ForEach(PlayerModel.all.filter { $0.family == family }) { m in
-                        HStack(spacing: 10) {
-                            Button {
-                                withAnimation(.easeInOut(duration: 0.3)) { settings.playerID = m.id }
-                                settings.save()
-                            } label: {
-                                HStack(spacing: 14) {
-                                    PlayerSwatch(model: m).frame(width: 72, height: 52)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text("\(m.name)  ·  \(String(m.year))").font(.body.weight(.semibold)).foregroundStyle(.primary)
-                                        Text(features(m)).font(.caption2).foregroundStyle(.tertiary)
-                                    }
-                                    Spacer()
-                                    if settings.playerID == m.id {
-                                        Image(systemName: "checkmark").foregroundStyle(.tint)
-                                    }
-                                }
-                                .padding(.vertical, 4)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.borderless)
-                            Button { looking = m } label: {
-                                Image(systemName: "rotate.3d").font(.title3)
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Look at the \(m.name) in 3D")
-                        }
+                    ForEach(PlayerModel.free.filter { $0.family == family }) { m in
+                        row(m)
                     }
                 }
             }
             Section {
                 EmptyView()
             } footer: {
-                Text("Colours, materials, keys and features follow the original machines. Their makers' names and logos aren't reproduced.")
+                Text("Inspired by the cassette players of the time. Spindle isn't made, approved or endorsed by any maker of cassette equipment.")
             }
         }
         .navigationTitle("Player")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $looking) { m in
             PlayerObjectViewer(model: m)
+        }
+    }
+
+    private func row(_ m: PlayerModel) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                Studio.shared.gate(m.studioItem) {
+                    withAnimation(.easeInOut(duration: 0.3)) { settings.playerID = m.id }
+                    settings.save()
+                    // Close Settings so the new machine is on screen straight away.
+                    onPick()
+                }
+            } label: {
+                HStack(spacing: 14) {
+                    PlayerSwatch(model: m).frame(width: 72, height: 52)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(m.name)  ·  \(String(m.year))")
+                            .font(room?.body(16, bold: true) ?? .body.weight(.semibold)).foregroundStyle(.primary)
+                        Text(features(m))
+                            .font(room?.body(12, relativeTo: .caption2) ?? .caption2).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if !Studio.shared.allows(m.studioItem) { StudioMark() }
+                    if settings.player.id == m.id {
+                        Image(systemName: "checkmark").foregroundStyle(.tint)
+                    }
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressDim())
+            Button { looking = m } label: {
+                Image(systemName: "rotate.3d")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .frame(width: ChromeMetrics.hit, height: ChromeMetrics.hit)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressDim())
+            .accessibilityLabel("Look at the \(m.name) in 3D")
         }
     }
 
@@ -356,7 +591,7 @@ private struct AppIconPicker: View {
                                 .foregroundStyle(chosen == icon ? .primary : .secondary)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressDim())
                     .accessibilityLabel("\(icon.rawValue) icon")
                     .accessibilityAddTraits(chosen == icon ? .isSelected : [])
                 }
@@ -383,5 +618,120 @@ private struct AppIconPicker: View {
                 }
             }
         }
+    }
+}
+
+/// Whether Spindle may use the music library, with a way to change it: iOS asks only
+/// once, so after a "Don't Allow" the switch lives in the Settings app.
+private struct MusicAccessSection: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var access = MusicLibrary.access
+
+    var body: some View {
+        Section {
+            LabeledContent("Access", value: label)
+            switch access {
+            case .notAsked:
+                Button("Allow access") {
+                    Task {
+                        if await MusicLibrary.requestAccess() { Availability.shared.refresh() }
+                        access = MusicLibrary.access
+                    }
+                }
+            case .unavailable:
+                EmptyView()
+            default:
+                Button(access == .allowed ? "Manage in Settings" : "Turn on in Settings") {
+                    MusicLibrary.openSystemSettings()
+                }
+            }
+        } header: {
+            Text("Apple Music")
+        } footer: {
+            Text(footer)
+        }
+        // Coming back from the Settings app shows the new answer.
+        .onChange(of: phase) { _, p in
+            if p == .active {
+                access = MusicLibrary.access
+                if access == .allowed { Availability.shared.refresh() }
+            }
+        }
+    }
+
+    private var label: String {
+        switch access {
+        case .allowed: "Allowed"
+        case .notAsked: "Not asked yet"
+        case .denied: "Off"
+        case .restricted: "Restricted"
+        case .unavailable: "Not available"
+        }
+    }
+
+    private var footer: String {
+        switch access {
+        case .allowed: "Spindle can make tapes of albums and playlists from your library and Apple Music. The Apple Music songs on a new tape are added to your library, so it can play offline."
+        case .notAsked: "Spindle needs access to make tapes of albums and playlists from your library and Apple Music."
+        case .denied: "Tapes from your library and Apple Music are off. In Settings, turn on Media & Apple Music for Spindle."
+        case .restricted: "Screen Time or a device profile keeps Spindle from your music library."
+        case .unavailable: "This copy of Spindle was built without music library access."
+        }
+    }
+}
+
+/// The control column's keys: drag to reorder, switch off the ones you don't use, or put
+/// them back as they came (MB: today's set and order stay the default).
+struct ControlColumnSettings: View {
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(settings.columnOrderShown) { item in
+                    HStack(spacing: ChromeSpace.m) {
+                        Image(systemName: item.symbol)
+                            .frame(width: 28)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name)
+                            if let note = item.note {
+                                Text(note).font(ChromeType.secondary).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        Toggle(item.name, isOn: Binding(
+                            get: { !settings.columnHidden.contains(item) },
+                            set: { on in
+                                if on { settings.columnHidden.remove(item) } else { settings.columnHidden.insert(item) }
+                                settings.save()
+                            }))
+                            .labelsHidden()
+                            .disabled(!item.canHide)
+                    }
+                    .frame(minHeight: ChromeMetrics.row)
+                }
+                .onMove { from, to in
+                    var order = settings.columnOrderShown
+                    order.move(fromOffsets: from, toOffset: to)
+                    settings.columnOrder = order
+                    settings.save()
+                }
+            } footer: {
+                Text("Drag a key by its handle to move it. Settings and the player's keys always stay. Keys only show where they work: the tapes on the closed Duo, record and the views on the opened Duo, and fast forward and rewind while a tape is in.")
+            }
+            Section {
+                Button("Put them back as they came") {
+                    settings.columnOrder = ColumnItem.allCases
+                    settings.columnHidden = []
+                    settings.save()
+                }
+                .disabled(settings.columnOrderShown == ColumnItem.allCases && settings.columnHidden.isEmpty)
+            }
+        }
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("Control column")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

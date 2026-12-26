@@ -21,23 +21,26 @@ enum AvailabilitySymbol {
 /// tapes on the cover screen. It comes and goes with the connection, without a sound
 /// or a banner.
 struct OfflineIndicator: View {
+    @Environment(\.tableSurface) private var surface
+    /// Readable and growing with Dynamic Type (it was a fixed 8 to 9 points).
+    @ScaledMetric(relativeTo: .caption2) private var textSize: CGFloat = 11
     var body: some View {
         let offline = !Availability.shared.online
         Group {
             if offline {
                 HStack(spacing: 4) {
                     Image(systemName: AvailabilitySymbol.offline)
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: textSize, weight: .bold))
                     Text("OFFLINE")
-                        .font(.system(size: 8, weight: .heavy, design: .monospaced))
+                        .font(.system(size: textSize, weight: .heavy, design: .monospaced))
                         .tracking(1.4)
                         .fixedSize()
                 }
-                .foregroundStyle(.white.opacity(0.62))
+                .foregroundStyle(.tableInk(0.62))
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3.5)
-                .background(Capsule().fill(.black.opacity(0.35)))
-                .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.6))
+                .background(Capsule().fill(surface.chip))
+                .overlay(Capsule().strokeBorder(surface.chipEdge, lineWidth: 0.6))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Offline")
                 .accessibilityHint("Tapes that need a connection are dimmed")
@@ -202,8 +205,8 @@ struct AvailabilityIcons: View {
                 .padding(.horizontal, 4)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
-            .foregroundStyle(.white.opacity(0.6))
+            .buttonStyle(PressDim())
+            .foregroundStyle(.tableInk(0.6))
             .fixedSize()
             .accessibilityLabel(symbols.compactMap { s in status?.meaning(of: s, podcast: tape.podcast != nil) }
                 .joined(separator: ". ").ifEmpty("Offline · needs a connection"))

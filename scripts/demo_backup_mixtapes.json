@@ -1,0 +1,916 @@
+{
+ "mixtapes": [
+  {
+   "title": "Night Drive",
+   "artist": "Neon Harbor",
+   "minutes": 30.0,
+   "wound": 0.38,
+   "a": [
+    [
+     "Night Drive",
+     "Neon Harbor",
+     252
+    ],
+    [
+     "Chrome Skyline",
+     "Neon Harbor",
+     228
+    ],
+    [
+     "Tail Lights",
+     "Neon Harbor",
+     241
+    ],
+    [
+     "After Hours",
+     "Neon Harbor",
+     263
+    ],
+    [
+     "Overpass",
+     "Neon Harbor",
+     199
+    ],
+    [
+     "Low Beam",
+     "Neon Harbor",
+     236
+    ]
+   ],
+   "b": [
+    [
+     "Exit 21",
+     "Neon Harbor",
+     247
+    ],
+    [
+     "Mirrorball City",
+     "Neon Harbor",
+     274
+    ],
+    [
+     "Static on the Radio",
+     "Neon Harbor",
+     218
+    ],
+    [
+     "Coastline",
+     "Neon Harbor",
+     255
+    ],
+    [
+     "Last Toll",
+     "Neon Harbor",
+     231
+    ],
+    [
+     "Sunrise Mile",
+     "Neon Harbor",
+     289
+    ]
+   ]
+  },
+  {
+   "title": "Summer '86",
+   "artist": "for Jess, from Sam",
+   "minutes": 45.0,
+   "wound": 0.22,
+   "a": [
+    [
+     "Pool Party",
+     "The Lifeguards",
+     201
+    ],
+    [
+     "Popsicle",
+     "Daisy Chain",
+     186
+    ],
+    [
+     "Boardwalk",
+     "Sandy & the Shells",
+     224
+    ],
+    [
+     "Cutoffs",
+     "June Bugs",
+     198
+    ],
+    [
+     "Sprinkler Kids",
+     "The Lawn Chairs",
+     177
+    ],
+    [
+     "Heatwave Hotline",
+     "Lemon Tree",
+     215
+    ]
+   ],
+   "b": [
+    [
+     "Fireflies",
+     "Porch Lights",
+     232
+    ],
+    [
+     "Drive-In",
+     "The Matinees",
+     208
+    ],
+    [
+     "Bike Bells",
+     "Spoke Cards",
+     171
+    ],
+    [
+     "Last Day of August",
+     "Daisy Chain",
+     245
+    ],
+    [
+     "Sunburn Slow Dance",
+     "The Lifeguards",
+     263
+    ]
+   ]
+  },
+  {
+   "title": "Kitchen Radio",
+   "artist": "Sunday Mornings",
+   "minutes": 30.0,
+   "wound": 0.6,
+   "a": [
+    [
+     "Percolator",
+     "The Breakfast Club Band",
+     192
+    ],
+    [
+     "Toast & Honey",
+     "Marmalade",
+     205
+    ],
+    [
+     "Open Window",
+     "Linen",
+     231
+    ],
+    [
+     "Cast Iron",
+     "Old Oak Trio",
+     214
+    ],
+    [
+     "Second Cup",
+     "Marmalade",
+     188
+    ]
+   ],
+   "b": [
+    [
+     "Flour on the Floor",
+     "Linen",
+     226
+    ],
+    [
+     "Saturday Paper",
+     "The Crosswords",
+     199
+    ],
+    [
+     "Slow Simmer",
+     "Old Oak Trio",
+     243
+    ],
+    [
+     "Dish Rack Waltz",
+     "Linen",
+     181
+    ]
+   ]
+  },
+  {
+   "title": "Analog Hearts",
+   "artist": "Velvet Static",
+   "minutes": 30.0,
+   "wound": 0.1,
+   "a": [
+    [
+     "Analog Hearts",
+     "Velvet Static",
+     238
+    ],
+    [
+     "Polaroid",
+     "Velvet Static",
+     214
+    ],
+    [
+     "Rewind Me",
+     "Velvet Static",
+     247
+    ],
+    [
+     "Side B Feelings",
+     "Velvet Static",
+     229
+    ],
+    [
+     "Hiss",
+     "Velvet Static",
+     192
+    ]
+   ],
+   "b": [
+    [
+     "Mixtape for You",
+     "Velvet Static",
+     256
+    ],
+    [
+     "Pause Button",
+     "Velvet Static",
+     201
+    ],
+    [
+     "Pencil & Reel",
+     "Velvet Static",
+     233
+    ],
+    [
+     "Play It Again",
+     "Velvet Static",
+     268
+    ]
+   ]
+  },
+  {
+   "title": "Road Trip",
+   "artist": "Side Quests",
+   "minutes": 45.0,
+   "wound": 0.45,
+   "a": [
+    [
+     "Open Road",
+     "Highway Choir",
+     246
+    ],
+    [
+     "Gas Station Coffee",
+     "The Mileposts",
+     199
+    ],
+    [
+     "Cruise Control",
+     "Big Sky",
+     233
+    ],
+    [
+     "Windows Down",
+     "Wild Oats",
+     211
+    ],
+    [
+     "Motel Pool",
+     "The Vacancies",
+     224
+    ],
+    [
+     "State Line",
+     "Highway Choir",
+     257
+    ]
+   ],
+   "b": [
+    [
+     "Roadside Diner",
+     "Big Sky",
+     207
+    ],
+    [
+     "Map Folding",
+     "The Mileposts",
+     189
+    ],
+    [
+     "Desert Moon",
+     "Coyote Hours",
+     271
+    ],
+    [
+     "Are We There Yet",
+     "Wild Oats",
+     176
+    ],
+    [
+     "Home Stretch",
+     "Highway Choir",
+     249
+    ]
+   ]
+  },
+  {
+   "title": "Late Bloomers",
+   "artist": "Fern & Fable",
+   "minutes": 23.0,
+   "wound": 0.3,
+   "a": [
+    [
+     "Greenhouse",
+     "Fern & Fable",
+     223
+    ],
+    [
+     "Petals",
+     "Fern & Fable",
+     198
+    ],
+    [
+     "Garden Gate",
+     "Fern & Fable",
+     241
+    ],
+    [
+     "Morning Dew",
+     "Fern & Fable",
+     206
+    ]
+   ],
+   "b": [
+    [
+     "Wildflower",
+     "Fern & Fable",
+     232
+    ],
+    [
+     "Seed Packet",
+     "Fern & Fable",
+     187
+    ],
+    [
+     "In Full Bloom",
+     "Fern & Fable",
+     259
+    ]
+   ]
+  },
+  {
+   "title": "Garage Sessions",
+   "artist": "The Loud Neighbors",
+   "minutes": 30.0,
+   "wound": 0.7,
+   "a": [
+    [
+     "Amp Hum",
+     "The Loud Neighbors",
+     167
+    ],
+    [
+     "Three Chords",
+     "The Loud Neighbors",
+     142
+    ],
+    [
+     "Feedback Loop",
+     "The Loud Neighbors",
+     188
+    ],
+    [
+     "Drumstick",
+     "The Loud Neighbors",
+     151
+    ]
+   ],
+   "b": [
+    [
+     "Noise Complaint",
+     "The Loud Neighbors",
+     173
+    ],
+    [
+     "Cable Mess",
+     "The Loud Neighbors",
+     160
+    ],
+    [
+     "Encore",
+     "The Loud Neighbors",
+     204
+    ]
+   ]
+  },
+  {
+   "title": "Slow Dance Club",
+   "artist": "Mixed by Rosa",
+   "minutes": 30.0,
+   "wound": 0.5,
+   "a": [
+    [
+     "Gymnasium Lights",
+     "Paper Moons",
+     248
+    ],
+    [
+     "Corsage",
+     "The Promenades",
+     233
+    ],
+    [
+     "Two Step",
+     "Lovesick Radio",
+     219
+    ],
+    [
+     "Punch Bowl",
+     "Paper Moons",
+     206
+    ],
+    [
+     "Last Song",
+     "The Promenades",
+     271
+    ]
+   ],
+   "b": [
+    [
+     "Streamers",
+     "Lovesick Radio",
+     227
+    ],
+    [
+     "Glitter Floor",
+     "Satin Sky",
+     244
+    ],
+    [
+     "Hold Me Closer",
+     "Paper Moons",
+     262
+    ],
+    [
+     "Lights Up",
+     "The Promenades",
+     198
+    ]
+   ]
+  },
+  {
+   "title": "Rainy Sunday",
+   "artist": "Quiet Hours",
+   "minutes": 30.0,
+   "wound": 0.15,
+   "a": [
+    [
+     "Window Fog",
+     "Quiet Hours",
+     264
+    ],
+    [
+     "Umbrella Stand",
+     "Quiet Hours",
+     238
+    ],
+    [
+     "Tea Steam",
+     "Quiet Hours",
+     251
+    ],
+    [
+     "Puddles",
+     "Quiet Hours",
+     219
+    ]
+   ],
+   "b": [
+    [
+     "Wool Socks",
+     "Quiet Hours",
+     247
+    ],
+    [
+     "Library Book",
+     "Quiet Hours",
+     276
+    ],
+    [
+     "Drizzle",
+     "Quiet Hours",
+     233
+    ]
+   ]
+  },
+  {
+   "title": "Tidal",
+   "artist": "Blue Lagoon Society",
+   "minutes": 30.0,
+   "wound": 0.4,
+   "a": [
+    [
+     "Undertow",
+     "Blue Lagoon Society",
+     238
+    ],
+    [
+     "Sea Glass",
+     "Blue Lagoon Society",
+     224
+    ],
+    [
+     "Low Tide",
+     "Blue Lagoon Society",
+     251
+    ],
+    [
+     "Kelp Forest",
+     "Blue Lagoon Society",
+     209
+    ]
+   ],
+   "b": [
+    [
+     "Riptide",
+     "Blue Lagoon Society",
+     233
+    ],
+    [
+     "Lighthouse",
+     "Blue Lagoon Society",
+     262
+    ],
+    [
+     "Shoreline",
+     "Blue Lagoon Society",
+     247
+    ]
+   ]
+  },
+  {
+   "title": "Study Hall",
+   "artist": "Lo-fi for Finals",
+   "minutes": 45.0,
+   "wound": 0.8,
+   "a": [
+    [
+     "Highlighter",
+     "Pencil Case",
+     156
+    ],
+    [
+     "Index Cards",
+     "Margin Notes",
+     171
+    ],
+    [
+     "Carrel",
+     "Pencil Case",
+     149
+    ],
+    [
+     "Due Tomorrow",
+     "Night Owl",
+     183
+    ],
+    [
+     "Footnotes",
+     "Margin Notes",
+     162
+    ]
+   ],
+   "b": [
+    [
+     "Coffee Ring",
+     "Night Owl",
+     175
+    ],
+    [
+     "Bookmark",
+     "Pencil Case",
+     158
+    ],
+    [
+     "All-Nighter",
+     "Night Owl",
+     191
+    ],
+    [
+     "Pencils Down",
+     "Margin Notes",
+     167
+    ]
+   ]
+  },
+  {
+   "title": "Pop Rocks",
+   "artist": "Candy Shop",
+   "minutes": 23.0,
+   "wound": 0.25,
+   "a": [
+    [
+     "Fizz",
+     "Candy Shop",
+     187
+    ],
+    [
+     "Bubble Gum",
+     "Candy Shop",
+     172
+    ],
+    [
+     "Sugar Rush",
+     "Candy Shop",
+     196
+    ],
+    [
+     "Jawbreaker",
+     "Candy Shop",
+     181
+    ]
+   ],
+   "b": [
+    [
+     "Sour Patch",
+     "Candy Shop",
+     178
+    ],
+    [
+     "Lollipop Lane",
+     "Candy Shop",
+     203
+    ],
+    [
+     "Sweet Tooth",
+     "Candy Shop",
+     190
+    ]
+   ]
+  },
+  {
+   "title": "Disco Basement",
+   "artist": "Glitter Union",
+   "minutes": 30.0,
+   "wound": 0.55,
+   "a": [
+    [
+     "Mirror Ball",
+     "Glitter Union",
+     312
+    ],
+    [
+     "Platform Shoes",
+     "Glitter Union",
+     287
+    ],
+    [
+     "Strobe",
+     "Glitter Union",
+     296
+    ]
+   ],
+   "b": [
+    [
+     "Funk Lane",
+     "Glitter Union",
+     301
+    ],
+    [
+     "Satin Jacket",
+     "Glitter Union",
+     274
+    ],
+    [
+     "Last Call",
+     "Glitter Union",
+     318
+    ]
+   ]
+  },
+  {
+   "title": "Horizon",
+   "artist": "Polar Bands",
+   "minutes": 30.0,
+   "wound": 0.33,
+   "a": [
+    [
+     "Aurora",
+     "Polar Bands",
+     266
+    ],
+    [
+     "Snowfield",
+     "Polar Bands",
+     241
+    ],
+    [
+     "Northern",
+     "Polar Bands",
+     252
+    ],
+    [
+     "Ice Road",
+     "Polar Bands",
+     229
+    ]
+   ],
+   "b": [
+    [
+     "Glacier",
+     "Polar Bands",
+     273
+    ],
+    [
+     "Midnight Sun",
+     "Polar Bands",
+     258
+    ],
+    [
+     "Tundra",
+     "Polar Bands",
+     244
+    ]
+   ]
+  }
+ ],
+ "studio": [
+  {
+   "title": "Paper Trail",
+   "artist": "The Archivists",
+   "minutes": 30,
+   "wound": 0.2,
+   "a": [
+    [
+     "Card Catalog",
+     "The Archivists",
+     231
+    ],
+    [
+     "Ledger",
+     "The Archivists",
+     204
+    ],
+    [
+     "Acid-Free",
+     "The Archivists",
+     246
+    ],
+    [
+     "Dust Jacket",
+     "The Archivists",
+     219
+    ]
+   ],
+   "b": [
+    [
+     "Microfiche",
+     "The Archivists",
+     238
+    ],
+    [
+     "Stacks",
+     "The Archivists",
+     212
+    ],
+    [
+     "Return Slip",
+     "The Archivists",
+     257
+    ]
+   ]
+  },
+  {
+   "title": "Field Notes",
+   "artist": "Index Club",
+   "minutes": 30,
+   "wound": 0.35,
+   "a": [
+    [
+     "Graph Paper",
+     "Index Club",
+     208
+    ],
+    [
+     "Plotting",
+     "Index Club",
+     226
+    ],
+    [
+     "Margin of Error",
+     "Index Club",
+     193
+    ],
+    [
+     "Survey",
+     "Index Club",
+     241
+    ]
+   ],
+   "b": [
+    [
+     "Coordinates",
+     "Index Club",
+     217
+    ],
+    [
+     "Legend",
+     "Index Club",
+     229
+    ],
+    [
+     "Scale 1:100",
+     "Index Club",
+     205
+    ]
+   ]
+  },
+  {
+   "title": "Evergreen",
+   "artist": "Meridian Line",
+   "minutes": 30,
+   "wound": 0.5,
+   "a": [
+    [
+     "Old Growth",
+     "Meridian Line",
+     262
+    ],
+    [
+     "Canopy",
+     "Meridian Line",
+     239
+    ],
+    [
+     "Gold Leaf",
+     "Meridian Line",
+     251
+    ],
+    [
+     "Forest Floor",
+     "Meridian Line",
+     228
+    ]
+   ],
+   "b": [
+    [
+     "Clearing",
+     "Meridian Line",
+     244
+    ],
+    [
+     "Fern Light",
+     "Meridian Line",
+     233
+    ],
+    [
+     "Long Shadows",
+     "Meridian Line",
+     270
+    ]
+   ]
+  },
+  {
+   "title": "Fast Lanes",
+   "artist": "Vector Club",
+   "minutes": 30,
+   "wound": 0.15,
+   "a": [
+    [
+     "Overtake",
+     "Vector Club",
+     198
+    ],
+    [
+     "Slipstream",
+     "Vector Club",
+     214
+    ],
+    [
+     "Chicane",
+     "Vector Club",
+     207
+    ],
+    [
+     "Pit Stop",
+     "Vector Club",
+     186
+    ]
+   ],
+   "b": [
+    [
+     "Green Flag",
+     "Vector Club",
+     221
+    ],
+    [
+     "Apex",
+     "Vector Club",
+     203
+    ],
+    [
+     "Checkered",
+     "Vector Club",
+     236
+    ]
+   ]
+  }
+ ]
+}

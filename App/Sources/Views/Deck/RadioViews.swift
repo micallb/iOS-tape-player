@@ -8,21 +8,31 @@ struct SourceStrip: View {
     /// Standing on its own under a photographed machine: give it a plate of the machine's
     /// own metal to sit in, so it reads as part of the player, not a label on the table.
     var plate = false
+    /// The expanded ribbon (Settings › 2D player): taller, with the song on two lines and
+    /// its time.
+    var expanded = false
     @Environment(DeckController.self) var deck
     @Environment(AppSettings.self) var settings
 
     var body: some View {
         Group {
-            if plate {
+            if plate && expanded {
+                ExpandedNowPlaying(style: style)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 12)
+                    .background(StripPlate())
+            } else if plate {
                 GeometryReader { geo in
                     row(counter: geo.size.width > 380)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, expanded ? 14 : 10)
+                        .padding(.vertical, expanded ? 14 : 4)
                         .frame(width: geo.size.width, height: geo.size.height)
                         .background(StripPlate())
                 }
             } else {
-                row(counter: false)
+                // As tall as the dial either way, so switching to the radio doesn't
+                // shift the whole face.
+                row(counter: false).frame(height: 46)
             }
         }
         .animation(.easeInOut(duration: 0.22), value: deck.radio.isOn)
@@ -33,14 +43,14 @@ struct SourceStrip: View {
             FunctionSwitch(style: style)
             // The tape counter, where there's room for it beside the window.
             if counter && !deck.radio.isOn {
-                TapeCounter().scaleEffect(0.78).frame(width: 62)
+                TapeCounter(compact: true).fixedSize()
                     .transition(.opacity)
             }
             if deck.radio.isOn {
                 TunerDial(style: style)
                     .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)), removal: .opacity))
             } else {
-                TrackStrip(style: style)
+                TrackStrip(style: style, expanded: expanded && plate)
                     .transition(.opacity)
             }
         }
@@ -94,7 +104,8 @@ struct FunctionSwitch: View {
                 .foregroundStyle(.white.opacity(on ? 0.85 : 0.35))
         }
         .frame(width: 34, height: 34)
-        .contentShape(Rectangle())
+        // The switch stays its size; the place to tap reaches the full 44.
+        .contentShape(Rectangle().inset(by: -5))
         .onTapGesture { deck.setFunction(radio: !on) }
         .gesture(DragGesture(minimumDistance: 6).onEnded { g in
             if abs(g.translation.height) > 6 { deck.setFunction(radio: g.translation.height > 0) }
@@ -113,6 +124,9 @@ struct FunctionSwitch: View {
 struct TunerDial: View {
     var style: DisplayKind = .maskingTape
     @Environment(DeckController.self) var deck
+    /// The room's mono for the digital readout's numbers and names, and its lit sage
+    /// behind fluorescent glass. The printed analogue dial is the machine's own, unchanged.
+    @Environment(\.roomAppearance) var room
     @State private var dragFrom: Double?
     @State private var showStations = false
 
@@ -140,10 +154,11 @@ struct TunerDial: View {
                     withAnimation(.easeOut(duration: 0.25)) { radio.settle() }
                 })
         }
-        .frame(height: 34)
+        // Tall enough for three rows: the scale, your stations, and what's on air.
+        .frame(height: 46)
         .sensoryFeedback(.selection, trigger: Int((radio.frequency * 5).rounded()))
         .sensoryFeedback(.impact(weight: .medium, intensity: 0.8), trigger: radio.tuned?.id)
-        .sheet(isPresented: $showStations) { RadioStationsView() }
+        .fullScreenCover(isPresented: $showStations) { RadioStationsView() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Tuning dial")
         .accessibilityValue(String(format: "%.1f megahertz", radio.frequency) + (radio.tuned.map { ", \($0.name)" } ?? ", static"))
@@ -179,27 +194,27 @@ struct TunerDial: View {
             while f <= 108.0 + 0.01 {
                 let x = Self.x(f, w)
                 let major = Int(f.rounded()) % 2 == 0 && abs(f - f.rounded()) < 0.01
-                ctx.fill(Path(CGRect(x: x - 0.4, y: h * 0.36, width: 0.8, height: major ? h * 0.16 : h * 0.09)),
+                ctx.fill(Path(CGRect(x: x - 0.4, y: h * 0.27, width: 0.8, height: major ? h * 0.13 : h * 0.07)),
                          with: .color(Color(red: 0.98, green: 0.92, blue: 0.8).opacity(0.75)))
                 f += 0.5
             }
             for n in stride(from: 88, through: 108, by: 4) {
                 ctx.draw(Text("\(n)").font(.system(size: 8, weight: .semibold)).foregroundColor(Color(red: 0.98, green: 0.92, blue: 0.8)),
-                         at: CGPoint(x: Self.x(Double(n), w), y: h * 0.2))
+                         at: CGPoint(x: Self.x(Double(n), w), y: h * 0.15))
             }
             ctx.draw(Text("FM").font(.system(size: 7, weight: .black)).foregroundColor(.white.opacity(0.6)),
-                     at: CGPoint(x: w * 0.022, y: h * 0.2))
+                     at: CGPoint(x: w * 0.022, y: h * 0.15))
             ctx.draw(Text("MHz").font(.system(size: 6, weight: .bold)).foregroundColor(.white.opacity(0.5)),
-                     at: CGPoint(x: w * 0.975, y: h * 0.2))
+                     at: CGPoint(x: w * 0.975, y: h * 0.15))
             // Your stations, printed under the scale like the cities on an old dial.
             for s in radio.stations {
                 let on = radio.tuned?.id == s.id
                 ctx.draw(Text(s.callSign).font(.system(size: 7, weight: .heavy)).foregroundColor(on ? lit : Color(white: 0.85).opacity(0.7)),
-                         at: CGPoint(x: Self.x(s.frequency, w), y: h * 0.74))
+                         at: CGPoint(x: Self.x(s.frequency, w), y: h * 0.54))
             }
             if radio.stations.isEmpty {
                 ctx.draw(Text("TAP TO ADD STATIONS").font(.system(size: 7, weight: .heavy)).foregroundColor(.white.opacity(0.5)),
-                         at: CGPoint(x: w / 2, y: h * 0.74))
+                         at: CGPoint(x: w / 2, y: h * 0.54))
             }
             // The pointer.
             let px = Self.x(radio.frequency, w)
@@ -210,15 +225,16 @@ struct TunerDial: View {
             ctx.fill(Path(ellipseIn: lamp), with: .color(Color(white: 0.15)))
             ctx.fill(Path(ellipseIn: lamp), with: .color(Color(red: 0.3, green: 1, blue: 0.35).opacity(radio.signal)))
             // The glass.
-            ctx.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h * 0.45), cornerRadius: 4),
-                     with: .linearGradient(Gradient(colors: [.white.opacity(0.12), .white.opacity(0)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: h * 0.45)))
+            ctx.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h * 0.4), cornerRadius: 4),
+                     with: .linearGradient(Gradient(colors: [.white.opacity(0.12), .white.opacity(0)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: h * 0.4)))
         }
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.black.opacity(0.7), .white.opacity(0.35)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
         .overlay(alignment: .bottomLeading) {
+            // What's on air, on its own line under the station names.
             if let line = caption(radio) {
-                RunningText(text: line, font: .system(size: 7, weight: .semibold), color: lit.opacity(0.9))
-                    .padding(.leading, 6).padding(.bottom, 1)
-                    .frame(maxWidth: size.width * 0.62, alignment: .leading)
+                RunningText(text: line, font: .system(size: 7.5, weight: .semibold), color: lit.opacity(0.9))
+                    .padding(.leading, 6).padding(.bottom, 2)
+                    .frame(maxWidth: size.width - 20, alignment: .leading)
                     .allowsHitTesting(false)
             }
         }
@@ -227,8 +243,10 @@ struct TunerDial: View {
     /// A glowing vacuum-fluorescent readout, or a grey LCD: frequency, station, signal.
     private func digital(_ radio: RadioTuner) -> some View {
         let vfd = style == .vfd
-        let ink = vfd ? Color(red: 0.4, green: 1, blue: 0.88) : Color.black.opacity(0.78)
-        let ghost = vfd ? Color(red: 0.4, green: 1, blue: 0.88).opacity(0.08) : Color.black.opacity(0.07)
+        let lit: Color = room?.glow ?? Color(red: 0.4, green: 1, blue: 0.88)
+        let dark: Color = room.map { $0.ink.opacity(0.9) } ?? Color.black.opacity(0.78)
+        let ink: Color = vfd ? lit : dark
+        let ghost: Color = vfd ? lit.opacity(0.08) : Color.black.opacity(0.07)
         return HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("FM").font(.system(size: 7, weight: .heavy))
@@ -239,13 +257,13 @@ struct TunerDial: View {
                 Text("888.8").foregroundStyle(ghost)
                 Text(String(format: "%.1f", radio.frequency))
             }
-            .font(.system(size: 20, weight: .medium, design: .monospaced))
+            .font(room?.numbers(20) ?? .system(size: 20, weight: .medium, design: .monospaced))
             Text("MHz").font(.system(size: 7, weight: .bold))
             VStack(alignment: .leading, spacing: 1) {
                 Text((radio.tuned?.name ?? (radio.stations.isEmpty ? "No stations · tap" : "· · · · ·")).uppercased())
-                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .font(room?.numbers(9) ?? .system(size: 9, weight: .semibold, design: .monospaced))
                 if let line = caption(radio) {
-                    RunningText(text: line.uppercased(), font: .system(size: 8, design: .monospaced), color: ink.opacity(0.85))
+                    RunningText(text: line.uppercased(), font: room?.numbers(8) ?? .system(size: 8, design: .monospaced), color: ink.opacity(0.85))
                 }
             }
             .lineLimit(1)
@@ -258,13 +276,13 @@ struct TunerDial: View {
             }
         }
         .foregroundStyle(ink)
-        .shadow(color: vfd ? ink.opacity(0.8) : .clear, radius: 4)
+        .shadow(color: vfd ? ink.opacity(room == nil ? 0.8 : 0.4) : .clear, radius: room == nil ? 4 : 2.5)
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             if vfd {
                 RoundedRectangle(cornerRadius: 4)
-                    .fill(Color(red: 0.02, green: 0.05, blue: 0.05))
+                    .fill(room?.glass ?? Color(red: 0.02, green: 0.05, blue: 0.05))
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.black, .white.opacity(0.3)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
             } else {
                 RoundedRectangle(cornerRadius: 4)
@@ -333,8 +351,8 @@ struct RadioStationsView: View {
             }
             .navigationTitle("Stations")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .sheet(isPresented: $addingStream) {
+            .sheetBottom(close: "Done") { dismiss() }
+            .fullScreenCover(isPresented: $addingStream) {
                 AddStreamView { add($0) }
             }
         }
@@ -360,6 +378,7 @@ private struct StationRow: View {
                 HStack(spacing: 10) {
                     Text(String(format: "%.1f", station.frequency))
                         .font(.system(.body, design: .monospaced).weight(.semibold))
+                        .foregroundStyle(.secondary)
                         .frame(width: 54, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(station.name).foregroundStyle(.primary)
@@ -369,11 +388,16 @@ private struct StationRow: View {
                     Spacer(minLength: 0)
                     if radio.isOn && radio.tuned?.id == station.id {
                         Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(.tint)
+                            .accessibilityHidden(true)
                     }
                 }
+                .frame(minHeight: ChromeMetrics.hit)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(PressDim())
+            .accessibilityLabel("\(station.name), \(String(format: "%.1f", station.frequency))")
+            .accessibilityAddTraits(radio.isOn && radio.tuned?.id == station.id ? .isSelected : [])
+            .accessibilityHint("Tunes to this station")
             Stepper("Move along the dial", value: Binding(
                 get: { station.frequency },
                 set: { f in
@@ -411,17 +435,10 @@ private struct AddStreamView: View {
             }
             .navigationTitle("Internet radio")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if checking {
-                        ProgressView()
-                    } else {
-                        Button("Add") { check() }
-                            .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                }
-            }
+            .sheetBottom(close: "Cancel",
+                         primary: SheetAction(title: "Add", symbol: "plus",
+                                              disabled: address.trimmingCharacters(in: .whitespaces).isEmpty,
+                                              busy: checking, action: check)) { dismiss() }
         }
     }
 
@@ -432,7 +449,7 @@ private struct AddStreamView: View {
             let url = await RadioTuner.resolveStream(address)
             checking = false
             guard let url else {
-                error = "That doesn't look like a stream address."
+                error = "That address didn't answer as a radio stream. Check it's the stream address (often under Listen or Stream URL on the station's site), then try again."
                 return
             }
             let title = name.trimmingCharacters(in: .whitespaces)
@@ -450,6 +467,9 @@ struct RunningText: View {
     let text: String
     let font: Font
     let color: Color
+    /// Reduce Motion: a long line stands still, cut short with an ellipsis (VoiceOver
+    /// still reads it whole).
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat = 0
 
     var body: some View {
@@ -465,21 +485,26 @@ struct RunningText: View {
             .overlay(alignment: .leading) {
                 GeometryReader { geo in
                     let room = geo.size.width
-                    let runs = width > room + 1
-                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !runs)) { tl in
-                        let gap: CGFloat = 36
-                        let cycle = Double(width + gap)
-                        // Rest at the start for a moment each time round.
-                        let speed = 20.0, rest = 1.6
-                        let period = cycle / speed + rest
-                        let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period)
-                        let x = runs ? -CGFloat(max(0, t - rest) * speed) : 0
-                        HStack(spacing: gap) {
-                            label
-                            if runs { label }
+                    let runs = width > room + 1 && !reduceMotion
+                    if reduceMotion {
+                        Text(text).font(font).foregroundStyle(color).lineLimit(1).truncationMode(.tail)
+                            .frame(width: room, alignment: .leading)
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !runs)) { tl in
+                            let gap: CGFloat = 36
+                            let cycle = Double(width + gap)
+                            // Rest at the start for a moment each time round.
+                            let speed = 20.0, rest = 1.6
+                            let period = cycle / speed + rest
+                            let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period)
+                            let x = runs ? -CGFloat(max(0, t - rest) * speed) : 0
+                            HStack(spacing: gap) {
+                                label
+                                if runs { label }
+                            }
+                            .offset(x: x)
+                            .frame(width: room, alignment: .leading)
                         }
-                        .offset(x: x)
-                        .frame(width: room, alignment: .leading)
                     }
                 }
                 .clipped()
@@ -546,8 +571,8 @@ private struct EarlierRow: View {
             Spacer(minLength: 4)
             Text(song.at.formatted(date: .omitted, time: .shortened)).font(.caption2).foregroundStyle(.tertiary)
             if let link = song.link {
-                Link(destination: link) { Image(systemName: "music.note") }
-                    .buttonStyle(.borderless)
+                Link(destination: link) { Image(systemName: "music.note").foregroundStyle(.tint) }
+                    .buttonStyle(PressDim())
                     .accessibilityLabel("Find it in Apple Music")
             }
         }

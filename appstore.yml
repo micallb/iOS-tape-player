@@ -1,0 +1,43 @@
+# The App Store build of Spindle: project.yml (the sideloaded build, untouched) with the
+# App Store differences laid on top. Everything here is merged over project.yml; lists
+# are added to, settings replaced.
+#
+#   xcodegen generate --spec appstore.yml
+#
+# App Store-only files live in AppStore/. Code that must differ between the builds goes
+# behind `#if APPSTORE` (the share extension's way of opening Spindle does). See docs/APP_STORE.md.
+include:
+  - project.yml
+
+targets:
+  Spindle:
+    sources:
+      - path: AppStore/Privacy/App/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    settings:
+      base:
+        # The App Store app's own ID. The sideloaded build keeps com.micallb.spindle: a new ID
+        # would install as a second app, without the tapes already on the phone.
+        PRODUCT_BUNDLE_IDENTIFIER: com.chariotventures.spindle
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APPSTORE
+        # Signed by Xcode with your team (pass DEVELOPMENT_TEAM, or pick it in Xcode).
+        CODE_SIGN_STYLE: Automatic
+        # iPhone only (the iPhone Duo is an iPhone). The SideStore build stays universal.
+        # Apple has no way to limit an app to one iPhone model, so this is the narrowest
+        # supported setting. Decide before release: an update can't drop iPad later.
+        TARGETED_DEVICE_FAMILY: "1"
+      configs:
+        # The App Store flavour has no Studio phone-test switch in any configuration.
+        StudioPhoneTest:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APPSTORE
+
+  # Share › Spindle: signed with the app's team like the app (its bundle ID needs registering
+  # alongside com.chariotventures.spindle in App Store Connect).
+  SpindleShare:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.chariotventures.spindle.share
+        # Leaves out opening Spindle from the share sheet, which App Review doesn't allow.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) APPSTORE
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"

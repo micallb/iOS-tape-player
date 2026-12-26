@@ -158,7 +158,7 @@ struct CassetteBay: View {
                         .background(Capsule().fill(.white.opacity(0.08)))
                         .overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 0.8))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressDim())
                     .disabled(deck.tape == nil)
                     .accessibilityLabel("Turn the tape over, now side \(shownSide.letter)")
                     Spacer()

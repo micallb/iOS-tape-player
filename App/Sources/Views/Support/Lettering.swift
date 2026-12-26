@@ -7,24 +7,27 @@ struct Lettering: View {
     let style: InkStyle
     let size: CGFloat
     var opacity: Double = 1
+    /// A tape's own lettering colour (Studio).
+    @Environment(\.letteringColour) private var colour
 
     var body: some View {
+        InkStyle.withLettering(colour) { lettered }
+    }
+
+    @ViewBuilder private var lettered: some View {
         let t = Text(style.text(text)).font(style.font(size)).tracking(style.tracking * size)
         switch style {
         case .typewriter:
             t.foregroundStyle(style.color.opacity(0.86 * opacity))
                 .background(t.foregroundStyle(style.color.opacity(0.32 * opacity)).blur(radius: max(0.3, size * 0.035)))
-        case .labelMaker, .labelMakerRed:
-            // Embossing stretches the plastic pale; the raised edge catches light above and shadow below.
-            t.foregroundStyle(style.letterColor)
-                .shadow(color: .white.opacity(0.35), radius: 0, x: 0, y: -max(0.3, size * 0.03))
-                .shadow(color: .black.opacity(0.55), radius: 0, x: 0, y: max(0.5, size * 0.05))
-                .padding(.horizontal, size * 0.38)
-                .padding(.vertical, size * 0.1)
-                .background(LabelTapeStrip(color: style.color, corner: size * 0.1))
-                .opacity(opacity)
         case .rubOn:
             t.foregroundStyle(style.color.opacity(0.94 * opacity))
+        case .precisionPrint, .ballpoint, .listeningRoom:
+            t.foregroundStyle(style.color.opacity(0.92 * opacity))
+        case .feltTip:
+            // A felt tip's ink spreads a touch into the paper.
+            t.foregroundStyle(style.color.opacity(0.92 * opacity))
+                .background(t.foregroundStyle(style.color.opacity(0.25 * opacity)).blur(radius: max(0.2, size * 0.02)))
         }
     }
 }
@@ -95,11 +98,30 @@ struct BlankCardStock: View {
 }
 
 extension GraphicsContext {
+    /// The title cut short with an ellipsis if, even shrunk to `minScale`, it would not fit
+    /// `maxWidth` in this lettering: so a long title stays readable rather than tiny.
+    func fittedTitle(_ s: String, _ style: InkStyle, size: CGFloat, maxWidth: CGFloat, minScale: CGFloat = 0.72) -> String {
+        let pad: CGFloat = 0
+        func width(_ str: String) -> CGFloat {
+            let t = Text(style.text(str)).font(style.font(size)).tracking(style.tracking * size)
+            return resolve(t).measure(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: size * 3)).width + pad
+        }
+        let limit = maxWidth / minScale
+        guard width(s) > limit else { return s }
+        let chars = Array(s)
+        var lo = 0, hi = chars.count
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if width(String(chars[0..<mid]).trimmingCharacters(in: .whitespaces) + "…") <= limit { lo = mid } else { hi = mid - 1 }
+        }
+        return lo == 0 ? "…" : String(chars[0..<lo]).trimmingCharacters(in: .whitespaces) + "…"
+    }
+
     /// Letters one line centred on (0, 0), shrinking it to fit `maxWidth` if it must.
     func letter(_ s: String, _ style: InkStyle, size: CGFloat, maxWidth: CGFloat, opacity: Double = 1) {
         let base = Text(style.text(s)).font(style.font(size)).tracking(style.tracking * size)
-        let padX = style.isLabelTape ? size * 0.38 : 0, padY = style.isLabelTape ? size * 0.1 : 0
-        let main = resolve(base.foregroundColor(style.isLabelTape ? style.letterColor : style.color.opacity(0.88 * opacity)))
+        let padX: CGFloat = 0
+        let main = resolve(base.foregroundColor(style.color.opacity(0.88 * opacity)))
         let natural = main.measure(in: CGSize(width: .greatestFiniteMagnitude, height: size * 3))
         var c = self
         let fit = min(1, maxWidth / max(1, natural.width + padX * 2))
@@ -111,26 +133,12 @@ extension GraphicsContext {
             bleed.addFilter(.blur(radius: max(0.3, size * 0.035)))
             bleed.draw(base.foregroundColor(style.color.opacity(0.32 * opacity)), in: textRect)
             c.draw(main, in: textRect)
-        case .labelMaker, .labelMakerRed:
-            let strip = textRect.insetBy(dx: -padX, dy: -padY)
-            let path = Path(roundedRect: strip, cornerRadius: size * 0.1, style: .continuous)
-            var shadow = c
-            shadow.addFilter(.shadow(color: .black.opacity(0.4), radius: size * 0.06, x: 0, y: size * 0.04))
-            shadow.fill(path, with: .color(style.color))
-            c.fill(path, with: .linearGradient(Gradient(stops: [
-                .init(color: .white.opacity(0.3), location: 0),
-                .init(color: .white.opacity(0.07), location: 0.3),
-                .init(color: .clear, location: 0.6),
-                .init(color: .black.opacity(0.28), location: 1),
-            ]), startPoint: CGPoint(x: 0, y: strip.minY), endPoint: CGPoint(x: 0, y: strip.maxY)))
-            var lit = c
-            lit.translateBy(x: 0, y: -max(0.3, size * 0.03))
-            lit.draw(base.foregroundColor(.white.opacity(0.35)), in: textRect)
-            var dark = c
-            dark.translateBy(x: 0, y: max(0.5, size * 0.05))
-            dark.draw(base.foregroundColor(.black.opacity(0.55)), in: textRect)
+        case .rubOn, .precisionPrint, .ballpoint, .listeningRoom:
             c.draw(main, in: textRect)
-        case .rubOn:
+        case .feltTip:
+            var bleed = c
+            bleed.addFilter(.blur(radius: max(0.2, size * 0.02)))
+            bleed.draw(base.foregroundColor(style.color.opacity(0.25 * opacity)), in: textRect)
             c.draw(main, in: textRect)
         }
     }

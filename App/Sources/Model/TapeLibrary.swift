@@ -30,6 +30,8 @@ final class TapeLibrary {
 
     private func cached(_ name: String) -> UIImage? { artCache.object(forKey: name as NSString) }
 
+    private let saveQueue = DispatchQueue(label: "com.micallb.spindle.library-save", qos: .utility)
+
     private struct Stored: Codable {
         var tapes: [Tape]
         var looseTracks: [TrackRef]
@@ -56,6 +58,7 @@ final class TapeLibrary {
 
     /// Read the collection again from disk (after a restore).
     func reload() {
+        waitForSaves()
         tapes = []
         looseTracks = []
         artCache.removeAllObjects()
@@ -79,11 +82,27 @@ final class TapeLibrary {
         }
     }
 
+    /// Encoded and written away from the main thread, one save after another in order, so
+    /// keeping the collection (every few seconds while a tape plays) never holds up the
+    /// reels or a scroll. `waitForSaves()` before anything reads or replaces the file.
     func save() {
         let stored = Stored(tapes: tapes, looseTracks: looseTracks)
-        if let data = try? JSONEncoder().encode(stored) {
-            try? data.write(to: dataURL, options: .atomic)
+        let url = dataURL
+        saveQueue.async {
+            if let data = try? JSONEncoder().encode(stored) {
+                try? data.write(to: url, options: .atomic)
+            }
         }
+    }
+
+    /// Let the decoded pictures go (a memory warning): they're read again when next shown.
+    func relieveMemory() {
+        artCache.removeAllObjects()
+    }
+
+    /// Return once every save asked for so far is on disk.
+    func waitForSaves() {
+        saveQueue.sync {}
     }
 
     // MARK: tapes
@@ -113,6 +132,24 @@ final class TapeLibrary {
 
     func move(from: IndexSet, to: Int) {
         tapes.move(fromOffsets: from, toOffset: to)
+        save()
+    }
+
+    /// The shelf order (MB: tapes dragged into place in the crate): put one tape where
+    /// another is, moving the rest along.
+    func move(_ id: UUID, to target: UUID) {
+        guard id != target, let from = tapes.firstIndex(where: { $0.id == id }),
+              let to = tapes.firstIndex(where: { $0.id == target }) else { return }
+        tapes.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        save()
+    }
+
+    /// The shelf order of some tapes (one shelf's, say), the others keeping their places.
+    func arrange(_ ordered: [UUID]) {
+        let set = Set(ordered)
+        let slots = tapes.indices.filter { set.contains(tapes[$0].id) }
+        let byID = Dictionary(uniqueKeysWithValues: tapes.map { ($0.id, $0) })
+        for (slot, id) in zip(slots, ordered) { if let t = byID[id] { tapes[slot] = t } }
         save()
     }
 
@@ -248,7 +285,7 @@ final class TapeLibrary {
         let tape = Tape(title: "Demo Tape", artist: "Spindle House Band", source: .files,
                         sideA: [refs[0], refs[1]], sideB: [refs[2]],
                         minutesPerSide: ceil((longest + 6) / 6) / 10, // a short "C2.6" so the reels visibly move
-                        shell: .clear, label: .stripes, tapeType: .metal, ink: .labelMaker)
+                        shell: .clear, label: .stripes, tapeType: .metal, ink: .typewriter)
         tapes = [tape]
         save()
     }

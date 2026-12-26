@@ -127,6 +127,25 @@ enum MusicLibrary {
         }
     }
 
+    enum Access { case allowed, notAsked, denied, restricted, unavailable }
+
+    /// Where the music library permission stands now.
+    static var access: Access {
+        guard isUsable else { return .unavailable }
+        switch MPMediaLibrary.authorizationStatus() {
+        case .authorized: return .allowed
+        case .notDetermined: return .notAsked
+        case .restricted: return .restricted
+        default: return .denied
+        }
+    }
+
+    /// Spindle's own page in the Settings app, where Media & Apple Music can be turned on.
+    @MainActor static func openSystemSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+    }
+
     struct Collection: Identifiable {
         let id: UInt64
         let title: String

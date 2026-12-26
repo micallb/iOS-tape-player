@@ -111,16 +111,12 @@ struct MechKey: View {
             }
         }
         .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    if !pressed { pressed = true; down() }
-                }
-                .onEnded { _ in
-                    pressed = false
-                    up()
-                }
-        )
+        .onPress(down: {
+            if !pressed { pressed = true; down() }
+        }, up: {
+            pressed = false
+            up()
+        })
         .animation(.spring(response: 0.11, dampingFraction: 0.55), value: isDown)
         .accessibilityElement()
         .accessibilityLabel(label)
@@ -362,29 +358,32 @@ private struct LEDRow: View {
 /// Three-digit mechanical tape counter. It counts reel turns, not seconds, so it
 /// runs faster near the start of a side — exactly like the real thing.
 struct TapeCounter: View {
+    /// Drawn smaller, for the strip under a photographed machine.
+    var compact = false
     @Environment(DeckController.self) var deck
 
     var body: some View {
         let raw = deck.motion.counter - deck.counterOffset
         let value = (raw.truncatingRemainder(dividingBy: 1000) + 1000).truncatingRemainder(dividingBy: 1000)
-        HStack(spacing: 6) {
-            HStack(spacing: 2) {
+        let k: CGFloat = compact ? 0.78 : 1
+        HStack(spacing: 6 * k) {
+            HStack(spacing: 2 * k) {
                 ForEach(0..<3, id: \.self) { i in
                     let place = pow(10.0, Double(2 - i))
-                    DigitWheel(value: odometer(value, place: place))
+                    DigitWheel(value: odometer(value, place: place), scale: k)
                 }
             }
-            .padding(3)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Color.black))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.black, .white.opacity(0.5)], startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
+            .padding(3 * k)
+            .background(RoundedRectangle(cornerRadius: 4 * k).fill(Color.black))
+            .overlay(RoundedRectangle(cornerRadius: 4 * k).strokeBorder(LinearGradient(colors: [.black, .white.opacity(0.5)], startPoint: .top, endPoint: .bottom), lineWidth: 1.2))
             Button { deck.resetCounter() } label: {
                 Circle()
-                    .fill(RadialGradient(colors: [Color(white: 0.92), Color(white: 0.55)], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 12))
-                    .frame(width: 18, height: 18)
+                    .fill(RadialGradient(colors: [Color(white: 0.92), Color(white: 0.55)], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: 12 * k))
+                    .frame(width: 18 * k, height: 18 * k)
                     .overlay(Circle().strokeBorder(.black.opacity(0.5), lineWidth: 1))
                     .shadow(color: .black.opacity(0.5), radius: 1.5, y: 1.5)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressDim())
             .accessibilityLabel("Reset counter")
         }
     }
@@ -401,21 +400,23 @@ struct TapeCounter: View {
 
 private struct DigitWheel: View {
     let value: Double // 0..<10, fractional while rolling
+    var scale: CGFloat = 1
 
     var body: some View {
-        let h: CGFloat = 22
+        let h: CGFloat = 22 * scale, w: CGFloat = 15 * scale
         ZStack {
             VStack(spacing: 0) {
                 ForEach(0..<11, id: \.self) { n in
                     Text("\(n % 10)")
-                        .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 17 * scale, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Color(white: 0.93))
-                        .frame(width: 15, height: h)
+                        .frame(width: w, height: h)
                 }
             }
+            .frame(width: w, height: h * 11)
             .offset(y: CGFloat(5 - value) * h)
         }
-        .frame(width: 15, height: h)
+        .frame(width: w, height: h)
         .clipped()
         .background(Color(white: 0.12))
         .overlay(LinearGradient(colors: [.black.opacity(0.85), .clear, .clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom))

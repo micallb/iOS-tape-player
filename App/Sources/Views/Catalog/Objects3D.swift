@@ -69,6 +69,7 @@ struct ObjectStage: UIViewRepresentable {
     let deck: DeckController
     var mode: ExploreMode = .packed
     var onTap: (String) -> Void = { _ in }
+    @Environment(\.stageLook) private var env
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -88,11 +89,13 @@ struct ObjectStage: UIViewRepresentable {
         c.minimumVerticalAngle = -8
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
         v.addGestureRecognizer(tap)
+        Objects3D.apply(env, to: model.scene)
         context.coordinator.attach(v, model: model, deck: deck, mode: mode, onTap: onTap)
         return v
     }
 
     func updateUIView(_ v: SCNView, context: Context) {
+        Objects3D.apply(env, to: model.scene)
         context.coordinator.attach(v, model: model, deck: deck, mode: mode, onTap: onTap)
     }
 
@@ -129,6 +132,8 @@ struct ObjectStage: UIViewRepresentable {
             guard link == nil else { return }
             let proxy = StageLinkProxy { [weak self] in self?.frame() }
             let l = CADisplayLink(target: proxy, selector: #selector(StageLinkProxy.step))
+            // The scene only follows the deck: 60 a second at most, never ProMotion's 120.
+            l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
             l.add(to: .main, forMode: .common)
             link = l
         }
@@ -329,7 +334,12 @@ final class CassetteRig {
         let rimShape = SCNShape(path: outer, extrusionDepth: d - 0.1)
         rimShape.chamferRadius = 0.5
         rimShape.chamferMode = .both
-        let rimMat = Objects3D.moulded(shellColor.withAlphaComponent(opacity < 0.95 ? max(0.4, opacity) : 1), roughness: 0.55)
+        // The rim takes the shell's finish (Studio): its roughness, and a frosted or smoked tone.
+        let finish = tape.shellFinish
+        var rimColor = shellColor.withAlphaComponent(opacity < 0.95 ? max(0.4, opacity) : 1)
+        if finish == .frosted { rimColor = UIColor(Color(uiColor: rimColor).mix(.white, 0.25)) }
+        if finish == .smoked { rimColor = UIColor(Color(uiColor: rimColor).mix(.black, 0.3)) }
+        let rimMat = Objects3D.moulded(rimColor, roughness: finish?.roughness ?? 0.55)
         if opacity < 0.95 {
             rimMat.blendMode = .alpha
             rimMat.transparencyMode = .dualLayer
@@ -376,7 +386,7 @@ final class CassetteRig {
         }
 
         // Tape packs on their hubs: satin oxide edges.
-        let tapeMat = Objects3D.moulded(UIColor(red: 0.16, green: 0.1, blue: 0.07, alpha: 1), roughness: 0.48)
+        let tapeMat = Objects3D.moulded(tape.look?.ribbon?.uiColor ?? UIColor(red: 0.16, green: 0.1, blue: 0.07, alpha: 1), roughness: 0.48)
         for (pack, hub, c) in [(leftPack, leftHub, G.leftHub), (rightPack, rightHub, G.rightHub)] {
             pack.radialSegmentCount = 72
             pack.materials = [tapeMat]
@@ -385,7 +395,7 @@ final class CassetteRig {
             packNode.position = Objects3D.point(c)
             root.addChildNode(packNode)
             hub.position = Objects3D.point(c)
-            hub.addChildNode(Objects3D.hub())
+            hub.addChildNode(Objects3D.hub(tape.hubs?.uiColor ?? UIColor(white: 0.93, alpha: 1)))
             root.addChildNode(hub)
         }
 
@@ -444,9 +454,15 @@ final class CassetteRig {
 
     /// Draw the half facing away first, so the near one (and its window) lies over it.
     func facing(front isFront: Bool) {
+        // Called every frame: change the scene only when the facing changes, so SceneKit
+        // isn't asked to draw again while nothing moves.
+        guard isFront != shownFront else { return }
+        shownFront = isFront
         front.renderingOrder = isFront ? 21 : 20
         back.renderingOrder = isFront ? 20 : 21
     }
+    private var shownFront: Bool?
+    private var shownAngles: [Float] = []
 
     /// Size the packs for how far the tape is wound, and turn the hubs.
     func wind(x: Double, faceUp: Side, leftAngle: Double, rightAngle: Double) {
@@ -466,13 +482,11 @@ final class CassetteRig {
         }
         guard leftAngle.isFinite, rightAngle.isFinite else { return }
         // Angles are as seen on the face-up side; SceneKit turns anticlockwise for positive z.
-        if faceUp == .a {
-            leftHub.eulerAngles.z = Float(-leftAngle)
-            rightHub.eulerAngles.z = Float(-rightAngle)
-        } else {
-            leftHub.eulerAngles.z = Float(rightAngle)
-            rightHub.eulerAngles.z = Float(leftAngle)
-        }
+        let angles: [Float] = faceUp == .a ? [Float(-leftAngle), Float(-rightAngle)] : [Float(rightAngle), Float(leftAngle)]
+        guard angles != shownAngles else { return }
+        shownAngles = angles
+        leftHub.eulerAngles.z = angles[0]
+        rightHub.eulerAngles.z = angles[1]
     }
 }
 
@@ -487,7 +501,8 @@ final class CaseRig {
     /// Where the cassette sits in the tray, and lifted just out of it (scene space).
     var packed = Pose(position: SCNVector3Zero)
     var lifted = Pose(position: SCNVector3Zero)
-    let cameraPacked = Pose.looking(from: SCNVector3(0, 30, 268), at: SCNVector3Zero)
+    /// Close enough for the case to fill about nine tenths of the height it's given.
+    let cameraPacked = Pose.looking(from: SCNVector3(0, 27, 240), at: SCNVector3Zero)
     let cameraOut = Pose.looking(from: SCNVector3(0, 26, 212), at: SCNVector3Zero)
     /// How far the lid opens, and where the case goes while the tape is out.
     let openAngle: Float = -1.95
@@ -531,17 +546,33 @@ final class CaseRig {
             return n
         }
 
-        // Lid: front, spine wall, and the front part of each end.
-        inLid(slab(W, H, wall, plate), SCNVector3(0, 0, Float(D / 2 - wall / 2)))
-        inLid(slab(wall, H, D - wall, edge), SCNVector3(Float(-W / 2 + wall / 2), 0, Float(-wall / 2)))
+        // Lid: front, spine wall, and the front part of each end. Clear as usual, or in the
+        // case plastic chosen for the tape (Studio), apart from the tray below.
+        let (lidPlate, lidEdge): (SCNMaterial, SCNMaterial) = {
+            switch tape.look?.casePlastic ?? .clear {
+            case .clear:
+                return (plate, edge)
+            case .smoke:
+                let m = Objects3D.clearPlastic(0.38, roughness: 0.12, tint: UIColor(white: 0.16, alpha: 1))
+                return (m, Objects3D.clearPlastic(0.5, roughness: 0.12, tint: UIColor(white: 0.16, alpha: 1)))
+            case .tinted:
+                let c = UIColor(Color(hexString: tape.look?.caseTint) ?? Color(red: 0.25, green: 0.45, blue: 0.8))
+                return (Objects3D.clearPlastic(0.3, roughness: 0.12, tint: c), Objects3D.clearPlastic(0.45, roughness: 0.12, tint: c))
+            case .frosted:
+                let m = Objects3D.clearPlastic(0.42, roughness: 0.62, tint: UIColor(white: 0.96, alpha: 1))
+                return (m, Objects3D.clearPlastic(0.5, roughness: 0.6, tint: UIColor(white: 0.96, alpha: 1)))
+            }
+        }()
+        inLid(slab(W, H, wall, lidPlate), SCNVector3(0, 0, Float(D / 2 - wall / 2)))
+        inLid(slab(wall, H, D - wall, lidEdge), SCNVector3(Float(-W / 2 + wall / 2), 0, Float(-wall / 2)))
         let lidEnd = D * 0.55
         for y in [H / 2 - wall / 2, -(H / 2 - wall / 2)] {
-            inLid(slab(W - wall, wall, lidEnd, edge), SCNVector3(Float(wall / 2), Float(y), Float(D / 2 - lidEnd / 2)))
+            inLid(slab(W - wall, wall, lidEnd, lidEdge), SCNVector3(Float(wall / 2), Float(y), Float(D / 2 - lidEnd / 2)))
         }
         // Hinge knuckles.
         for y in [H / 2 - 7, H / 2 - 21, -(H / 2 - 21), -(H / 2 - 7)] {
             let k = SCNCylinder(radius: 1.5, height: 7)
-            k.materials = [edge]
+            k.materials = [lidEdge]
             let n = SCNNode(geometry: k)
             n.name = "glass"
             n.renderingOrder = 41
@@ -550,12 +581,29 @@ final class CaseRig {
         }
 
         // Tray: back, the lip on the open side, the back part of each end, and the posts.
-        inTray(slab(W, H, wall, plate), SCNVector3(0, 0, Float(-D / 2 + wall / 2)))
+        // Clear as usual, or moulded in smoke, black or a colour (Studio).
+        let (trayPlate, trayEdge): (SCNMaterial, SCNMaterial) = {
+            switch tape.look?.tray ?? .clear {
+            case .clear:
+                return (plate, edge)
+            case .smoke:
+                let smoke = Objects3D.clearPlastic(0.55, roughness: 0.12, tint: UIColor(white: 0.18, alpha: 1))
+                return (smoke, smoke)
+            case .black:
+                let black = Objects3D.plastic(UIColor(white: 0.06, alpha: 1), roughness: 0.35)
+                return (black, black)
+            case .colour:
+                let c = UIColor(Color(hexString: tape.look?.trayColor) ?? Color(red: 0.85, green: 0.25, blue: 0.2))
+                let m = Objects3D.plastic(c, roughness: 0.35)
+                return (m, m)
+            }
+        }()
+        inTray(slab(W, H, wall, trayPlate), SCNVector3(0, 0, Float(-D / 2 + wall / 2)))
         let trayDepth = D - lidEnd
-        inTray(slab(wall, H - 2 * wall, trayDepth, edge),
+        inTray(slab(wall, H - 2 * wall, trayDepth, trayEdge),
                SCNVector3(Float(W / 2 - wall / 2), 0, Float(-D / 2 + trayDepth / 2)))
         for y in [H / 2 - wall / 2, -(H / 2 - wall / 2)] {
-            inTray(slab(W - wall, wall, trayDepth, edge), SCNVector3(Float(wall / 2), Float(y), Float(-D / 2 + trayDepth / 2)))
+            inTray(slab(W - wall, wall, trayDepth, trayEdge), SCNVector3(Float(wall / 2), Float(y), Float(-D / 2 + trayDepth / 2)))
         }
 
         // The J-card: its front under the lid, the spine against the spine wall, the flap
@@ -571,7 +619,10 @@ final class CaseRig {
         spine.name = "jcard"
         spine.eulerAngles.y = -.pi / 2
         inLid(spine, SCNVector3(Float(left + 0.25), 0, Float(frontZ - spineW / 2)))
-        let flap = Objects3D.card(library.originalImage(for: tape, "Back"), fill: paper, width: flapW, height: cardH)
+        // The flap: the original's back panel where there is one, else the tape's own back
+        // panel, printed with its songs and details.
+        let flap = Objects3D.card(library.originalImage(for: tape, "Back") ?? Objects3D.backPanelImage(tape),
+                                  fill: paper, width: flapW, height: cardH)
         flap.eulerAngles.y = .pi
         inTray(flap, SCNVector3(Float(left + 0.4 + flapW / 2), 0, Float(-D / 2 + wall + 0.3)))
 
@@ -632,6 +683,7 @@ enum Objects3D {
 
     /// A desk by a window: a soft, low-contrast room for reflections, a warm key light
     /// with a soft shadow, a cool fill, and an invisible table that only takes shadows.
+    /// Its lights are named so a room (SpindleEnvironment) can set them: Objects3D.apply.
     static func baseScene(floorY: Float) -> SCNScene {
         let scene = SCNScene()
         scene.background.contents = UIColor.clear
@@ -655,6 +707,7 @@ enum Objects3D {
         key.zNear = 1
         key.zFar = 1600
         let keyNode = SCNNode()
+        keyNode.name = "spindle.key"
         keyNode.light = key
         keyNode.position = SCNVector3(-180, 420, 260)
         keyNode.look(at: SCNVector3Zero)
@@ -665,6 +718,7 @@ enum Objects3D {
         rim.intensity = 260
         rim.color = UIColor(red: 0.85, green: 0.9, blue: 1, alpha: 1)
         let rimNode = SCNNode()
+        rimNode.name = "spindle.rim"
         rimNode.light = rim
         rimNode.position = SCNVector3(220, 160, -260)
         rimNode.look(at: SCNVector3Zero)
@@ -675,6 +729,7 @@ enum Objects3D {
         fill.intensity = 110
         fill.color = UIColor(red: 0.92, green: 0.94, blue: 1, alpha: 1)
         let fillNode = SCNNode()
+        fillNode.name = "spindle.fill"
         fillNode.light = fill
         scene.rootNode.addChildNode(fillNode)
 
@@ -815,6 +870,8 @@ enum Objects3D {
     static func wood() -> SCNMaterial {
         let m = moulded(woodImage, roughness: 0.74)
         m.normal.intensity = 0.25
+        // The room's wood replaces the drawn pine (Objects3D.apply).
+        m.name = woodMaterialName
         return m
     }
 
@@ -843,6 +900,9 @@ enum Objects3D {
         m.normal.wrapS = .repeat
         m.normal.wrapT = .repeat
         m.normal.contentsTransform = SCNMatrix4MakeScale(3, 3, 1)
+        // The room keeps clear plastic from glaring on a light table (Objects3D.apply).
+        m.name = clearMaterialName
+        m.multiply.contents = UIColor(white: clearPlasticLevel, alpha: 1)
         smooth(m)
         return m
     }
@@ -971,7 +1031,7 @@ enum Objects3D {
     }
 
     /// A white hub with the six drive teeth in its hole.
-    static func hub() -> SCNNode {
+    static func hub(_ color: UIColor = UIColor(white: 0.93, alpha: 1)) -> SCNNode {
         let outer = UIBezierPath(ovalIn: CGRect(x: -G.hubRadius, y: -G.hubRadius, width: G.hubRadius * 2, height: G.hubRadius * 2))
         let hole = UIBezierPath()
         let r = G.spindleHoleRadius, tooth: CGFloat = 1.25, depth: CGFloat = 1.1
@@ -989,8 +1049,8 @@ enum Objects3D {
         outer.usesEvenOddFillRule = true
         let shape = SCNShape(path: outer, extrusionDepth: CassetteRig.tapeWidth + 1.6)
         shape.chamferRadius = 0.25
-        let white = moulded(UIColor(white: 0.93, alpha: 1), roughness: 0.5)
-        shape.materials = [white, white, white, white]
+        let moulding = moulded(color, roughness: 0.5)
+        shape.materials = [moulding, moulding, moulding, moulding]
         // Clips that hold the tape's leader, two small dark slots in the hub's rim.
         let node = SCNNode(geometry: shape)
         for a in [CGFloat.pi * 0.25, CGFloat.pi * 1.25] {
@@ -1020,10 +1080,25 @@ enum Objects3D {
     // MARK: textures
 
     /// Printed pictures already made, by tape and what's printed on it.
-    private static let prints = NSCache<NSString, UIImage>()
+    /// Capped by count and by bytes: a colour dragged in the editor makes a new print at
+    /// every step, and only the latest few are worth keeping. Emptied on a memory warning.
+    private static let prints: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 60
+        c.totalCostLimit = 96 << 20
+        return c
+    }()
+
+    private static func keep(_ img: UIImage, _ key: NSString) {
+        let cost = Int(img.size.width * img.scale * img.size.height * img.scale * 4)
+        prints.setObject(img, forKey: key, cost: cost)
+    }
+
+    /// Let every print go (memory warning); they're drawn again when next needed.
+    static func purgePrints() { prints.removeAllObjects() }
 
     static func printKey(_ tape: Tape, _ what: String) -> NSString {
-        "\(what)|\(tape.id)|\(tape.title)|\(tape.artist)|\(tape.label.rawValue)|\(tape.shell.rawValue)|\(tape.ink.rawValue)|\(tape.original?.mbid ?? "")" as NSString
+        "\(what)|\(tape.id)|\(tape.lookKey)|\(tape.original?.mbid ?? "")" as NSString
     }
 
     /// The J-card's front as printed (scan, or art over the title strip), 10 px a millimetre.
@@ -1038,22 +1113,42 @@ enum Objects3D {
         r.scale = 1
         r.isOpaque = true
         let img = r.uiImage
-        if let img { prints.setObject(img, forKey: key) }
+        if let img { keep(img, key) }
+        return img
+    }
+
+    /// The J-card's back panel (the flap behind the tape), drawn for this tape.
+    @MainActor
+    static func backPanelImage(_ tape: Tape) -> UIImage? {
+        let key = printKey(tape, "back|\(tape.sideA.count)|\(tape.sideB.count)|\(tape.allTracks.map(\.title).joined())")
+        if let img = prints.object(forKey: key) { return img }
+        let r = ImageRenderer(content: JCardFlapPrint(tape: tape).frame(width: 150, height: 1016))
+        r.scale = 1
+        r.isOpaque = true
+        let img = r.uiImage
+        if let img { keep(img, key) }
         return img
     }
 
     /// One face of the shell exactly as the 2D cassette draws it (window left clear).
     @MainActor
     static func shellImage(_ tape: Tape, side: Side, library: TapeLibrary) -> UIImage? {
+        // Kept, so folding the Duo (which builds the 3D views afresh) doesn't draw the
+        // same shell again.
+        let key = printKey(tape, "shell\(side.rawValue)")
+        if let img = prints.object(forKey: key) { return img }
+        let shown = tape.dressed(for: side).label
         let view = CassetteShell(tape: tape, side: side, artwork: library.artwork(for: tape),
-                                 photo: tape.label == .photo ? library.originalImage(for: tape, "Medium") : nil,
-                                 labelArt: tape.label == .original ? library.originalImage(for: tape, "Label") : nil,
+                                 photo: shown == .photo ? library.originalImage(for: tape, "Medium") : nil,
+                                 labelArt: shown == .original ? library.originalImage(for: tape, "Label") : nil,
                                  palette: library.palette(for: tape))
             .frame(width: G.width * 10, height: G.height * 10)
         let r = ImageRenderer(content: view)
         r.scale = 2
         r.isOpaque = false
-        return r.uiImage
+        let img = r.uiImage
+        if let img { keep(img, key) }
+        return img
     }
 
     @MainActor
@@ -1071,7 +1166,7 @@ enum Objects3D {
             r.scale = 2
             img = r.uiImage
         }
-        if let img { prints.setObject(img, forKey: key) }
+        if let img { keep(img, key) }
         return img
     }
 

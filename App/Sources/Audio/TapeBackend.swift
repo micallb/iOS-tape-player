@@ -28,4 +28,17 @@ protocol TapeBackend: AnyObject {
     /// Called every frame by the deck.
     func tick()
     func unload()
+    /// Nothing is meant to sound: let the audio hardware go now (in the background the
+    /// deck's frame clock stops, so the backend can't wait to notice by itself).
+    func sleep()
+    /// Whether the music is really going, asking whatever plays it.
+    var isSounding: Bool { get }
+    /// The music was paused by someone else: note where, without touching the player.
+    func wasPausedOutside()
+}
+
+extension TapeBackend {
+    func sleep() {}
+    var isSounding: Bool { isPlaying }
+    func wasPausedOutside() { pause() }
 }

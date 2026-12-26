@@ -1,0 +1,211 @@
+name: App Store build
+
+# The App Store flavour (appstore.yml over project.yml, with APPSTORE set).
+#
+# * Always: builds it unsigned, which proves it compiles, and keeps that IPA as an
+#   artifact (sideload it to try the App Store code paths without paying Apple).
+# * On the production branch, once the App Store Connect secrets are set: archives it,
+#   signs it with your team (Xcode's automatic signing, through the API key) and uploads
+#   it to App Store Connect, where it shows up in TestFlight.
+#
+# Secrets (Settings › Secrets and variables › Actions), see docs/APP_STORE.md:
+#   APPLE_TEAM_ID    10-character Team ID
+#   ASC_KEY_ID       App Store Connect API key ID
+#   ASC_ISSUER_ID    its issuer ID
+#   ASC_KEY_P8       the whole AuthKey_XXXX.p8 file, pasted as text
+
+# Production branch only: Mac build minutes are metered once the repo is private.
+on:
+  push:
+    # The production branch, and the 1.0 release-candidate branch (it builds the unsigned
+    # IPA only: the TestFlight upload below runs on the production branch alone).
+    branches: ["claude/loving-faraday-qrd8gw", "claude/release-1.0-appstore"]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appstore-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The version the App Store shows. Raise it for each version you submit for review;
+  # TestFlight builds of one version are told apart by the build number (the run number).
+  VERSION: "1.0.0"
+  PRODUCTION_BRANCH: claude/loving-faraday-qrd8gw
+
+jobs:
+  appstore:
+    runs-on: xcode-27
+    env:
+      HAS_KEYS: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # App Store Connect only takes builds from a released Xcode and SDK, and the iPhone
+      # Duo's full inner screen needs the iOS 27.1 SDK or newer. Take the newest Xcode 27
+      # that is a release (no beta or release candidate), and stop if there isn't one.
+      - name: Select the newest released Xcode 27 (SDK 27.1 or later)
+        run: |
+          XC=""
+          for x in $(ls -d /Applications/Xcode_27*.app | sort -rV); do
+            case "$(basename "$x" | tr '[:upper:]' '[:lower:]')" in
+              *beta*|*_rc*|*release_candidate*) echo "skip $x (prerelease)"; continue;;
+            esac
+            [ -L "$x" ] && continue  # version aliases point at an app listed anyway
+            LIC="$x/Contents/Resources/LicenseInfo.plist"
+            if [ -f "$LIC" ]; then
+              TYPE=$(/usr/libexec/PlistBuddy -c "Print :licenseType" "$LIC" 2>/dev/null || echo unknown)
+              [ "$TYPE" = "GM" ] || { echo "skip $x (license $TYPE)"; continue; }
+            fi
+            XC="$x"; break
+          done
+          [ -n "$XC" ] || { echo "::error::No released Xcode 27 on this runner"; exit 1; }
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "Using $XC, iOS SDK $SDK"
+          python3 -c "import sys; v=tuple(map(int,'$SDK'.split('.')[:2])); sys.exit(0 if v>=(27,1) else 'iOS SDK $SDK is older than 27.1: the iPhone Duo would not get its full inner screen')"
+
+      - name: Studio test switch stays out of this build (source check)
+        run: python3 scripts/check_studio_isolation.py
+
+      - name: Generate the App Store project
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec appstore.yml
+
+      - name: Build unsigned (compile check)
+        run: |
+          set -o pipefail
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | grep -E "error:|warning: .*APPSTORE|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/Spindle.app dist/Payload/
+          (cd dist && zip -qry Spindle-AppStore-unsigned.ipa Payload)
+
+      - name: Check the App Store build has no sideload-only code in it
+        run: |
+          BIN=build/Build/Products/Release-iphoneos/Spindle.app
+          # Browser impersonation and Apple's undocumented services (what the old Apple
+          # Music radio used), and reading playlists off Apple's web pages, must never come back into an App Store build.
+          if strings -a "$BIN/Spindle" | grep -E "itsliveradio|radio-browser|Mozilla/5.0|application/ld"; then
+            echo "::error::Sideload-only code made it into the App Store build"; exit 1
+          fi
+          if strings -a "$BIN/PlugIns/SpindleShare.appex/SpindleShare" | grep -F "openURL:options:completionHandler:"; then
+            echo "::error::The share extension opens the app by a way App Review rejects"; exit 1
+          fi
+          if strings -a "$BIN/Spindle" | grep -F "Unlocked in this test build" || [ -e "$BIN/DemoTapes.zip" ]; then
+            echo "::error::Phone-test code or demo tapes made it into the App Store build"; exit 1
+          fi
+          test -f "$BIN/PrivacyInfo.xcprivacy"
+
+      - name: Check the App Store build's settings
+        run: |
+          P=build/Build/Products/Release-iphoneos/Spindle.app/Info.plist
+          FAMILY=$(/usr/libexec/PlistBuddy -c "Print :UIDeviceFamily" "$P" | tr -d ' {}\n' | sed 's/Array//')
+          SDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" "$P")
+          XCODE=$(/usr/libexec/PlistBuddy -c "Print :DTXcode" "$P")
+          V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$P")
+          echo "Device family: $FAMILY  SDK: $SDK  Xcode: $XCODE  Version: $V"
+          ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$P")
+          SHARE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$(dirname "$P")/PlugIns/SpindleShare.appex/Info.plist")
+          echo "App ID: $ID  Share extension: $SHARE"
+          [ "$ID" = "com.chariotventures.spindle" ] && [ "$SHARE" = "$ID.share" ] || { echo "::error::Wrong app ID ($ID, $SHARE)"; exit 1; }
+          [ "$FAMILY" = "1" ] || { echo "::error::The App Store build must be iPhone only (UIDeviceFamily $FAMILY)"; exit 1; }
+          [ "$V" = "$VERSION" ] || { echo "::error::Version $V, expected $VERSION"; exit 1; }
+          python3 -c "import sys,re; v=tuple(map(int,re.findall(r'\d+','$SDK')[:2])); sys.exit(0 if v>=(27,1) else 'Built with $SDK: needs iOS 27.1 or later')"
+          echo "::notice title=App Store build::iPhone only, version $V, $SDK, Xcode $XCODE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spindle-AppStore-unsigned
+          path: dist/Spindle-AppStore-unsigned.ipa
+          # Long enough to test a release candidate through SideStore (artifact storage is
+          # free on a public repository).
+          retention-days: 14
+
+      - name: Archive, sign and upload to TestFlight
+        if: env.HAS_KEYS == 'true' && github.ref_name == env.PRODUCTION_BRANCH
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -o pipefail
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY"
+                -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild -project Spindle.xcodeproj -scheme Spindle -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Spindle.xcarchive \
+            DEVELOPMENT_TEAM="$TEAM_ID" MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            "${AUTH[@]}" archive 2>&1 | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
+          grep -q "ARCHIVE SUCCEEDED" archive.log
+          cp AppStore/ExportOptions.plist "$RUNNER_TEMP/ExportOptions.plist"
+          plutil -replace teamID -string "$TEAM_ID" "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath build/Spindle.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath build/export \
+            "${AUTH[@]}" 2>&1 | tee export.log | grep -E "error:|Upload|EXPORT (SUCCEEDED|FAILED)" || true
+          grep -q "EXPORT SUCCEEDED" export.log
+          rm -f "$KEY"
+          echo "Uploaded $VERSION (${{ github.run_number }}). It shows in TestFlight once App Store Connect has processed it."
+
+      - name: Show the log on failure
+        if: failure()
+        run: |
+          for f in build.log archive.log export.log; do
+            [ -f "$f" ] && { echo "===== $f"; grep -nE "error:|fatal" "$f" | head -100; tail -n 60 "$f"; }
+          done
+          true
+
+      # Last, as it swaps the project for one with the check in it. Spindle is designed for
+      # iPhone Duo, but it's offered on every iPhone, so look at it on two ordinary ones.
+      - name: Spindle on ordinary iPhones (simulator)
+        id: phones
+        timeout-minutes: 20
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodegen generate --spec iphone-check.yml
+          # The largest and the smallest ordinary iPhone on the newest iOS here.
+          xcrun simctl list devices available -j | python3 -c "
+          import json, re, sys
+          d = json.load(sys.stdin)['devices']
+          def version(k): return [int(x) for x in re.search(r'iOS-([\d-]+)', k).group(1).split('-') if x]
+          for k in sorted((k for k in d if re.search(r'SimRuntime\.iOS-\d', k)), key=version, reverse=True):
+              phones = [x for x in d[k] if x['name'].startswith('iPhone') and 'Duo' not in x['name']]
+              if phones:
+                  big = [x for x in phones if 'Pro Max' in x['name']] or phones
+                  small = [x for x in phones if re.search(r'\de$|SE', x['name'])] or [x for x in phones if x not in big] or phones
+                  for x in {y['udid']: y for y in (big[0], small[0])}.values(): print(x['udid'], x['name'])
+                  break
+          " | tee phones.txt
+          [ -s phones.txt ] || { echo "::warning::No ordinary iPhone simulator here"; exit 1; }
+          mkdir -p shots
+          DEST=(); while read -r ID NAME; do DEST+=(-destination "id=$ID"); done < phones.txt
+          TEST_RUNNER_SHOTS="$PWD/shots" xcodebuild -project Spindle.xcodeproj -scheme IPhoneCheck \
+            "${DEST[@]}" -derivedDataPath build-phones CODE_SIGNING_ALLOWED=NO test 2>&1 | tee phones.log \
+            | grep -E "error:|Test Case .*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)" || true
+          ls -la shots
+          grep -q "TEST SUCCEEDED" phones.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Spindle-on-ordinary-iPhones
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Report the ordinary iPhone check
+        if: steps.phones.outcome == 'failure'
+        run: echo "::warning title=Ordinary iPhones::The check on ordinary iPhones found something; see its step."

@@ -52,6 +52,8 @@ struct PlayerModel: Identifiable, Equatable {
     var caption = "STEREO CASSETTE PLAYER"
     /// Optional photographic texture for the body in Resources/Skin.
     var skin: String? = nil
+    /// One of the Spindle Studio collection (see StudioCatalog).
+    var isStudio = false
 
     static func == (a: PlayerModel, b: PlayerModel) -> Bool { a.id == b.id }
 
@@ -66,6 +68,10 @@ struct PlayerModel: Identifiable, Equatable {
     static func find(_ id: String) -> PlayerModel {
         all.first { $0.id == id } ?? all[0]
     }
+
+    /// The free players (all twenty), and the Studio collection.
+    static var free: [PlayerModel] { all.filter { !$0.isStudio } }
+    static var studio: [PlayerModel] { all.filter(\.isStudio) }
 
     static let all: [PlayerModel] = [
         // MARK: Portables
@@ -173,6 +179,25 @@ struct PlayerModel: Identifiable, Equatable {
                     body: Color(white: 0.16), band: Color(white: 0.07), bandMaterial: .gloss,
                     accent: Color(red: 0.86, green: 0.72, blue: 0.42), keyStyle: .plastic, keyColor: Color(white: 0.26),
                     meters: .leds, counter: true, display: .vfd, code: "D-420", caption: "3 HEAD · CLOSED LOOP DUAL CAPSTAN"),
+
+        // MARK: Spindle Studio
+        // Original designs (Studio asset package), each with its own measured door, keys
+        // and relief; nothing taken from a real product.
+        PlayerModel(id: "s85", name: "S-85 Silver", year: 1985,
+                    family: .portable, material: .brushed,
+                    body: Color(red: 0.74, green: 0.73, blue: 0.71), band: Color(red: 0.62, green: 0.61, blue: 0.6), bandMaterial: .brushed,
+                    accent: Color(red: 0.2, green: 0.2, blue: 0.22), keyStyle: .metal, keyColor: Color(white: 0.72),
+                    code: "S-85", caption: "STEREO", isStudio: true),
+        PlayerModel(id: "d82", name: "D-82 Component", year: 1982,
+                    family: .homeDeck, material: .brushed,
+                    body: Color(red: 0.72, green: 0.7, blue: 0.67), band: Color(white: 0.16), bandMaterial: .anodized,
+                    accent: Color(red: 0.78, green: 0.22, blue: 0.16), keyStyle: .metal, keyColor: Color(white: 0.78),
+                    meters: .needles, code: "D-82", caption: "STEREO", isStudio: true),
+        PlayerModel(id: "t94", name: "T-94 Smoked Teal", year: 1994,
+                    family: .portable, material: .translucent,
+                    body: Color(red: 0.16, green: 0.34, blue: 0.34), band: Color(white: 0.22), bandMaterial: .rubber,
+                    accent: Color(white: 0.85), keyStyle: .rubber, keyColor: Color(white: 0.26),
+                    code: "T-94", caption: "STEREO CASSETTE PLAYER", isStudio: true),
     ]
 }
 

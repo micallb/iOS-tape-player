@@ -12,17 +12,11 @@ struct LinerNotesView: View {
             TapeObjectViewer(tape: library.tape(tape.id) ?? tape)
                 .padding(.top, 8)
             .background(CatalogBackground())
+            // A sheet over the player: the dark felt in every room.
+            .onFelt()
             .navigationTitle(tape.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                if let url = tape.original?.pageURL {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Link(destination: url) { Image(systemName: "info.circle") }
-                            .accessibilityLabel("Release details on MusicBrainz")
-                    }
-                }
-            }
+            .sheetBottom(close: "Done") { dismiss() }
         }
     }
 }

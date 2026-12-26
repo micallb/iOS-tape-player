@@ -89,6 +89,18 @@ Same template and framing, different design:
 | `label_kraft.png` | brown kraft paper with natural fibres and a faint dashed border, no stripes |
 | `label_minimal.png` | bright white glossy printed label with one thin black rule across the band area |
 
+### Curated labels (finished artwork, not generated)
+
+`label_hifi.png`, `label_personal.png`, `label_analog.png` and `label_studio_take.png` are the
+approved Hi-Fi, Personal, Analog and Studio Take designs: 1154×580 RGBA, registered to
+`CassettePaths.labelRect()` (9, 4.4, 82.4 × 41.4 mm), transparent where there is no label and
+in the window. Drop them in as they are: don't run the skin importer over them, crop or
+flatten them. Their title, side and length are set live by `LabelDesign` (Swift), in Barlow
+Condensed and Caveat (`App/Resources/Fonts`, SIL Open Font License).
+
+`shell_frosted_blue_tint.png` (1406×893) is a translucent tint laid over `shell_clear.png`
+for the Frosted blue shell; the clear shell itself is unchanged.
+
 ### `hub.png`: the reel hub (spins in the app)
 **Attach guide:** `guide_hub.png` · square 1024×1024
 
@@ -172,6 +184,35 @@ Portrait 1024×1536
 If you'd rather a different mood, use the same prompt with one of these surfaces instead:
 **black smoked acrylic with a soft reflection band**, **dark grey anodised aluminium plate**,
 or **worn black leather desk blotter**.
+
+### Environments (Settings › Look › Environment)
+
+Five rooms ship with 1.0, each a table, a light and a crate wood (see `App/Sources/Model/SpindleEnvironment.swift`):
+
+| File | Used for | Notes |
+|---|---|---|
+| `env_analog_studio.jpg` | Analog Studio table (default) | From the supplied `environment_analog_studio.png`, shifted about 30% toward #E8E0D1 so it reads warm ivory rather than yellow. The original stays outside the app. |
+| `env_midnight_hifi.jpg` | Midnight Hi-Fi table | Supplied `environment_midnight_hifi.png`, unchanged apart from JPEG. |
+| `crate_walnut.jpg` | Crate wood in Analog Studio (3D crate and the top-down rack) | Supplied `crate_warm_walnut.png`. |
+| `crate_smoked_ash.jpg` | Crate wood in Midnight Hi-Fi | Supplied `crate_smoked_ash.png`. |
+
+All are 1254 × 1254, JPEG quality 88. Tables are aspect-filled (cropped, never stretched). `backdrop` and `browser_surface`, if present, still override the table, and `crate_front` is only used when the room woods are missing.
+
+Three photographed rooms follow, each three plates of one table seen from a chair with the
+room behind it. The plate nearest in shape to the space it fills is used (the tall cover
+screen, an upright inner screen, a wide one), aspect-filled from the top so the back edge of
+the table stays high, and decoded at the pixels it covers (`Skin.plate`). A soft wash down
+from the top keeps the toolbar's words readable over the bright wall.
+
+| Files | Room | Notes |
+|---|---|---|
+| `sunday_afternoon_{cover,portrait,landscape}.webp` | Sunday Afternoon | Walnut table by a window; crate walnut |
+| `tokyo_tape_workshop_{cover,portrait,landscape}.webp` | Tokyo Tape Workshop | Sage cutting mat on a bench; crate smoked ash |
+| `bedroom_96_{cover,portrait,landscape}.webp` | Bedroom ’96 | Birch desk in daylight; crate walnut |
+
+Supplied in `Spindle_Photorealistic_Environments_Final.zip` (WebP q94 exports, 1440 × 3120,
+2100 × 3000 and 3000 × 2100; checksums match its asset-manifest.json). Its unmodified native
+PNGs stay outside the app. Generated for Spindle: no stock photographs.
 
 ### `jcard_blank.png`: blank J-card board (home-made tapes' cases and tracklist)
 Square 1024×1024

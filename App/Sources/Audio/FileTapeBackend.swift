@@ -438,6 +438,13 @@ final class FileTapeBackend: TapeBackend {
         }
     }
 
+    func sleep() {
+        guard !isPlaying else { return }
+        shared.hissTarget = 0
+        shared.setLevels(0, 0)
+        if engine.isRunning { engine.pause() }
+    }
+
     func unload() {
         generation += 1
         player.stop()

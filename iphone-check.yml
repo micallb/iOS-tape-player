@@ -1,0 +1,31 @@
+# The App Store build with the ordinary-iPhone check (App/UITests) added. Never built into
+# anything that ships: the App Store workflow generates this last, to run on simulators.
+include:
+  - appstore.yml
+
+targets:
+  SpindleUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: App/UITests
+    dependencies:
+      - target: Spindle
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.chariotventures.spindle.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_STRICT_CONCURRENCY: minimal
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+
+schemes:
+  IPhoneCheck:
+    build:
+      targets:
+        Spindle: [run, test]
+        SpindleUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - SpindleUITests

@@ -39,8 +39,17 @@ final class MixtapeDraft {
 /// whole playlists) in from your playlists, put them in order, then label the tape.
 struct MixtapeBuilder: View {
     let onPick: (TapeDraftSource) -> Void
-    @State private var mix = MixtapeDraft()
+    @State private var mix: MixtapeDraft
     @State private var adding: Adding?
+
+    /// A new mixtape, or one started with songs (shared from Apple Music) and a title.
+    init(start: [TrackRef] = [], title: String = "", onPick: @escaping (TapeDraftSource) -> Void) {
+        self.onPick = onPick
+        let m = MixtapeDraft()
+        m.title = title
+        m.tracks = start
+        _mix = State(initialValue: m)
+    }
 
     enum Adding: String, Identifiable {
         case search, playlists
@@ -52,13 +61,31 @@ struct MixtapeBuilder: View {
             Section {
                 TextField("Mixtape title", text: $mix.title)
                 Button { adding = .search } label: {
-                    Label("Add songs: search Apple Music & your library", systemImage: "magnifyingglass")
+                    FlowRow(symbol: "magnifyingglass", title: "Add songs", subtitle: "Search Apple Music and your library")
                 }
+                .buttonStyle(PressDim())
                 Button { adding = .playlists } label: {
-                    Label("Add from your playlists", systemImage: "music.note.list")
+                    FlowRow(symbol: "music.note.list", title: "Add from your playlists", subtitle: "Single songs or whole playlists")
                 }
+                .buttonStyle(PressDim())
             } footer: {
                 Text(fitNote)
+            }
+            if !mix.tracks.isEmpty {
+                // Where the songs fall, with the sides balanced, and the tape they need.
+                Section {
+                    HStack(spacing: ChromeSpace.l) {
+                        sideTotal("Side A", sideLengths.a)
+                        sideTotal("Side B", sideLengths.b)
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("Tape").font(.footnote).foregroundStyle(.secondary)
+                            Text("C\(Int((Tape.standardMinutes(fitting: max(sideLengths.a, sideLengths.b)) * 2).rounded()))")
+                                .font(.body.monospacedDigit().weight(.semibold))
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             }
             Section {
                 if mix.tracks.isEmpty {
@@ -73,7 +100,7 @@ struct MixtapeBuilder: View {
                             Text(t.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()
-                        Text(t.duration.mmss).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Text(t.duration.mmss).font(.caption.monospacedDigit()).fixedSize().foregroundStyle(.secondary)
                     }
                 }
                 .onDelete { mix.tracks.remove(atOffsets: $0) }
@@ -81,23 +108,44 @@ struct MixtapeBuilder: View {
             } header: {
                 Text(mix.tracks.isEmpty ? "On the tape" : "On the tape · \(mix.tracks.count) songs · \(mix.length.mmss)")
             } footer: {
-                if !mix.tracks.isEmpty { Text("Drag to change the order, swipe to take a song off.") }
+                if !mix.tracks.isEmpty { Text("Drag to change the order, swipe to take a song off.").onceHint(.reorderMix) }
             }
         }
         .environment(\.editMode, .constant(mix.tracks.isEmpty ? .inactive : .active))
-        .navigationTitle("Make a mixtape")
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Next", action: finish).disabled(mix.tracks.isEmpty)
+        // One clear way on: the label and the look, in the designer.
+        .safeAreaInset(edge: .bottom) {
+            if !mix.tracks.isEmpty {
+                Button(action: finish) {
+                    Text("Next: label your tape").font(.headline).frame(maxWidth: .infinity).frame(minHeight: ChromeMetrics.hit)
+                }
+                .buttonStyle(.borderedProminent)
+                .padding(.horizontal, ChromeSpace.l)
+                .padding(.bottom, ChromeSpace.s)
             }
         }
-        .sheet(item: $adding) { what in
+        .navigationTitle("Make a mixtape")
+        // Next is the button pinned at the bottom (no second one at the top).
+        .fullScreenCover(item: $adding) { what in
             NavigationStack {
                 switch what {
                 case .search: MixtapeSongSearch(mix: mix)
                 case .playlists: MixtapePlaylists(mix: mix)
                 }
             }
+        }
+    }
+
+    /// Each side's running time with the sides balanced.
+    private var sideLengths: (a: Double, b: Double) {
+        let split = Tape.balancedSplit(mix.tracks)
+        return (mix.tracks.prefix(split).reduce(0) { $0 + $1.duration },
+                mix.tracks.dropFirst(split).reduce(0) { $0 + $1.duration })
+    }
+
+    private func sideTotal(_ name: String, _ length: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).font(.footnote).foregroundStyle(.secondary)
+            Text(length.mmss).font(.body.monospacedDigit().weight(.semibold))
         }
     }
 
@@ -188,10 +236,8 @@ private struct MixtapeSongSearch: View {
         .autocorrectionDisabled()
         .navigationTitle("Add songs")
         .navigationBarTitleDisplayMode(.inline)
+        .sheetBottom(close: "Done") { dismiss() }
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
-            }
             ToolbarItem(placement: .status) {
                 Text("\(mix.tracks.count) on the tape · \(mix.length.mmss)").font(.caption).foregroundStyle(.secondary)
             }
@@ -252,8 +298,8 @@ private struct MixtapePlaylists: View {
         }
         .navigationTitle("Your playlists")
         .navigationBarTitleDisplayMode(.inline)
+        .sheetBottom(close: "Done") { dismiss() }
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             ToolbarItem(placement: .status) {
                 Text("\(mix.tracks.count) on the tape · \(mix.length.mmss)").font(.caption).foregroundStyle(.secondary)
             }
@@ -331,12 +377,12 @@ private func songRow(art: URL?, image: UIImage?, title: String, subtitle: String
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            Text(length.mmss).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(length.mmss).font(.caption.monospacedDigit()).fixedSize().foregroundStyle(.secondary)
             Image(systemName: on ? "checkmark.circle.fill" : "plus.circle")
                 .font(.title3)
                 .foregroundStyle(on ? Color.accentColor : Color.secondary)
         }
         .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(PressDim())
 }
