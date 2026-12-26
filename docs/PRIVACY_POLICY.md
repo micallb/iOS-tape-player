@@ -1,6 +1,6 @@
 # Spindle privacy policy
 
-**Last updated December 24, 2026**
+**Last updated December 26, 2026**
 
 Spindle is made by Chariot Ventures LLC ("we", "us"). Your music belongs to you. This policy explains what the Spindle app and its pages at chariot.ventures/spindle do with information.
 
