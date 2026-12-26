@@ -180,7 +180,7 @@ jobs:
           xcrun simctl list devices available -j | python3 -c "
           import json, re, sys
           d = json.load(sys.stdin)['devices']
-          def version(k): return [int(x) for x in re.search(r'iOS-([\d-]+)', k).group(1).split('-')]
+          def version(k): return [int(x) for x in re.search(r'iOS-([\d-]+)', k).group(1).split('-') if x]
           for k in sorted((k for k in d if re.search(r'SimRuntime\.iOS-\d', k)), key=version, reverse=True):
               phones = [x for x in d[k] if x['name'].startswith('iPhone') and 'Duo' not in x['name']]
               if phones:
