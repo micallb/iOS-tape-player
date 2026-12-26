@@ -54,8 +54,8 @@ YOUR PLAYERS
 • Mechanical clicks, tape hiss, wow and flutter, as much or as little as you like
 • Internet radio, from stations you add yourself
 
-MADE FOR IPHONE DUO
-Designed for iPhone Duo, and at home on any iPhone. Closed, it's a pocket player. Open, it's a studio deck with your shelf beside it.
+DESIGNED FOR IPHONE DUO
+Closed, it's a pocket player. Open, it's a studio deck with your shelf beside it. And it's at home on any iPhone.
 
 SPINDLE STUDIO
 An optional one-time purchase, with no subscription:
