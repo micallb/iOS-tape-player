@@ -3,10 +3,6 @@
   {
    "title": "Night Drive",
    "artist": "Neon Harbor",
-   "shell": "black",
-   "label": "artwork",
-   "ink": "typewriter",
-   "art": "grid",
    "minutes": 30.0,
    "wound": 0.38,
    "a": [
@@ -72,16 +68,11 @@
      "Neon Harbor",
      289
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Summer '86",
    "artist": "for Jess, from Sam",
-   "shell": "clear",
-   "label": "stripes",
-   "ink": "labelMaker",
-   "art": null,
    "minutes": 45.0,
    "wound": 0.22,
    "a": [
@@ -142,16 +133,11 @@
      "The Lifeguards",
      263
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Kitchen Radio",
    "artist": "Sunday Mornings",
-   "shell": "amber",
-   "label": "kraft",
-   "ink": "typewriter",
-   "art": null,
    "minutes": 30.0,
    "wound": 0.6,
    "a": [
@@ -202,16 +188,11 @@
      "Linen",
      181
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Analog Hearts",
    "artist": "Velvet Static",
-   "shell": "smoke",
-   "label": "artwork",
-   "ink": "typewriter",
-   "art": "sunset",
    "minutes": 30.0,
    "wound": 0.1,
    "a": [
@@ -262,16 +243,11 @@
      "Velvet Static",
      268
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Road Trip",
    "artist": "Side Quests",
-   "shell": "cobalt",
-   "label": "classic",
-   "ink": "rubOn",
-   "art": null,
    "minutes": 45.0,
    "wound": 0.45,
    "a": [
@@ -332,16 +308,11 @@
      "Highway Choir",
      249
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Late Bloomers",
    "artist": "Fern & Fable",
-   "shell": "mint",
-   "label": "artwork",
-   "ink": "typewriter",
-   "art": "bloom",
    "minutes": 23.0,
    "wound": 0.3,
    "a": [
@@ -382,16 +353,11 @@
      "Fern & Fable",
      259
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Garage Sessions",
    "artist": "The Loud Neighbors",
-   "shell": "red",
-   "label": "minimal",
-   "ink": "labelMakerRed",
-   "art": null,
    "minutes": 30.0,
    "wound": 0.7,
    "a": [
@@ -432,16 +398,11 @@
      "The Loud Neighbors",
      204
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Slow Dance Club",
    "artist": "Mixed by Rosa",
-   "shell": "pink",
-   "label": "artwork",
-   "ink": "typewriter",
-   "art": "rings",
    "minutes": 30.0,
    "wound": 0.5,
    "a": [
@@ -492,16 +453,11 @@
      "The Promenades",
      198
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Rainy Sunday",
    "artist": "Quiet Hours",
-   "shell": "white",
-   "label": "minimal",
-   "ink": "typewriter",
-   "art": null,
    "minutes": 30.0,
    "wound": 0.15,
    "a": [
@@ -542,16 +498,11 @@
      "Quiet Hours",
      233
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Tidal",
    "artist": "Blue Lagoon Society",
-   "shell": "clear",
-   "label": "artwork",
-   "ink": "typewriter",
-   "art": "waves",
    "minutes": 30.0,
    "wound": 0.4,
    "a": [
@@ -592,16 +543,11 @@
      "Blue Lagoon Society",
      247
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Study Hall",
    "artist": "Lo-fi for Finals",
-   "shell": "smoke",
-   "label": "kraft",
-   "ink": "labelMaker",
-   "art": null,
    "minutes": 45.0,
    "wound": 0.8,
    "a": [
@@ -652,16 +598,11 @@
      "Margin Notes",
      167
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Pop Rocks",
    "artist": "Candy Shop",
-   "shell": "white",
-   "label": "artwork",
-   "ink": "typewriter",
-   "art": "dots",
    "minutes": 23.0,
    "wound": 0.25,
    "a": [
@@ -702,16 +643,11 @@
      "Candy Shop",
      190
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Disco Basement",
    "artist": "Glitter Union",
-   "shell": "smoke",
-   "label": "artwork",
-   "ink": "typewriter",
-   "art": "checker",
    "minutes": 30.0,
    "wound": 0.55,
    "a": [
@@ -747,16 +683,11 @@
      "Glitter Union",
      318
     ]
-   ],
-   "jcard": null
+   ]
   },
   {
    "title": "Horizon",
    "artist": "Polar Bands",
-   "shell": "cobalt",
-   "label": "artwork",
-   "ink": "typewriter",
-   "art": "bands",
    "minutes": 30.0,
    "wound": 0.33,
    "a": [
@@ -797,21 +728,15 @@
      "Polar Bands",
      244
     ]
-   ],
-   "jcard": null
+   ]
   }
  ],
  "studio": [
   {
    "title": "Paper Trail",
    "artist": "The Archivists",
-   "shell": "champagne",
-   "label": "archive",
-   "ink": "precisionPrint",
-   "art": null,
    "minutes": 30,
    "wound": 0.2,
-   "jcard": "archive",
    "a": [
     [
      "Card Catalog",
@@ -855,13 +780,8 @@
   {
    "title": "Field Notes",
    "artist": "Index Club",
-   "shell": "charcoal_matte",
-   "label": "index",
-   "ink": "precisionPrint",
-   "art": null,
    "minutes": 30,
    "wound": 0.35,
-   "jcard": "index",
    "a": [
     [
      "Graph Paper",
@@ -905,13 +825,8 @@
   {
    "title": "Evergreen",
    "artist": "Meridian Line",
-   "shell": "graphite",
-   "label": "meridian",
-   "ink": "precisionPrint",
-   "art": null,
    "minutes": 30,
    "wound": 0.5,
-   "jcard": "meridian",
    "a": [
     [
      "Old Growth",
@@ -955,13 +870,8 @@
   {
    "title": "Fast Lanes",
    "artist": "Vector Club",
-   "shell": "teal_tint",
-   "label": "vector",
-   "ink": "precisionPrint",
-   "art": null,
    "minutes": 30,
    "wound": 0.15,
-   "jcard": "vector",
    "a": [
     [
      "Overtake",
